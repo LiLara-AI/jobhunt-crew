@@ -16,11 +16,12 @@ const { runLedger } = require('../lib/cli/commands/ledger');
 const { runJob } = require('../lib/cli/commands/job');
 const { runDiscover } = require('../lib/cli/commands/discover');
 const { runClaim } = require('../lib/cli/commands/claim');
+const { runHumanizeCv } = require('../lib/cli/commands/humanize');
 const { runReview } = require('../lib/cli/commands/review');
 const { runBackup, runRestore } = require('../lib/cli/commands/backup');
 const { runEditorial } = require('../lib/cli/commands/editorial');
 const { runMigrate } = require('../lib/cli/commands/migrate');
-const { runApplyPack, runBlindReview, runOutreach, runInterviewStory, runKsaOffer, runCadence } = require('../lib/cli/commands/crew-ops');
+const { runApplyPack, runBlindReview, runOutreach, runInterviewStory, runKsaOffer, runCadence, runListTemplates } = require('../lib/cli/commands/crew-ops');
 const { runCompanion } = require('../lib/cli/commands/companion');
 const { runContact } = require('../lib/cli/commands/contact');
 const { runTool } = require('../lib/cli/commands/tool');
@@ -54,6 +55,15 @@ Commands:
 
   discover smoke [--ats <name>] [--board <name>] [--all] [--offline] [--json]
       Execute live (or offline) schema smoke test on public ATS boards
+
+  discover portal --url <https://company.example/careers> [--no-robots]
+      Safely inspect a company careers page with SSRF guards and robots.txt checks
+
+  discover boards [--country <ISO2>]
+      List global country boards (21 countries) and public remote job APIs
+
+  discover mode [--mode <autopilot-to-gate|tailor-then-approve|discover-then-pick>]
+      Display or validate active operating mode (human submit always required)
 
   job add --url <u> --title <t> --company <c> --location <l> --source <s> [--workspace <dir>]
       Ingest discovered vacancy with canonical URL deduplication
@@ -97,8 +107,11 @@ Commands:
   migrate legacy [--from <dir>] [--workspace <dir>]
       Migrate a legacy plugin workspace into the local .crew ledger
 
-  apply-pack (--job-id <id> | --company <c> --title <t>) [--dossier <path>] [--json] [--workspace <dir>]
+  apply-pack (--job-id <id> | --company <c> --title <t>) [--dossier <path>] [--template <id|auto|path>] [--txt] [--json] [--workspace <dir>]
       Write a ready-to-submit apply pack (human still clicks Submit)
+
+  list-templates [--lang <en|ar>] [--title <role>] [--location <loc>] [--json]
+      List single-column ATS-safe CV visual templates and aliases
 
   blind-review --jd <path|text> --draft <path|text> [--dossier <path>] [--job-id <id> --record]
       Run the blind dual-persona review panel on a draft
@@ -123,6 +136,9 @@ Commands:
 
   claim verify --dossier <d> --draft <p> [--company <employer>] [--json]
       Run deterministic AST claim verification (Milestone M3)
+
+  humanize-cv --draft <path|text> [--mode analyze|polish|verify] [--candidate <path|text>] [--dossier <path>] [--lang auto|en|ar] [--json]
+      Audit EN/AR CV voice patterns, apply safe mechanical polish, or verify rewrite invariance fail-closed
 
   review record --job-id <i> --verdict <v> --notes <n>
       Record blind review panel evaluation (Milestone M3)
@@ -263,6 +279,10 @@ async function main() {
         process.exit(await runClaim(restArgs[0], restArgs.slice(1)));
         break;
 
+      case 'humanize-cv':
+        process.exit(await runHumanizeCv(restArgs));
+        break;
+
       case 'review':
         if (restArgs.length === 0) {
           console.error('[ERROR] Missing review subcommand (record)');
@@ -277,6 +297,10 @@ async function main() {
 
       case 'apply-pack':
         process.exit(await runApplyPack(restArgs));
+        break;
+
+      case 'list-templates':
+        process.exit(await runListTemplates(restArgs));
         break;
 
       case 'blind-review':
@@ -301,7 +325,7 @@ async function main() {
 
       case 'discover':
         if (restArgs.length === 0) {
-          console.error('[ERROR] Missing discover subcommand (sweep|smoke)');
+          console.error('[ERROR] Missing discover subcommand (sweep|smoke|portal|boards|mode)');
           process.exit(1);
         }
         process.exit(await runDiscover(restArgs[0], restArgs.slice(1)));
@@ -368,6 +392,7 @@ module.exports = {
   runEditorial,
   runMigrate,
   runApplyPack,
+  runListTemplates,
   runBlindReview,
   runOutreach,
   runInterviewStory,
@@ -377,6 +402,7 @@ module.exports = {
   runRestore,
   runMcp,
   runClaim,
+  runHumanizeCv,
   runReview,
   runUi,
   runExport,

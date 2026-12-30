@@ -30,10 +30,14 @@ this posting, or pastes a job description and wants application materials.
 3. **Drafting (Scribe, Pro tier).** Write the tailored CV and cover letter using
    only the grounded claims, in the candidate's own voice. Apply learned
    preferences with MCP `crew_editorial_rules` action `apply`. Documents can be
-   rendered with `lib/honest-cv/doc-generator.js` (`DocGenerator.generateCvDocx`,
-   `generateCvPdf`, `generateCoverLetterDocx`).
-4. **Human-voice pass.** Remove generic filler, inflated adjectives, and any
-   sentence that could belong to any candidate. Shorten before decorating.
+   rendered with `lib/honest-cv/doc-generator.js` across 6 single-column ATS/RTL
+   templates (`harvard-classic`, `jake-engineering`, `executive-modern`,
+   `minimal-clean`, `board-brief`, `arabic-rtl`, or `auto`) and 5 formats
+   (`.docx`, `.pdf`, `.html`, JSON Resume v1.0.0, and plain-text ATS `.txt`).
+4. **Human-voice pass.** Run `humanize-cv` (`lib/honest-cv/voice-humanizer.js`:
+   27 EN + 14 AR patterns with fail-closed rewrite invariance) to catch generic
+   filler, inflated adjectives, and any phrasing that could alter facts. Shorten
+   before decorating.
 5. **Blind review (Critic, Pro tier).** Run the candidate-isolated panel:
    MCP `crew_blind_review` (backed by `BlindReviewPanel.evaluate` and
    `DualPersonaEvaluator` in `lib/honest-cv/review-panel.js`). The payload is
@@ -71,11 +75,12 @@ this posting, or pastes a job description and wants application materials.
    replaced: to save a revised letter, delete the old file first, otherwise
    the pack comes back `blocked`. Read `artifactNotes` in the result for
    anything that was kept or not generated.
-8. **Attended pre-fill.** In the browser, fill fields per the pre-fill plan and
-   stop. Status stays `ready-to-submit`. Record progress with
-   `crew_record_event`; the human reviews, attaches files, and submits. An
-   `APPLICATION_SUBMITTED` event is only ever recorded by the human with an
-   authorization token.
+8. **Attended pre-fill.** In the browser, fill only allowlisted `text`/`select`
+   fields on HTTPS ATS hosts per the pre-fill plan (no mappings for missing or
+   unknown hosts; zero CR/LF/NUL injection) and stop. Status stays
+   `ready-to-submit`. Record progress with `crew_record_event`; the human
+   reviews, attaches files, and submits. An `APPLICATION_SUBMITTED` event is
+   only ever recorded by the human with an authorization token.
 
 ## If verification fails
 

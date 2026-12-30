@@ -44,11 +44,16 @@ or when no `dossier.json` / `.crew/` exists in the workspace yet.
    closer roles higher, so record the level they actually want. A sector that
    shows only in the description, and any other condition, is not scored:
    tell the user you apply those yourself when you triage.
-8. **Boards and watchlist.** Confirm which boards to sweep and which employers to
-   watch even when they post rarely. Tell the user what these do: a watchlist
-   employer scores higher, and the boards are your list for attended-browser
-   sweeps. `crew discover sweep` covers the built-in Saudi employer list and
-   does not read either choice.
+8. **Boards, operating mode, and watchlist.** Confirm which boards to sweep
+   (21 ISO-2 countries plus 5 public remote APIs are indexed via
+   `crew discover boards`), which operating mode to use (`autopilot-to-gate`,
+   `tailor-then-approve` [default], or `discover-then-pick` — human submit is
+   always required), and which employers to watch even when they post rarely.
+   Tell the user what these do: a watchlist employer scores higher, and the
+   boards are your list for attended-browser sweeps. `crew discover sweep`
+   covers the built-in employer list; `crew discover portal --url <https://...>`
+   safely inspects corporate careers pages with SSRF guards and `robots.txt`
+   compliance.
 9. **Initialize.** Run `crew init` for the workspace (it creates `.crew/` and
    `.pii-denylist` only), then write the profile to `dossier.json` yourself, in
    the exact shape of `templates/CareerDossier.example.json` in the plugin root

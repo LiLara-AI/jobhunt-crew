@@ -12,7 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const VERSION = '0.2.10';
+const VERSION = '0.3.0';
 
 function parseArgs(rawArgs) {
   const flags = {};

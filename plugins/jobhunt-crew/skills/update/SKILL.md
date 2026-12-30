@@ -39,7 +39,12 @@ drafting preference, change targets, or bring workspace state back in sync.
      `crew_editorial_rules` with action `learn` (backed by
      `EditorialRuleEngine.learnRuleFromCorrection` in
      `lib/honest-cv/editorial-rules.js`). List rules with action `list`, preview
-     with action `apply`, and revert a bad rule with action `undo`.
+     with action `apply`, and revert a bad rule with action `undo`. Pair edits
+     with `humanize-cv` (`lib/honest-cv/voice-humanizer.js`, 27 EN + 14 AR
+     patterns) to verify rewrite invariance fail-closed.
+   - Operating mode (`autopilot-to-gate`, `tailor-then-approve`, or
+     `discover-then-pick`): update via `crew discover mode --mode <mode>` or the
+     Command Center v0.3.0 header switcher (`requiresHumanSubmit` stays `true`).
 4. **Re-verify affected drafts.** If a claim changed, check every application
    that is not submitted yet and uses it (each
    `applications/<slug>/apply-pack.md` lists its claim ids). Re-run MCP

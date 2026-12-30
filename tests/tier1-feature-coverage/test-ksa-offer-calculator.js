@@ -131,13 +131,20 @@ suite.test('KsaOfferCalculator validates Article 53 probation and Article 83 non
   assert.equal(offer90.probation.valid, true);
   assert.equal(offer90.probation.issues.length, 0);
 
-  // Probation: 120 days requires mutual agreement notice
+  // Probation: 120 and 180 days are permitted under Art. 53 (M/44) with no warning
   const offer120 = KsaOfferCalculator.evaluateOffer({
     totalSalary: 40000,
     probationDays: 120
   });
   assert.equal(offer120.probation.valid, true);
-  assert.ok(offer120.probation.issues[0].includes('requires explicit mutual written agreement'));
+  assert.equal(offer120.probation.issues.length, 0);
+
+  const offer180 = KsaOfferCalculator.evaluateOffer({
+    totalSalary: 40000,
+    probationDays: 180
+  });
+  assert.equal(offer180.probation.valid, true);
+  assert.equal(offer180.probation.issues.length, 0);
 
   // Probation: 200 days violates statutory ceiling of 180 days
   const offer200 = KsaOfferCalculator.evaluateOffer({

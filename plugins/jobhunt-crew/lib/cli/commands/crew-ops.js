@@ -19,6 +19,7 @@ const { OutreachGenerator } = require('../../crew/outreach');
 const { StarRStoryBank } = require('../../crew/interview-story-bank');
 const { KsaOfferCalculator } = require('../../crew/ksa-offer');
 const { CadenceEngine } = require('../../crew/cadence');
+const { listCvTemplates, recommendTemplate } = require('../../honest-cv/doc-generator');
 const { parseArgs, resolveWorkspace } = require('../shared');
 const { runLedger } = require('./ledger');
 
@@ -96,7 +97,10 @@ async function runApplyPack(rawArgs = []) {
       verification: recorded.verification,
       blockers,
       screeningAnswers,
-      preFillPlan
+      preFillPlan,
+      ...(flags.template ? { template: String(flags.template) } : {}),
+      ...(flags.lang || flags.language ? { language: String(flags.lang || flags.language) } : {}),
+      ...(flags.txt ? { includeTxt: true } : {})
     });
     if (flags.json) {
       console.log(JSON.stringify({ ...written, blockers, safetyGate: preFillPlan.safetyGate }, null, 2));
@@ -335,11 +339,37 @@ async function runCadence(rawArgs = []) {
   }
 }
 
+async function runListTemplates(rawArgs = []) {
+  const { flags } = parseArgs(rawArgs);
+  const templates = listCvTemplates();
+  const recommendation = (flags.lang || flags.language || flags.title || flags.location)
+    ? recommendTemplate({
+      language: flags.lang || flags.language,
+      title: flags.title,
+      location: flags.location
+    })
+    : null;
+  if (flags.json) {
+    console.log(JSON.stringify({ templates, recommendation }, null, 2));
+  } else {
+    console.log(`[TEMPLATES] ${templates.length} single-column ATS-safe CV template(s):`);
+    for (const t of templates) {
+      const aliasStr = t.aliases.length ? ` (aliases: ${t.aliases.join(', ')})` : '';
+      console.log(`  - ${t.id}${aliasStr} [${t.direction.toUpperCase()}, ${t.defaultPageSize}] — ${t.description}`);
+    }
+    if (recommendation) {
+      console.log(`  Recommended: ${recommendation.template} (${recommendation.pageSize}) — ${recommendation.rationale}`);
+    }
+  }
+  return 0;
+}
+
 module.exports = {
   runApplyPack,
   runBlindReview,
   runOutreach,
   runInterviewStory,
   runKsaOffer,
-  runCadence
+  runCadence,
+  runListTemplates
 };

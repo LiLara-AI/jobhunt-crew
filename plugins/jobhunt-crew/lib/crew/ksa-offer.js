@@ -16,7 +16,20 @@
 
 const GOSI_WAGE_CAP = 45000; // 45,000 SAR monthly max contributory base
 const QIWA_NOTICE_DAYS = 90; // Service-transfer notice window tracked for Qiwa moves
+const GOSI_M273_CUTOFF = '2024-07-03'; // Royal Decree M/273 new-entrant cutoff date
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function resolveSaudiAnnuitiesRate(isNewEntrant, effectiveDate) {
+  if (!isNewEntrant) return 0.09;
+  const dt = effectiveDate ? new Date(effectiveDate) : new Date();
+  const time = Number.isNaN(dt.getTime()) ? Date.now() : dt.getTime();
+  // Step up +0.5% each July 1 from 2025 (9.5%) through 2028 (11.0% cap)
+  if (time >= Date.UTC(2028, 6, 1)) return 0.11;
+  if (time >= Date.UTC(2027, 6, 1)) return 0.105;
+  if (time >= Date.UTC(2026, 6, 1)) return 0.10;
+  if (time >= Date.UTC(2025, 6, 1)) return 0.095;
+  return 0.09;
+}
 
 // Roles commonly reserved for Saudi nationals under localization decisions.
 // Titles are matched loosely in English and Arabic; this is a screening aid,
@@ -41,6 +54,49 @@ function toAmount(value) {
 
 function round2(value) {
   return Number(Number(value).toFixed(2));
+}
+
+function assertFiniteWageNumber(value, label, { positive = false } = {}) {
+  if (value === null || value === undefined || typeof value === 'boolean' || (typeof value === 'string' && value.trim() === '')) {
+    throw new Error(`Invalid ${label}: expected a finite ${positive ? 'positive ' : 'non-negative '}number`);
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || (positive ? n <= 0 : n < 0)) {
+    throw new Error(`Invalid ${label}: expected a finite ${positive ? 'positive ' : 'non-negative '}number`);
+  }
+  return n;
+}
+
+function validateEosbWageInput(wageInput) {
+  if (typeof wageInput === 'number' || typeof wageInput === 'string') {
+    assertFiniteWageNumber(wageInput, 'monthly wage', { positive: true });
+    return;
+  }
+  if (!wageInput || typeof wageInput !== 'object' || Array.isArray(wageInput)) {
+    throw new Error('Invalid monthly wage: expected a finite positive number or salary breakdown object');
+  }
+  assertFiniteWageNumber(wageInput.basic, 'basic salary', { positive: true });
+  if (wageInput.housing !== undefined) {
+    assertFiniteWageNumber(wageInput.housing, 'housing allowance', { positive: false });
+  }
+  if (wageInput.transport !== undefined) {
+    assertFiniteWageNumber(wageInput.transport, 'transport allowance', { positive: false });
+  } else if (wageInput.transportation !== undefined) {
+    assertFiniteWageNumber(wageInput.transportation, 'transport allowance', { positive: false });
+  }
+  if (Array.isArray(wageInput.regularAllowances)) {
+    for (let i = 0; i < wageInput.regularAllowances.length; i++) {
+      const item = wageInput.regularAllowances[i];
+      const val = (item && typeof item === 'object') ? (item.amount !== undefined ? item.amount : item.value) : item;
+      assertFiniteWageNumber(val, `regularAllowances[${i}]`, { positive: false });
+    }
+  } else if (wageInput.regularAllowances !== undefined) {
+    assertFiniteWageNumber(wageInput.regularAllowances, 'regularAllowances', { positive: false });
+  } else if (wageInput.otherRegularAllowances !== undefined) {
+    assertFiniteWageNumber(wageInput.otherRegularAllowances, 'otherRegularAllowances', { positive: false });
+  } else if (wageInput.allowances !== undefined) {
+    assertFiniteWageNumber(wageInput.allowances, 'allowances', { positive: false });
+  }
 }
 
 class KsaOfferCalculator {
@@ -158,11 +214,14 @@ class KsaOfferCalculator {
   /**
    * Calculates GOSI social insurance contributions.
    * Contributory wage = Basic + Housing (capped at 45,000 SAR).
+   * Supports Royal Decree M/273 July step-ups for new Saudi entrants
+   * registered on or after 2024-07-03 (0.5%/yr toward 11% annuities).
    * @param {number|Object} wage - Contributory wage or split object { basic, housing }
    * @param {boolean} [isSaudiNational=false] Only true selects the Saudi-national rates
+   * @param {Object} [options] Optional cohort/date settings ({ cohort, isNewEntrant, firstContributionDate, effectiveDate })
    * @returns {Object} GOSI assessment
    */
-  static calculateGosi(wage, isSaudiNational = false) {
+  static calculateGosi(wage, isSaudiNational = false, options = {}) {
     let contributoryWage = 0;
     if (typeof wage === 'number') {
       contributoryWage = wage;
@@ -171,15 +230,30 @@ class KsaOfferCalculator {
     }
 
     const cappedWage = Math.min(contributoryWage, GOSI_WAGE_CAP);
+    const opts = (options && typeof options === 'object') ? options : {};
 
     if (isSaudiNational === true) {
+      const joinDateRaw = opts.firstContributionDate || opts.joinDate || null;
+      const joinMs = joinDateRaw ? new Date(joinDateRaw).getTime() : NaN;
+      const cutoffMs = Date.UTC(2024, 6, 3); // 2024-07-03
+      const cohortRaw = String(opts.cohort || '').toLowerCase().trim();
+      const explicitLegacy = opts.isNewEntrant === false || cohortRaw === 'legacy' || cohortRaw === 'old';
+      const explicitNew = opts.isNewEntrant === true || cohortRaw === 'new_entrant' || cohortRaw === 'new' || cohortRaw === 'm273';
+      // Explicit legacy override always takes precedence over contribution date.
+      const isNewEntrant = explicitLegacy ? false : (explicitNew || (!Number.isNaN(joinMs) && joinMs >= cutoffMs));
+      const cohort = isNewEntrant ? 'new_entrant' : 'legacy';
+      const effectiveDate = opts.effectiveDate || opts.asOfDate || new Date().toISOString().slice(0, 10);
+
       // Saudi National:
-      // Annuities: 9% employee, 9% employer
+      // Annuities: 9% legacy, or M/273 step-up (9.5% Jul 2025, 10.0% Jul 2026, 10.5% Jul 2027, 11.0% Jul 2028)
       // SANED: 0.75% employee, 0.75% employer
       // Hazards: 0% employee, 2% employer
-      const employeeRate = 0.0975;
-      const employerRate = 0.1175;
-      const totalRate = 0.215;
+      const annuitiesRate = resolveSaudiAnnuitiesRate(isNewEntrant, effectiveDate);
+      const sanedRate = 0.0075;
+      const hazardsRate = 0.02;
+      const employeeRate = Number((annuitiesRate + sanedRate).toFixed(4));
+      const employerRate = Number((annuitiesRate + sanedRate + hazardsRate).toFixed(4));
+      const totalRate = Number((employeeRate + employerRate).toFixed(4));
 
       const employeeDeduction = Number((cappedWage * employeeRate).toFixed(2));
       const employerContribution = Number((cappedWage * employerRate).toFixed(2));
@@ -190,11 +264,16 @@ class KsaOfferCalculator {
         cappedContributoryWage: cappedWage,
         isCapped: contributoryWage > GOSI_WAGE_CAP,
         isSaudiNational: true,
-        employeeRate: 0.0975,
+        cohort,
+        effectiveDate,
+        annuitiesRate,
+        sanedRate,
+        hazardsRate,
+        employeeRate,
         employeeDeduction,
-        employerRate: 0.1175,
+        employerRate,
         employerContribution,
-        totalGosiRate: 0.215,
+        totalGosiRate: totalRate,
         totalGosiContribution: totalContribution
       };
     } else {
@@ -208,6 +287,7 @@ class KsaOfferCalculator {
         cappedContributoryWage: cappedWage,
         isCapped: contributoryWage > GOSI_WAGE_CAP,
         isSaudiNational: false,
+        cohort: 'non_saudi',
         employeeRate: 0.0,
         employeeDeduction: 0,
         employerRate: 0.02,
@@ -271,13 +351,18 @@ class KsaOfferCalculator {
    * @returns {Object} EOSB calculation
    */
   static calculateEosb(monthlyWage, tenureYears, separationType = 'TERMINATION') {
+    validateEosbWageInput(monthlyWage);
     const wageBasis = KsaOfferCalculator.calculateActualWage(monthlyWage);
     const wage = wageBasis.actualWage;
     const years = Number(tenureYears);
     const type = String(separationType).toUpperCase();
 
-    if (isNaN(wage) || isNaN(years) || years < 0) {
-      throw new Error('Invalid monthly wage or tenure years');
+    const VALID_SEPARATION_TYPES = new Set(['TERMINATION', 'CONTRACT_EXPIRY', 'RESIGNATION']);
+    if (!Number.isFinite(wage) || wage <= 0 || !Number.isFinite(years) || years <= 0) {
+      throw new Error('Invalid monthly wage or tenure years: both must be finite positive numbers');
+    }
+    if (!VALID_SEPARATION_TYPES.has(type)) {
+      throw new Error(`Invalid separation type "${separationType}". Expected TERMINATION, CONTRACT_EXPIRY, or RESIGNATION`);
     }
 
     // Article 84: Full statutory accrual
@@ -291,11 +376,12 @@ class KsaOfferCalculator {
     fullAccrual = Number(fullAccrual.toFixed(2));
 
     // Article 85: Resignation reduction multipliers
+    // 2 to 5 years inclusive (<= 5) -> 1/3; > 5 and < 10 -> 2/3; >= 10 -> full
     let resignationMultiplier = 1.0;
     if (type === 'RESIGNATION') {
       if (years < 2) {
         resignationMultiplier = 0.0;
-      } else if (years < 5) {
+      } else if (years <= 5) {
         resignationMultiplier = 1 / 3;
       } else if (years < 10) {
         resignationMultiplier = 2 / 3;
@@ -441,27 +527,43 @@ class KsaOfferCalculator {
       : KsaOfferCalculator.calculateSalaryStructure(gross);
 
     // Not stated means non-Saudi (expatriate): assuming a Saudi national would
-    // deduct a 9.75% employee GOSI share an expatriate never pays.
+    // deduct a Saudi employee GOSI share an expatriate never pays.
     const isSaudi = offerTerms.isSaudiNational === true;
     const nationalityStated = typeof offerTerms.isSaudiNational === 'boolean';
+    const gosi = KsaOfferCalculator.calculateGosi(structure, isSaudi, {
+      cohort: offerTerms.gosiCohort || offerTerms.cohort,
+      isNewEntrant: offerTerms.isNewEntrant,
+      firstContributionDate: offerTerms.firstContributionDate || offerTerms.gosiJoinDate,
+      effectiveDate: offerTerms.effectiveDate || offerTerms.referenceDate
+    });
+    const employeeRatePct = Number((gosi.employeeRate * 100).toFixed(2));
     const nationality = {
       isSaudiNational: isSaudi,
       source: nationalityStated ? 'stated' : 'assumed_default',
       note: (isSaudi
-        ? 'GOSI calculated for a Saudi national (9.75% employee deduction).'
+        ? `GOSI calculated for a Saudi national (${employeeRatePct}% employee deduction).`
         : 'GOSI calculated for a non-Saudi (expatriate) employee: no employee deduction.') +
         (nationalityStated ? '' : ' Nationality was not stated; set isSaudiNational to true for a Saudi national.')
     };
-    const gosi = KsaOfferCalculator.calculateGosi(structure, isSaudi);
 
     const netMonthly = Number((structure.gross - gosi.employeeDeduction).toFixed(2));
 
-    const probationDays = offerTerms.probationDays ?? 90; // 0 means no probation, not the default
+    // Article 53 (as amended by Royal Decree M/44): never invent 90 days when
+    // omitted or blank; up to 180 days total is valid without a false warning.
+    const probationBlank = offerTerms.probationDays === undefined || offerTerms.probationDays === null ||
+      (typeof offerTerms.probationDays === 'string' && offerTerms.probationDays.trim() === '');
+    const probationStated = !probationBlank;
+    const probationDays = probationStated ? Number(offerTerms.probationDays) : null;
     const probationIssues = [];
-    if (probationDays > 180) {
-      probationIssues.push(`Probation of ${probationDays} days violates Article 53 statutory limit of 180 days.`);
-    } else if (probationDays > 90) {
-      probationIssues.push(`Probation is ${probationDays} days. Article 53 requires explicit mutual written agreement to exceed 90 days.`);
+    let probationValid = true;
+    if (probationStated) {
+      if (!Number.isFinite(probationDays) || probationDays < 0) {
+        probationValid = false;
+        probationIssues.push(`Invalid probation duration: ${offerTerms.probationDays} days.`);
+      } else if (probationDays > 180) {
+        probationValid = false;
+        probationIssues.push(`Probation of ${probationDays} days violates Article 53 statutory limit of 180 days.`);
+      }
     }
 
     // An offer with no non-compete clause has nothing to flag.
@@ -503,7 +605,8 @@ class KsaOfferCalculator {
       netMonthlyTakeHome: netMonthly,
       probation: {
         days: probationDays,
-        valid: probationDays <= 180,
+        stated: probationStated,
+        valid: probationValid,
         issues: probationIssues
       },
       nonCompete,
@@ -515,6 +618,7 @@ class KsaOfferCalculator {
 module.exports = {
   KsaOfferCalculator,
   GOSI_WAGE_CAP,
+  GOSI_M273_CUTOFF,
   QIWA_NOTICE_DAYS,
   LOCALIZED_PROFESSIONS
 };

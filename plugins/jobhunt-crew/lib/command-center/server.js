@@ -20,9 +20,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventLedger } = require('../ledger/ledger');
 const { replayLedger, reduceEvents } = require('../ledger/reducer');
-const { GuardrailEngine } = require('../guardrails/engine');
+const { GuardrailEngine, OPERATING_MODES, resolveOperatingMode } = require('../guardrails/engine');
 const { CareerDossier } = require('../honest-cv/dossier');
-const { exportDashboard, loadDossierForWorkspace, publicDossierView } = require('./exporter');
+const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
+const { DocGenerator, listCvTemplates } = require('../honest-cv/doc-generator');
+const { exportDashboard, computeGlobalCoverage, loadDossierForWorkspace, publicDossierView } = require('./exporter');
 const { VERSION } = require('../cli/shared');
 
 const MIME_TYPES = {
@@ -61,6 +63,7 @@ class CommandCenterServer {
     this.ledgerPath = path.join(this.crewDir, 'ledger.jsonl');
     this.snapshotPath = path.join(this.crewDir, 'snapshot.json');
     this.lockPath = path.join(this.crewDir, 'ledger.lock');
+    this.settingsPath = path.join(this.crewDir, 'settings.json');
     this.dossierPath = path.join(this.workspaceDir, 'dossier.json');
 
     this.ledger = new EventLedger({
@@ -278,6 +281,21 @@ class CommandCenterServer {
       }
       if (pathname === '/api/runs' && req.method === 'GET') {
         return await this._handleGetRuns(req, res, parsedUrl);
+      }
+      if (pathname === '/api/settings' && req.method === 'GET') {
+        return this._handleGetSettings(req, res);
+      }
+      if (pathname === '/api/settings' && req.method === 'POST') {
+        return await this._handlePostSettings(req, res);
+      }
+      if (pathname === '/api/coverage' && req.method === 'GET') {
+        return this._sendJson(res, 200, computeGlobalCoverage());
+      }
+      if (pathname === '/api/humanize' && req.method === 'POST') {
+        return await this._handlePostHumanize(req, res);
+      }
+      if (pathname === '/api/preview' && req.method === 'POST') {
+        return await this._handlePostPreview(req, res);
       }
       if ((pathname === '/api/export' || pathname === '/export') && req.method === 'GET') {
         return await this._handleGetExport(req, res);
@@ -696,6 +714,159 @@ class CommandCenterServer {
       returnedEvents: events.length,
       agentRunsSummary: agentSummary,
       events
+    });
+  }
+
+  _readSettings() {
+    let saved = {};
+    if (fs.existsSync(this.settingsPath)) {
+      try {
+        saved = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) || {};
+      } catch (_) {
+        saved = {};
+      }
+    }
+    let active;
+    try {
+      active = resolveOperatingMode(saved.operatingMode);
+    } catch (_) {
+      active = resolveOperatingMode(undefined);
+    }
+    return {
+      operatingMode: active.id,
+      active,
+      availableModes: Object.values(OPERATING_MODES),
+      templates: listCvTemplates().map(t => ({ id: t.id, label: t.label || t.id, rtl: Boolean(t.rtl) })),
+      formats: ['html', 'docx', 'pdf', 'txt']
+    };
+  }
+
+  _handleGetSettings(req, res) {
+    return this._sendJson(res, 200, this._readSettings());
+  }
+
+  async _handlePostSettings(req, res) {
+    let rawBody = '';
+    try {
+      rawBody = await this._readRequestBody(req);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Request body exceeds 1MB limit' });
+    }
+    let body;
+    try {
+      body = JSON.parse(rawBody);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
+    }
+    let active;
+    try {
+      active = resolveOperatingMode(body && body.operatingMode !== undefined ? body.operatingMode : body.mode);
+    } catch (err) {
+      return this._sendJson(res, 400, { error: 'Guardrail Violation', message: err.message });
+    }
+    fs.mkdirSync(this.crewDir, { recursive: true });
+    fs.writeFileSync(this.settingsPath, JSON.stringify({ operatingMode: active.id, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+    return this._sendJson(res, 200, this._readSettings());
+  }
+
+  async _handlePostHumanize(req, res) {
+    let rawBody = '';
+    try {
+      rawBody = await this._readRequestBody(req);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Request body exceeds 1MB limit' });
+    }
+    let body;
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
+    }
+    const state = await this._getSnapshotState();
+    const app = body.jobId && state.applications ? state.applications[body.jobId] : null;
+    const text = typeof body.text === 'string' ? body.text : ((app && app.draft && app.draft.cvText) || '');
+    const lang = body.lang || 'auto';
+    const report = VoiceHumanizer.detectVoiceIssues(text, { lang });
+    return this._sendJson(res, 200, {
+      jobId: body.jobId || null,
+      lang: report.summary && report.summary.language ? report.summary.language : lang,
+      issueCount: Array.isArray(report.issues) ? report.issues.length : 0,
+      verbSwapCount: Array.isArray(report.verbSwaps) ? report.verbSwaps.length : 0,
+      issues: (report.issues || []).slice(0, 20),
+      suggestions: (report.verbSwaps || []).slice(0, 12).map(s => `${s.from} -> ${s.suggest}`),
+      summary: report.summary || {}
+    });
+  }
+
+  async _handlePostPreview(req, res) {
+    let rawBody = '';
+    try {
+      rawBody = await this._readRequestBody(req);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Request body exceeds 1MB limit' });
+    }
+    let body;
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
+    }
+    const validFormats = new Set(['html', 'docx', 'pdf', 'txt']);
+    const format = String(body.format || 'txt').toLowerCase();
+    if (!validFormats.has(format)) {
+      return this._sendJson(res, 400, { error: `Unsupported preview format "${format}"` });
+    }
+    const validTemplates = new Set(['auto', ...listCvTemplates().map(t => t.id)]);
+    const template = String(body.template || 'auto');
+    if (!validTemplates.has(template)) {
+      return this._sendJson(res, 400, { error: `Unsupported CV template "${template}"` });
+    }
+    const dossier = loadDossierForWorkspace(this.workspaceDir);
+    if (!dossier) {
+      return this._sendJson(res, 404, { error: 'No dossier.json loaded in workspace for preview.' });
+    }
+    const opts = { template, quiet: true };
+    const resolved = DocGenerator.resolveTemplate(template, {
+      title: dossier.candidate && dossier.candidate.currentTitle,
+      lang: template === 'arabic-rtl' ? 'ar' : undefined
+    });
+    if (format === 'txt') {
+      const txt = DocGenerator.generatePlainTextAts(dossier, opts);
+      return this._sendJson(res, 200, {
+        format: 'txt',
+        templateRequested: template,
+        templateResolved: resolved && resolved.id ? resolved.id : template,
+        sizeBytes: Buffer.byteLength(txt, 'utf8'),
+        previewText: txt.slice(0, 6000)
+      });
+    }
+    if (format === 'html') {
+      const html = DocGenerator.generateCvHtml(dossier, opts);
+      return this._sendJson(res, 200, {
+        format: 'html',
+        templateRequested: template,
+        templateResolved: resolved && resolved.id ? resolved.id : template,
+        sizeBytes: Buffer.byteLength(html, 'utf8'),
+        previewText: DocGenerator.generatePlainTextAts(dossier, opts).slice(0, 4000)
+      });
+    }
+    if (format === 'docx') {
+      const buf = DocGenerator.generateCvDocx(dossier, opts);
+      return this._sendJson(res, 200, {
+        format: 'docx',
+        templateRequested: template,
+        templateResolved: resolved && resolved.id ? resolved.id : template,
+        sizeBytes: buf.length,
+        previewText: `Generated ATS-safe DOCX buffer (${buf.length} bytes) using template "${resolved && resolved.id ? resolved.id : template}".`
+      });
+    }
+    const pdfBuf = DocGenerator.generateCvPdf(dossier, opts);
+    return this._sendJson(res, 200, {
+      format: 'pdf',
+      templateRequested: template,
+      templateResolved: resolved && resolved.id ? resolved.id : template,
+      sizeBytes: pdfBuf.length,
+      previewText: `Generated PDF buffer (${pdfBuf.length} bytes) using template "${resolved && resolved.id ? resolved.id : template}".`
     });
   }
 

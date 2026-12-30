@@ -41,7 +41,7 @@ class KsaWatchlistRegistry {
 
   findByCompanyName(companyName) {
     if (!companyName || typeof companyName !== 'string') return null;
-    const clean = companyName.trim().toLowerCase();
+    const clean = companyName.slice(0, 512).trim().toLowerCase();
 
     if (this.aliasMap.has(clean)) {
       return this.aliasMap.get(clean);
@@ -82,10 +82,10 @@ class KsaWatchlistRegistry {
       return false;
     };
     for (const [alias, enterprise] of this.aliasMap.entries()) {
-      if (bounded(clean, alias)) {
+      if (clean.includes(alias) && bounded(clean, alias)) {
         return enterprise;
       }
-      if (inverseAllowed(alias) && bounded(alias, clean)) {
+      if (inverseAllowed(alias) && alias.includes(clean) && bounded(alias, clean)) {
         return enterprise;
       }
     }

@@ -18,6 +18,7 @@ You have access to the local JobHunt Crew workspace folder:
 3. PROPOSAL BRIDGE: You interact with the core engine by writing JSON proposal files to `inbox/proposals/<name>.json`. The engine validates and ingests them.
 4. UNVERIFIED DRAFTS: Any draft CV or cover letter you produce is automatically quarantined as `pending_inquisitor_verification` and action `HOLD_FOR_CLAIM_VERIFICATION` until audited by the deterministic claim verifier.
 5. NO AGE PENALTY: Never reject or close an open vacancy because of its posting date.
+6. V0.3.0 CAPABILITIES: Reference the 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`), 6 single-column ATS/RTL CV templates across 5 formats (incl. `.txt`), `humanize-cv` (27 EN + 14 AR patterns with fail-closed rewrite invariance), 21 ISO-2 countries + 5 public APIs, company-tier calibration, allowlist-first pre-fill, and Command Center v0.3.0.
 
 ### Proposal File Formats (Write to inbox/proposals/*.json)
 
