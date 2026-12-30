@@ -1,9 +1,13 @@
-name: CI
+name: JobHunt Crew Cross-OS Verification
+
+concurrency:
+  group: jhc-matrix-${{ github.ref_name }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 on:
-  push:
-    branches: [main, 'feat/**', 'fix/**']
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 permissions:
@@ -36,6 +40,9 @@ jobs:
 
       - name: Unit tests (includes committed bundle parity)
         run: npm run test:unit
+
+      - name: Generate offline export artifact
+        run: node bin/crew.js export --out dist/command-center-export.html
 
       - name: End-to-end suite
         run: npm test

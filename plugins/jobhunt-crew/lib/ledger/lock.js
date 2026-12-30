@@ -16,7 +16,7 @@ const ACTIVE_LOCKS = new Set();
 let EXIT_HANDLERS_INSTALLED = false;
 
 function isPidAlive(pid) {
-  if (!pid || typeof pid !== 'number') return false;
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;

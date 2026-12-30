@@ -1163,10 +1163,10 @@ class ClaimVerifier {
         // Do not authorize a tool whose only mention in the claim text is negated
         if (negatedClaimTools.has(norm)) continue;
         candidateTools.add(norm);
-        // Normalize declared tool phrases (e.g. "AWS Lambda", "Postgres", "PowerBI", "SAP S/4HANA") through TECH_CATALOG.
-        const spacedTool = t.replace(/([a-z])([A-Z])/g, '$1 $2');
+        // Normalize known camelCase brand phrases (e.g. "PowerBI" -> "Power BI") without splitting "JavaScript" into "Java Script".
+        const aliasText = t.replace(/\bPowerBI\b/gi, 'Power BI');
         for (const tech of TECH_CATALOG) {
-          if (techMatchesText(tech, t) || techMatchesText(tech, spacedTool)) {
+          if (techMatchesText(tech, t) || (aliasText !== t && techMatchesText(tech, aliasText))) {
             if (!negatedClaimTools.has(tech.name)) candidateTools.add(tech.name);
           }
         }
@@ -1205,9 +1205,9 @@ class ClaimVerifier {
         const norm = t.toLowerCase().trim();
         if (negatedClaimTools.has(norm)) continue;
         candidateTools.add(norm);
-        const spacedTech = t.replace(/([a-z])([A-Z])/g, '$1 $2');
+        const aliasTech = t.replace(/\bPowerBI\b/gi, 'Power BI');
         for (const tech of TECH_CATALOG) {
-          if (techMatchesText(tech, t) || techMatchesText(tech, spacedTech)) {
+          if (techMatchesText(tech, t) || (aliasTech !== t && techMatchesText(tech, aliasTech))) {
             if (!negatedClaimTools.has(tech.name)) candidateTools.add(tech.name);
           }
         }
@@ -1266,9 +1266,9 @@ class ClaimVerifier {
           if (/\[CONFIRM\]/i.test(s)) return;
           const norm = s.toLowerCase().trim();
           candidateTools.add(norm);
-          const spacedSkill = s.replace(/([a-z])([A-Z])/g, '$1 $2');
+          const aliasSkill = s.replace(/\bPowerBI\b/gi, 'Power BI');
           for (const tech of TECH_CATALOG) {
-            if (techMatchesText(tech, s) || techMatchesText(tech, spacedSkill)) {
+            if (techMatchesText(tech, s) || (aliasSkill !== s && techMatchesText(tech, aliasSkill))) {
               candidateTools.add(tech.name);
             }
           }
