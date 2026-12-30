@@ -1725,8 +1725,11 @@ class McpServer {
       } catch (err) {
         throw new Error(`Backup file path must stay inside the workspace as a .json file (outside .crew/): ${err.message}`);
       }
-      const realWs = fs.existsSync(this.workspace) ? fs.realpathSync(this.workspace) : path.resolve(this.workspace);
-      const rel = path.relative(realWs, safeOutFile).split(path.sep).join('/').toLowerCase();
+      const nativeReal = (p) => (typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(p) : fs.realpathSync(p));
+      const realWs = fs.existsSync(this.workspace) ? nativeReal(this.workspace) : path.resolve(this.workspace);
+      const rel = (process.platform === 'win32'
+        ? path.relative(realWs.toLowerCase(), safeOutFile.toLowerCase())
+        : path.relative(realWs, safeOutFile)).split(path.sep).join('/').toLowerCase();
       if (rel === 'dossier.json' || rel === 'search-config.json' || rel.startsWith('applications/')) {
         throw new Error(`GUARDRAIL_VIOLATION: Backup file cannot overwrite reserved workspace path "${rel}".`);
       }

@@ -42,7 +42,8 @@ jobs:
         run: npm run test:unit
 
       - name: Generate offline export artifact
-        run: node bin/crew.js export --out dist/command-center-export.html
+        shell: bash
+        run: node bin/crew.js export --workspace "$RUNNER_TEMP/ci-export-ws" --out dist/command-center-export.html
 
       - name: End-to-end suite
         run: npm test
