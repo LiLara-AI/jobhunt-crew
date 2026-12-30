@@ -14,7 +14,7 @@ function yearToDate(year, isEnd) {
   return isEnd ? `${year}-12-31` : `${year}-01-01`;
 }
 
-function dateToYear(dateStr, fallback = 2020) {
+function dateToYear(dateStr, fallback = null) {
   const m = String(dateStr || '').match(/\b(\d{4})\b/);
   return m ? parseInt(m[1], 10) : fallback;
 }
@@ -43,7 +43,7 @@ function dossierToJsonResume(dossier) {
       name: emp.name || '',
       position: emp.title || '',
       location: emp.location || '',
-      startDate: yearToDate(emp.startYear, false),
+      ...(yearToDate(emp.startYear, false) ? { startDate: yearToDate(emp.startYear, false) } : {}),
       ...(emp.isCurrent || !emp.endYear ? {} : { endDate: yearToDate(emp.endYear, true) }),
       highlights: (d.claims || []).filter(cl => cl.employerId === emp.id).map(cl => cl.text)
     })),
@@ -51,14 +51,14 @@ function dossierToJsonResume(dossier) {
       institution: deg.institution || '',
       studyType: deg.degree || '',
       area: deg.thesis || '',
-      startDate: yearToDate(deg.year, false),
-      endDate: yearToDate(deg.year, true)
+      ...(yearToDate(deg.year, false) ? { startDate: yearToDate(deg.year, false) } : {}),
+      ...(yearToDate(deg.year, true) ? { endDate: yearToDate(deg.year, true) } : {})
     })),
     skills: [],
     certificates: (d.certifications || []).map(cert => ({
       name: cert.name || '',
       issuer: cert.issuer || '',
-      date: yearToDate(cert.year, false)
+      ...(yearToDate(cert.year, false) ? { date: yearToDate(cert.year, false) } : {})
     })),
     meta: { version: 'v1.0.0', lastModified: d.updatedAt || new Date().toISOString() }
   };
@@ -74,6 +74,34 @@ function dossierToJsonResume(dossier) {
   return resume;
 }
 
+const CONTACT_PREFIX_RE = /^(?:email|e-mail|phone|tel|telephone|mobile|cell|location|address|city|linkedin|البريد\s*الإلكتروني|البريد\s*الالكتروني|البريد|الهاتف|الجوال|رقم\s*الجوال|رقم\s*الهاتف|الموقع|العنوان|المدينة)\s*[:：]\s*/i;
+
+function stripContactPrefix(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(CONTACT_PREFIX_RE, '').trim();
+}
+
+/**
+ * Parses a Markdown role header line (`### Title — Company`, `### Company — Title`,
+ * or `### Title | Company`) with optional trailing parenthesized/bracketed dates.
+ */
+function parseMarkdownRoleHeader(line) {
+  const cleaned = String(line || '').trim().replace(/^#{1,6}\s+/, '').trim();
+  if (!cleaned) return null;
+  let dates = '';
+  let body = cleaned;
+  const dateMatch = body.match(/\s*[\(\[]([^\)\]]*\d{4}[^\)\]]*)[\)\]]\s*$/);
+  if (dateMatch) {
+    dates = dateMatch[1].trim();
+    body = body.slice(0, dateMatch.index).trim();
+  }
+  const parts = body.split(/\s*(?:—|–|\|)\s*/).map(p => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    return { primary: parts[0], secondary: parts[1], dates, raw: cleaned };
+  }
+  return { primary: body, secondary: '', dates, raw: cleaned };
+}
+
 /** Imports a JSON Resume v1.0.0 document as raw CareerDossier data. */
 function jsonResumeToDossierData(resume) {
   const r = typeof resume === 'string' ? JSON.parse(resume) : (resume || {});
@@ -87,8 +115,8 @@ function jsonResumeToDossierData(resume) {
       id: `emp_${String(i + 1).padStart(2, '0')}`,
       name: job.name || job.company || '',
       location: job.location || '',
-      startYear: dateToYear(job.startDate, 2020),
-      endYear: isCurrent ? null : dateToYear(job.endDate, 2020),
+      startYear: dateToYear(job.startDate, null),
+      endYear: isCurrent ? null : dateToYear(job.endDate, null),
       isCurrent,
       title: job.position || ''
     };
@@ -132,9 +160,9 @@ function jsonResumeToDossierData(resume) {
     schemaVersion: '1.0.0',
     candidate: {
       name: basics.name || '',
-      email: basics.email || '',
-      phone: basics.phone || '',
-      location: locationStr,
+      email: stripContactPrefix(basics.email || ''),
+      phone: stripContactPrefix(basics.phone || ''),
+      location: stripContactPrefix(locationStr),
       currentTitle: basics.label || (employers[0] ? employers[0].title : ''),
       summary: basics.summary || ''
     },
@@ -143,11 +171,11 @@ function jsonResumeToDossierData(resume) {
     degrees: (r.education || []).map(ed => ({
       degree: ed.studyType || '',
       institution: ed.institution || '',
-      year: dateToYear(ed.endDate || ed.startDate, 2020),
+      year: dateToYear(ed.endDate || ed.startDate, null),
       ...(ed.area ? { thesis: ed.area } : {})
     })),
     certifications: (r.certificates || []).map(cert => ({
-      name: cert.name || '', issuer: cert.issuer || '', year: dateToYear(cert.date, 2020)
+      name: cert.name || '', issuer: cert.issuer || '', year: dateToYear(cert.date, null)
     })),
     skills
   };
@@ -158,4 +186,10 @@ function jsonResumeToDossier(resume) {
   return new CareerDossier(jsonResumeToDossierData(resume));
 }
 
-module.exports = { dossierToJsonResume, jsonResumeToDossierData, jsonResumeToDossier };
+module.exports = {
+  dossierToJsonResume,
+  jsonResumeToDossierData,
+  jsonResumeToDossier,
+  stripContactPrefix,
+  parseMarkdownRoleHeader
+};

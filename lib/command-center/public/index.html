@@ -8,6 +8,12 @@
 </head>
 <body class="app-shell">
 
+  <!-- Offline Snapshot Banner (shown automatically when viewing exported HTML) -->
+  <div id="offline-banner" class="offline-banner" hidden role="status">
+    <span class="badge-offline">OFFLINE SNAPSHOT</span>
+    <span>Read-only local archive. Run <code>crew ui</code> to execute live decisions or change settings.</span>
+  </div>
+
   <!-- Top Navigation Bar -->
   <header class="top-nav">
     <div class="brand-group">
@@ -19,7 +25,7 @@
         </svg>
         <span>JobHunt Crew</span>
       </a>
-      <span class="version-tag">v0.2.10</span>
+      <span class="version-tag">v0.3.0</span>
     </div>
 
     <!-- 5 Modern View Pills -->
@@ -42,8 +48,16 @@
       </button>
     </nav>
 
-    <!-- Header Actions (Sync Status, Export, Theme) -->
+    <!-- Header Actions (Operating Mode, Sync Status, Export, Theme) -->
     <div class="header-actions">
+      <label class="mode-switcher" for="operating-mode-select" title="Human-only final submit is enforced in every mode">
+        <span class="mode-label">Mode</span>
+        <select id="operating-mode-select" aria-label="Operating mode">
+          <option value="autopilot-to-gate">Autopilot to Gate</option>
+          <option value="tailor-then-approve" selected>Tailor Then Approve</option>
+          <option value="discover-then-pick">Discover Then Pick</option>
+        </select>
+      </label>
       <div class="sync-indicator" id="sync-status" title="Connected to local 127.0.0.1 ledger">
         <span class="pulse-dot"></span>
         <span class="sync-label" id="sync-label">Sync</span>
@@ -108,6 +122,11 @@
           <option value="ashby">Ashby</option>
           <option value="smartrecruiters">SmartRecruiters</option>
           <option value="oracle">Oracle HCM</option>
+          <option value="workable">Workable</option>
+          <option value="recruitee">Recruitee</option>
+          <option value="teamtailor">Teamtailor</option>
+          <option value="breezy">Breezy HR</option>
+          <option value="bamboohr">BambooHR</option>
           <option value="linkedin">LinkedIn</option>
         </select>
         <select id="filter-min-score">
@@ -117,9 +136,11 @@
           <option value="4.5">Score &ge; 4.5</option>
         </select>
       </div>
+      <div id="funnel-container"></div>
       <div class="kanban-board" id="pipeline-kanban-container">
         <!-- 8 Columns rendered dynamically -->
       </div>
+      <div id="global-coverage-container" class="coverage-section"></div>
     </section>
 
     <!-- View 3: Workbench -->
@@ -143,6 +164,7 @@
           <p class="view-subtitle">Candidate verified claims vs job requirements coverage matrix.</p>
         </div>
       </div>
+      <div id="profile-sync-container"></div>
       <div id="evidence-container">
         <!-- Rendered dynamically -->
       </div>

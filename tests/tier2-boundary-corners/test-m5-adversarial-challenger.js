@@ -139,11 +139,14 @@ suite.test('1.5 KsaOfferCalculator: Article 85 resignation reduction multipliers
   const expected499 = Number((4.99 * 0.5 * wage * (1 / 3)).toFixed(2));
   assert.strictEqual(r499.finalEosbAmount, expected499);
 
-  // Tier 3: 5 <= tenure < 10 years -> 2/3 payout (66.67%)
+  // Tier 3: 5.0 < tenure < 10 years -> 2/3 payout (66.67%); exactly 5.0 years is still 1/3 per Saudi Labor Law Art. 85 ("up to five consecutive years")
   const r500 = KsaOfferCalculator.calculateEosb(wage, 5.0, 'RESIGNATION');
-  assert.strictEqual(r500.resignationMultiplier, 0.6667);
-  const expected500 = Number((30000 * (2 / 3)).toFixed(2));
+  assert.strictEqual(r500.resignationMultiplier, 0.3333);
+  const expected500 = Number((30000 * (1 / 3)).toFixed(2));
   assert.strictEqual(r500.finalEosbAmount, expected500);
+
+  const r501 = KsaOfferCalculator.calculateEosb(wage, 5.01, 'RESIGNATION');
+  assert.strictEqual(r501.resignationMultiplier, 0.6667);
 
   const r999 = KsaOfferCalculator.calculateEosb(wage, 9.99, 'RESIGNATION');
   assert.strictEqual(r999.resignationMultiplier, 0.6667);
@@ -167,7 +170,7 @@ suite.test('1.6 KsaOfferCalculator: validation of invalid/negative inputs', () =
 
   assert.throws(
     () => KsaOfferCalculator.calculateEosb('invalid', 3, 'TERMINATION'),
-    /Invalid monthly wage or tenure years/,
+    /Invalid monthly wage/,
     'NaN wage must throw error'
   );
 });
@@ -178,11 +181,15 @@ suite.test('1.7 KsaOfferCalculator: Article 53 probation limit validation', () =
   assert.strictEqual(eval90.probation.valid, true);
   assert.strictEqual(eval90.probation.issues.length, 0, '90 days has no probation warnings');
 
-  // Extended probation (120 days): valid but requires written agreement
+  // Extended probation (120 days): valid under amended Article 53 (Royal Decree M/44, up to 180 days)
   const eval120 = KsaOfferCalculator.evaluateOffer({ totalSalary: 25000, probationDays: 120 });
   assert.strictEqual(eval120.probation.valid, true);
-  assert.strictEqual(eval120.probation.issues.length, 1);
-  assert.ok(eval120.probation.issues[0].includes('Article 53 requires explicit mutual written agreement'));
+  assert.strictEqual(eval120.probation.issues.length, 0);
+
+  // Max statutory probation (180 days): valid under amended Article 53 (M/44)
+  const eval180 = KsaOfferCalculator.evaluateOffer({ totalSalary: 25000, probationDays: 180 });
+  assert.strictEqual(eval180.probation.valid, true);
+  assert.strictEqual(eval180.probation.issues.length, 0);
 
   // Illegal probation (181 days): exceeds 180 days statutory ceiling
   const eval181 = KsaOfferCalculator.evaluateOffer({ totalSalary: 25000, probationDays: 181 });

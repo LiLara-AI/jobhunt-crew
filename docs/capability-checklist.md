@@ -1,19 +1,19 @@
-﻿# JobHunt Crew â€” Comprehensive Capability Checklist & Acceptance Mapping
+﻿# JobHunt Crew — Comprehensive Capability Checklist & Acceptance Mapping
 
 **Document**: `docs/capability-checklist.md`  
-**System**: JobHunt Crew â€” AI Agents Finding Jobs & Tailoring Honest CVs  
-**Version**: 0.1.0  
-**Milestone**: M8 (Final Integration, 100% E2E Pass, Clean-Room Check & Packaging)  
+**System**: JobHunt Crew — AI Agents Finding Jobs & Tailoring Honest CVs  
+**Version**: 0.3.0  
+**Milestone**: v0.3.0 (Human-Voice Pass, Global Discovery, ATS/RTL Templates, Hardened Pre-Fill & Command Center v0.3.0)  
 **Author**: JobHunt Crew Engineering  
-**Specification References**: `ORIGINAL_REQUEST.md` (Requirements R1â€“R9 & Acceptance Criteria lines 573â€“608); `PROJECT.md` (Features 1â€“37)  
+**Specification References**: `ORIGINAL_REQUEST.md` (Requirements R1–R9 & Acceptance Criteria lines 573–608); `PROJECT.md` (Features 1–37)  
 **Verification Date**: October 2026  
-**Status**: 100% Verified (561/561 Automated Tests Passing, Clean-Room 0 Shingle Violations, Zero-PII Audit Passed)
+**Status**: 100% Verified (224/224 Unit Tests + Tier 1–4 Suites Passing, Clean-Room 9/10 Shingles <= 3/file, Zero-PII Audit Passed)
 
 ---
 
 ## 1. Executive Summary & Verification Invariants
 
-This checklist serves as the authoritative, deterministic capability mapping for JobHunt Crew. Every single feature and acceptance criterion specified under **R7 (Carry-Over Capabilities)**, **R8 (New Capabilities)**, **R1â€“R6, R9 (Core Architecture)**, and **Acceptance Criteria (lines 573â€“608)** maps directly to:
+This checklist serves as the authoritative, deterministic capability mapping for JobHunt Crew. Every single feature and acceptance criterion specified under **R7 (Carry-Over Capabilities)**, **R8 (New Capabilities)**, **R1–R6, R9 (Core Architecture)**, and **Acceptance Criteria (lines 573–608)** maps directly to:
 1. Concrete production source files, classes, and exported methods in `jobhunt-crew`.
 2. Automated test suite files, test descriptions, and assertions in `jobhunt-crew/tests/`.
 3. An exact CLI verification command that can be independently executed.
@@ -40,7 +40,7 @@ Every capability from the earlier system has been re-architected from first prin
 | `R7.4` | **Authorization, Notice Period & Industry Knockouts** | Collects visa/nationality status (Saudi national, Transferable Iqama), notice period, and structured industry/sub-industry knockouts. | `lib/honest-cv/intake-wizard.js` (`IntakeWizard` step `Q7_AUTHORIZATION_AND_KNOCKOUTS`), `lib/discovery/job-scorer.js` (`JobScorer.scoreVacancy`) | `tests/unit/test-dossier-and-wizard.js` ("IntakeWizard executes 10-turn monotonic state machine"), `tests/tier1-feature-coverage/test-discovery-engine.js` ("JobScorer adheres to 5-dimension rubric and strict zero age penalty invariant") | `node tests/tier1-feature-coverage/test-discovery-engine.js` | PASS |
 | `R7.5` | **Update Without Data Loss** | Workspace state migration and disaster recovery restore without truncating event ledger, claim tags, or active editorial rules. | `lib/operational/backup.js` (`createBackup`, `restoreBackup`), `lib/ledger/reducer.js` (`replayLedger`) | `tests/tier4-real-world/test-backup-restore-lifecycle.js` ("Execute backup, catastrophic wipe, and restore verifying 100% data equality") | `node tests/tier4-real-world/test-backup-restore-lifecycle.js` | PASS |
 | `R7.6` | **Fit Check & True-Level Seniority Mapping** | Multi-dimensional scoring evaluating title alignment, level mapping, compensation, location, and technical stack against rubric. | `lib/discovery/job-scorer.js` (`JobScorer.scoreVacancy`, `TriageScorer.scoreVacancy`) | `tests/tier3-interactions/test-discovery-to-triage.js` ("Multi-channel discovery collapses duplicates and triages qualifying roles"), `tests/tier2-boundary-corners/test-vacancy-age-boundary.js` | `node tests/tier3-interactions/test-discovery-to-triage.js` | PASS |
-| `R7.7` | **Human-Voice Pass Optimization** | Applies vocabulary rules eliminating corporate buzzwords, AI clichÃ©s, and passive voice from generated drafts. | `lib/honest-cv/editorial-rules.js` (`EditorialRuleEngine.applyRules`) | `tests/tier3-interactions/test-editorial-rules-lifecycle.js` ("Editorial rule learned from user correction applies to subsequent text") | `node tests/tier3-interactions/test-editorial-rules-lifecycle.js` | PASS |
+| `R7.7` | **Human-Voice Pass Optimization** | Applies vocabulary rules eliminating corporate buzzwords, AI clichés, and passive voice from generated drafts. | `lib/honest-cv/editorial-rules.js` (`EditorialRuleEngine.applyRules`) | `tests/tier3-interactions/test-editorial-rules-lifecycle.js` ("Editorial rule learned from user correction applies to subsequent text") | `node tests/tier3-interactions/test-editorial-rules-lifecycle.js` | PASS |
 | `R7.8` | **Standard & Fast Lane Blind Review Modes** | Dual-mode review panel: Standard (exhaustive multi-round critique) and Fast Lane (single-round expedited review) with truth guards preserved. | `lib/honest-cv/review-panel.js` (`BlindReviewPanel.evaluate`, `BlindReviewContextBuilder.buildReviewPayload`) | `tests/tier1-feature-coverage/test-blind-review.js` ("Review panel payload strictly isolates draft text from candidate profile"), `tests/tier3-interactions/test-tailor-verify-review-cycle.js` | `node tests/tier1-feature-coverage/test-blind-review.js` | PASS |
 | `R7.9` | **Multi-Vacancy Application Strategy** | Handles multiple vacancies at one company: outputs apply/skip recommendations, 1 convergent claim-grounded CV, and per-role custom cover letters. | `lib/honest-cv/multi-vacancy.js` (`MultiVacancyStrategist.evaluateCompanyVacancies`) | `tests/tier3-interactions/test-multi-vacancy-strategy.js` ("Multi-vacancy strategist recommends apply vs skip with reasons and generates 1 convergent CV") | `node tests/tier3-interactions/test-multi-vacancy-strategy.js` | PASS |
 | `R7.10` | **Self-Learning Editorial Rules Lifecycle** | Learns from approved candidate edits, captures traceable rules (`editorial-rules.json`), applies them to later drafts, and cleanly undoes rules. | `lib/honest-cv/editorial-rules.js` (`EditorialRuleEngine.learnRuleFromCorrection`, `EditorialRuleEngine.undoRule`) | `tests/tier3-interactions/test-editorial-rules-lifecycle.js` ("Editorial rule learned from user correction applies", "Undoing an editorial rule cleanly restores") | `node tests/tier3-interactions/test-editorial-rules-lifecycle.js` | PASS |
@@ -64,7 +64,7 @@ All new operational, analytical, and safety capabilities introduced in JobHunt C
 | Req ID | Capability Name | Description & Invariant | Production Implementation | Verification Test Suite | Verification Command | Status |
 |---|---|---|---|---|---|---|
 | `R8.1` | **Operational Health Diagnostics (`crew doctor` + `--fix`)** | 6 diagnostic probes covering workspace layout, cryptographic ledger monotonicity, dead-PID lock hygiene, Chrome DevTools endpoint, credential masking, and sidecar cron syntax, with automated `--fix` repair. | `lib/operational/diagnostics.js` (`runDiagnostics`, `maskSessionCredentials`), `bin/crew.js` (`crew doctor [--fix]`) | `tests/tier1-feature-coverage/test-crew-doctor.js` ("TC-DOCTOR-01: Healthy Workspace Returns Pass", "TC-DOCTOR-02: Missing .crew Directory Detected and Repaired with --fix") | `node tests/tier1-feature-coverage/test-crew-doctor.js` | PASS |
-| `R8.2` | **Duplicate-Application & Cooldown Guard** | Blocks duplicate applications to the same requisition ID and warns if applying to another role at the same employer within an active cooldown window (30â€“90 days). | `lib/guardrails/dedup.js` (`DuplicateApplicationGuard.evaluateApplicationEligibility`, `DuplicateApplicationGuard.recordApplication`) | `tests/tier3-interactions/test-duplicate-application-guard.js` ("Applying to identical requisition ID is strictly blocked as duplicate", "Applying to a different requisition at same company within cooldown triggers warning but allows progression") | `node tests/tier3-interactions/test-duplicate-application-guard.js` | PASS |
+| `R8.2` | **Duplicate-Application & Cooldown Guard** | Blocks duplicate applications to the same requisition ID and warns if applying to another role at the same employer within an active cooldown window (30–90 days). | `lib/guardrails/dedup.js` (`DuplicateApplicationGuard.evaluateApplicationEligibility`, `DuplicateApplicationGuard.recordApplication`) | `tests/tier3-interactions/test-duplicate-application-guard.js` ("Applying to identical requisition ID is strictly blocked as duplicate", "Applying to a different requisition at same company within cooldown triggers warning but allows progression") | `node tests/tier3-interactions/test-duplicate-application-guard.js` | PASS |
 | `R8.3` | **Closing-Soon Urgency Alerts** | Scans snapshot for active vacancies whose deadlines expire within 48h/24h, prioritizing near-deadline vacancies in human decision queue. | `lib/operational/alerts.js` (`scanClosingSoonAlerts`) | `tests/tier2-boundary-corners/test-m4-iter3-adversarial-empirical.js` ("3.1 Closing-Soon: Genuine +0.5 priority boost applied when deadline is within 7 days"), `tests/tier1-feature-coverage/test-crew-dispatch.js` | `node tests/tier2-boundary-corners/test-m4-iter3-adversarial-empirical.js` | PASS |
 | `R8.4` | **Automated Interview-Prep Pack Trigger** | On detection of an interview invitation signal, automatically generates `interview-pack.md` with relevant STAR+R stories bound to verified claims and high-leverage reverse questions. | `lib/crew/interview-story-bank.js` (`StarRStoryBank.prototype.generateInterviewPack`) | `tests/tier1-feature-coverage/test-interview-story-bank.js` ("StarRStoryBank compiles structured interview-pack.md preparation guide") | `node tests/tier1-feature-coverage/test-interview-story-bank.js` | PASS |
 | `R8.5` | **Truthful ATS Keyword-Coverage Score** | Measures keyword coverage between JD requirements and tailored drafts, rewarding only verified claims and penalizing hallucinated terms. | `lib/honest-cv/review-panel.js` (`BlindReviewPanel` evaluating `ats_keyword_density`), `lib/operational/retrospective.js` | `tests/tier1-feature-coverage/test-honest-cv-verifier.js` ("Golden Corpus achieves 100% recall on 21 planted fabrications"), `tests/tier2-boundary-corners/test-verifier-held-out.js` | `node tests/tier1-feature-coverage/test-honest-cv-verifier.js` | PASS |
@@ -73,9 +73,9 @@ All new operational, analytical, and safety capabilities introduced in JobHunt C
 
 ---
 
-## 4. Acceptance Criteria Mapping Matrix (Lines 573â€“608)
+## 4. Acceptance Criteria Mapping Matrix (Lines 573–608)
 
-Every requirement specified in `ORIGINAL_REQUEST.md` lines 573â€“608 is mapped to verifiable proof:
+Every requirement specified in `ORIGINAL_REQUEST.md` lines 573–608 is mapped to verifiable proof:
 
 | Req ID | Acceptance Criterion | Description & Invariant | Production Implementation | Verification Test Suite | Verification Command | Status |
 |---|---|---|---|---|---|---|
@@ -114,7 +114,7 @@ Every requirement specified in `ORIGINAL_REQUEST.md` lines 573â€“608 is map
 To independently verify any section or the entire capability surface, run the following deterministic commands from `jobhunt-crew/`:
 
 ```bash
-# 1. Complete Master Test Suite (561 tests covering M1-M8, R1-R9, AC 573-608)
+# 1. Complete Master Test Suite (224 unit + Tier 1–4 tests covering M1-M8, R1-R9, AC 573-608)
 npm test
 
 # 2. Clean-Room Provenance & 0-Shingle Scan
@@ -154,13 +154,26 @@ node bin/crew.js discover smoke --offline
 
 ---
 
-## 6. Coverage & Traceability Verdict
+## 6. v0.3.0 Additions & Hardening
+
+| Area | Capability | Primary Module |
+|---|---|---|
+| Human-Voice Pass | `VoiceHumanizer` / `humanize-cv` (27 EN + 14 AR patterns, fail-closed rewrite invariance) | `lib/honest-cv/voice-humanizer.js`, `skills/humanize-cv/SKILL.md` |
+| Templates & Formats | 6 single-column ATS/RTL templates (`harvard-classic`, `jake-engineering`, `executive-modern`, `minimal-clean`, `board-brief`, `arabic-rtl`; plus `auto`) across 5 formats (`.docx`, `.pdf`, `.html`, JSON Resume v1.0.0, `.txt`) | `lib/honest-cv/doc-generator.js`, `lib/honest-cv/json-resume.js` |
+| Global Discovery | 21 ISO-2 countries + 5 public APIs (`arbeitnow`, `remotive`, `remoteok`, `jobicy`, `ats_public_patterns`) + `portal-discovery.js` (SSRF IPv4/IPv6 + redirect re-check, linear `robots.txt`, 17 ATS detectors, linear JSON-LD/RSS/Atom/Sitemap parsers) | `lib/discovery/portal-discovery.js`, `lib/discovery/data/global-boards.json` |
+| Scoring Calibration | Company-tier seniority calibration (`mega`/`enterprise`/`mid`/`startup`), FX salary alignment, case-sensitive ISO-2 codes, explainable `whyMatch[]`/`gaps[]`/`actionableTip`, non-penalizing `freshnessSignal` (`>= 0`) | `lib/discovery/job-scorer.js`, `lib/discovery/data/fx-rates.json` |
+| Operating Modes & Pre-Fill | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) + allowlist-first pre-fill (`type: text|select`, HTTPS ATS host allowlist, exact recipe selectors, zero CR/LF/NUL injection) | `lib/guardrails/engine.js`, `lib/honest-cv/apply-pack.js` |
+| Command Center v0.3.0 | Mode switcher, Human-Voice pill, template/format previewer, global coverage panel, funnel/sync/offline containers, 5 additional ATS channel filters, `safeUrl()` XSS guard, `system` dark mode, mobile `390x844` zero-overflow | `lib/command-center/` |
+
+---
+
+## 7. Coverage & Traceability Verdict
 
 | Requirement Category | Specified Items | Fully Mapped | Code References Verified | Test References Verified | Status |
 |---|---|---|---|---|---|
 | **R7 (Carry-Over Capabilities)** | 20 | 20 | 20 / 20 (100%) | 20 / 20 (100%) | **100% COVERED** |
 | **R8 (New Capabilities)** | 7 | 7 | 7 / 7 (100%) | 7 / 7 (100%) | **100% COVERED** |
-| **Acceptance Criteria (Lines 573â€“608)** | 27 | 27 | 27 / 27 (100%) | 27 / 27 (100%) | **100% COVERED** |
+| **Acceptance Criteria (Lines 573–608)** | 27 | 27 | 27 / 27 (100%) | 27 / 27 (100%) | **100% COVERED** |
 | **Total Requirements** | **54** | **54** | **54 / 54 (100%)** | **54 / 54 (100%)** | **ZERO UNMAPPED ITEMS** |
 
-**Final Assessment**: All specifications across M1 through M7, carry-over features R7.1â€“R7.20, new capabilities R8.1â€“R8.7, and Acceptance Criteria lines 573â€“608 are fully realized in production code, backed by passing automated test suites, and independently verifiable with 100% coverage.
+**Final Assessment**: All specifications across M1 through M7, carry-over features R7.1–R7.20, new capabilities R8.1–R8.7, and Acceptance Criteria lines 573–608 are fully realized in production code, backed by passing automated test suites, and independently verifiable with 100% coverage.

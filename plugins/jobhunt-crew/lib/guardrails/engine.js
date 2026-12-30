@@ -39,6 +39,66 @@ const AGE_PENALTY_INDICATORS = [
   'too_old'
 ];
 
+const OPERATING_MODES = Object.freeze({
+  'autopilot-to-gate': Object.freeze({
+    id: 'autopilot-to-gate',
+    label: 'Autopilot to Gate',
+    autoDiscover: true,
+    autoTriage: true,
+    autoTailor: true,
+    autoPreFill: true,
+    requiresApprovalBeforeTailor: false,
+    requiresHumanSubmit: true,
+    description: 'Discovers, triages, tailors, and pre-fills eligible fields automatically, stopping strictly before final submit.'
+  }),
+  'tailor-then-approve': Object.freeze({
+    id: 'tailor-then-approve',
+    label: 'Tailor Then Approve',
+    autoDiscover: true,
+    autoTriage: true,
+    autoTailor: true,
+    autoPreFill: false,
+    requiresApprovalBeforeTailor: false,
+    requiresHumanSubmit: true,
+    description: 'Default mode. Prepares tailored verified drafts and apply packs, then awaits human approval before pre-fill or submit.'
+  }),
+  'discover-then-pick': Object.freeze({
+    id: 'discover-then-pick',
+    label: 'Discover Then Pick',
+    autoDiscover: true,
+    autoTriage: true,
+    autoTailor: false,
+    autoPreFill: false,
+    requiresApprovalBeforeTailor: true,
+    requiresHumanSubmit: true,
+    description: 'Discovers and scores vacancies, then waits for the candidate to pick roles before tailoring.'
+  })
+});
+
+const DEFAULT_OPERATING_MODE = 'tailor-then-approve';
+
+/**
+ * Resolves the active operating mode (defaults to 'tailor-then-approve').
+ * Every mode enforces requiresHumanSubmit === true unconditionally.
+ */
+function resolveOperatingMode(requestedMode) {
+  if (requestedMode === undefined || requestedMode === null) {
+    return { ...OPERATING_MODES[DEFAULT_OPERATING_MODE] };
+  }
+  if (typeof requestedMode !== 'string') {
+    throw new Error(
+      `GUARDRAIL_VIOLATION: Invalid operating mode "${requestedMode}". Valid modes: ${Object.keys(OPERATING_MODES).join(', ')}`
+    );
+  }
+  const key = requestedMode.trim().toLowerCase();
+  if (!key || !Object.prototype.hasOwnProperty.call(OPERATING_MODES, key)) {
+    throw new Error(
+      `GUARDRAIL_VIOLATION: Invalid operating mode "${requestedMode}". Valid modes: ${Object.keys(OPERATING_MODES).join(', ')}`
+    );
+  }
+  return { ...OPERATING_MODES[key] };
+}
+
 class GuardrailEngine {
   /**
    * Strictly enforces that application submission is authorized ONLY by verified human users.
@@ -256,6 +316,9 @@ class GuardrailEngine {
 
 module.exports = {
   GuardrailEngine,
+  OPERATING_MODES,
+  DEFAULT_OPERATING_MODE,
+  resolveOperatingMode,
   VALID_CLOSURE_EVIDENCE_TYPES,
   validateSubmission: GuardrailEngine.validateSubmission,
   validateClosure: GuardrailEngine.validateClosure,

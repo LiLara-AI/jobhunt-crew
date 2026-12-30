@@ -79,7 +79,10 @@ test('an offer with no non-compete clause is not reported as having an unbounded
   assert.equal(worldwide.nonCompete.isValid, false);
 });
 
-test('a stated zero-day probation is not replaced by the 90-day default', () => {
+test('a stated zero-day probation is preserved and an omitted probation stays null', () => {
   assert.equal(KsaOfferCalculator.evaluateOffer({ totalSalary: 30000, probationDays: 0 }).probation.days, 0);
-  assert.equal(KsaOfferCalculator.evaluateOffer({ totalSalary: 30000 }).probation.days, 90);
+  const omitted = KsaOfferCalculator.evaluateOffer({ totalSalary: 30000 }).probation;
+  assert.equal(omitted.days, null);
+  assert.equal(omitted.stated, false);
+  assert.equal(omitted.valid, true);
 });

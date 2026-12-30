@@ -21,8 +21,8 @@ reported to the user instead of being worked around.
 - No agent submits a job application. Ever.
 - An `APPLICATION_SUBMITTED` event is valid only with actor `human` and a
   non-empty authorization token; the guardrail engine rejects anything else.
-- Browser assistance stops at `ready-to-submit`: fields may be pre-filled, the
-  final review and submit click belong to the human.
+- Browser assistance uses allowlist-first pre-fill (`type: "text" | "select"` only on HTTPS allowlisted ATS hosts, exact recipe selectors, zero CR/LF/NUL control chars) and stops at `ready-to-submit`: the final review and submit click belong to the human.
+- Three operating modes are supported (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`); every mode unconditionally enforces `requiresHumanSubmit: true`.
 - Outreach and follow-up messages are drafts for the human to send.
 
 ## 3. Deterministic Claim Verification
@@ -30,7 +30,9 @@ reported to the user instead of being worked around.
 - Every employer, title, date, metric, and credential in generated text must
   trace to a dossier claim tagged `[C-xx]`.
 - Drafts pass the deterministic verifier (`lib/honest-cv/verify-claims.js`,
-  MCP `crew_verify_draft`, CLI `crew claim`) before packaging.
+  MCP `crew_verify_draft`, CLI `crew claim`) and human-voice audit (`humanize-cv` /
+  `lib/honest-cv/voice-humanizer.js`: 27 EN + 14 AR patterns with fail-closed rewrite
+  invariance) before packaging.
 - Anything the verifier cannot confirm is marked `[CONFIRM]` and blocks the
   pack until the candidate confirms or removes it.
 - Never invent, round up, or re-attribute a claim to a different employer.
@@ -87,7 +89,8 @@ Every `crew_*` tool can be called in one of two ways:
    tool and its arguments.
 
 Lifecycle commands have no MCP tool and use the CLI directly: `init`,
-`doctor`, `ledger replay`, `ledger append`, `claim verify`, `export`, `ui`.
+`doctor`, `ledger replay`, `ledger append`, `claim verify`, `humanize-cv`,
+`list-templates`, `discover portal|boards|mode`, `export`, `ui`.
 
 Host setup (Claude Cowork and Code, Claude Desktop, Codex, Kimi, ChatGPT) is in
 the README section "Install on your app".

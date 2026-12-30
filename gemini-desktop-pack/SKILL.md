@@ -20,7 +20,8 @@ Use this skill when interacting with a JobHunt Crew workspace from within Google
 ## Invariant Rules
 
 - **Zero Auto-Submit**: Never output `action: "submitted"` or mark an application submitted. Submissions must occur via human action in the Command Center.
-- **Zero Fabrication**: Never invent metrics, employers, titles, or unsupported technologies.
+- **Zero Fabrication**: Never invent metrics, employers, titles, or unsupported technologies. Pair draft edits with `humanize-cv` (27 EN + 14 AR patterns, fail-closed rewrite invariance) and export via the 6 single-column ATS/RTL templates across 5 formats (`.docx`, `.pdf`, `.html`, JSON Resume v1.0.0, `.txt`).
+- **Global Discovery & Modes**: Respect the 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`; human submit always required), 21 ISO-2 countries + 5 public APIs, company-tier calibration, allowlist-first pre-fill, and Command Center v0.3.0.
 - **Proposal Bridge**: Write all outputs to `<workspace>/inbox/proposals/<filename>.json`.
 
 ## Supported Proposal Formats

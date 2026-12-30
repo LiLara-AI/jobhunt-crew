@@ -172,7 +172,7 @@ test('apply pack writes the CV files it lists and never cites a missing one', ()
 });
 
 test('screening answers and pre-fill plan come from the dossier, not a software template', () => {
-  const job = { id: 'job_1', company: 'Acme Health', title: 'Head Nurse' };
+  const job = { id: 'job_1', company: 'Acme Health', title: 'Head Nurse', url: 'https://boards.greenhouse.io/acme-health/jobs/1' };
   const answers = ApplyPackGenerator.generateScreeningAnswers(nurse(), job);
   assert.doesNotMatch(answers.customMotivation, /distributed systems|architecture/i);
   assert.match(answers.customMotivation, /Head Nurse role at Acme Health.*Charge Nurse.*intensive care experience\. .*Led a 12-bed/);

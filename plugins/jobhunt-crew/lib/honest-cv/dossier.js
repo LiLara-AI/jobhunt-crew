@@ -47,12 +47,17 @@ class CareerDossier {
     };
 
     // 2. Employers
+    const parseNullableYear = (val) => {
+      if (val == null || val === '') return null;
+      const n = typeof val === 'number' ? val : parseInt(val, 10);
+      return Number.isFinite(n) ? n : null;
+    };
     this.employers = Array.isArray(raw.employers) ? raw.employers.map(e => ({
       id: String(e.id || ''),
       name: String(e.name || ''),
       location: String(e.location || ''),
-      startYear: typeof e.startYear === 'number' ? e.startYear : parseInt(e.startYear, 10) || 2020,
-      endYear: e.isCurrent ? null : (typeof e.endYear === 'number' ? e.endYear : (e.endYear ? parseInt(e.endYear, 10) : null)),
+      startYear: parseNullableYear(e.startYear),
+      endYear: e.isCurrent ? null : parseNullableYear(e.endYear),
       isCurrent: Boolean(e.isCurrent),
       title: String(e.title || '')
     })) : [];
@@ -84,14 +89,14 @@ class CareerDossier {
     this.degrees = Array.isArray(raw.degrees) ? raw.degrees.map(d => ({
       degree: String(d.degree || ''),
       institution: String(d.institution || ''),
-      year: typeof d.year === 'number' ? d.year : parseInt(d.year, 10) || 2020,
+      year: parseNullableYear(d.year),
       thesis: d.thesis ? String(d.thesis) : undefined
     })) : [];
 
     this.certifications = Array.isArray(raw.certifications) ? raw.certifications.map(crt => ({
       name: String(crt.name || ''),
       issuer: String(crt.issuer || ''),
-      year: typeof crt.year === 'number' ? crt.year : parseInt(crt.year, 10) || 2020
+      year: parseNullableYear(crt.year)
     })) : [];
 
     // 5. Skills Taxonomy
@@ -381,7 +386,10 @@ class CareerDossier {
     lines.push('');
 
     for (const emp of this.employers) {
-      const dates = emp.isCurrent ? `${emp.startYear} – Present` : `${emp.startYear} – ${emp.endYear || 'Present'}`;
+      const startLabel = emp.startYear != null ? String(emp.startYear) : 'Unknown';
+      const dates = emp.isCurrent
+        ? `${startLabel} – Present`
+        : (emp.endYear != null ? `${startLabel} – ${emp.endYear}` : (emp.startYear != null ? `${startLabel} – Present` : 'Dates unlisted'));
       lines.push(`### ${emp.name} (${dates})`);
       lines.push(`<!-- employer-id: ${emp.id} -->`);
       lines.push(`**${emp.title}** · ${emp.location}`);
@@ -398,14 +406,16 @@ class CareerDossier {
       lines.push('### Degrees');
       for (const d of this.degrees) {
         const thesisStr = d.thesis ? ` — *Thesis: ${d.thesis}*` : '';
-        lines.push(`- **${d.degree}**, ${d.institution} (${d.year})${thesisStr}`);
+        const yearLabel = d.year != null ? ` (${d.year})` : '';
+        lines.push(`- **${d.degree}**, ${d.institution}${yearLabel}${thesisStr}`);
       }
       lines.push('');
     }
     if (this.certifications && this.certifications.length > 0) {
       lines.push('### Certifications');
       for (const c of this.certifications) {
-        lines.push(`- **${c.name}**, ${c.issuer} (${c.year})`);
+        const yearLabel = c.year != null ? ` (${c.year})` : '';
+        lines.push(`- **${c.name}**, ${c.issuer}${yearLabel}`);
       }
       lines.push('');
     }
@@ -530,8 +540,8 @@ class CareerDossier {
           const empName = m ? m[1].trim() : empHeader;
           const dates = m ? m[2].trim() : '';
           const isCurrent = dates.includes('Present');
-          const years = dates.match(/\d{4}/g) || ['2020'];
-          const startYear = parseInt(years[0], 10);
+          const years = dates.match(/\d{4}/g) || [];
+          const startYear = years[0] ? parseInt(years[0], 10) : null;
           const endYear = isCurrent ? null : (years[1] ? parseInt(years[1], 10) : startYear);
           const empId = `emp_${empName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 16)}`;
 
@@ -592,7 +602,7 @@ class CareerDossier {
           const nameOrDegree = parts[0].trim();
           const rest = parts.slice(1).join('**,').trim();
           const ym = rest.match(/\((\d{4})\)/);
-          const yr = ym ? parseInt(ym[1], 10) : 2020;
+          const yr = ym ? parseInt(ym[1], 10) : null;
           let inst = rest.replace(/\(\d{4}\)/, '').trim();
           let thesis = undefined;
           if (inst.includes('— *Thesis:')) {
@@ -722,7 +732,7 @@ class CareerDossier {
               if (!raw.employers.some(e => e.id === empId)) {
                 raw.employers.push({
                   id: empId, name: legacyCompany || rawEmployer, location: '',
-                  startYear: 2020, endYear: null, isCurrent: false, title: legacyRole
+                  startYear: null, endYear: null, isCurrent: false, title: legacyRole
                 });
               }
             }
@@ -775,7 +785,7 @@ class CareerDossier {
       if (c.employerId && !knownIds.has(c.employerId)) {
         raw.employers.push({
           id: c.employerId, name: c.employerId, location: '',
-          startYear: 2020, endYear: null, isCurrent: false, title: c.role || ''
+          startYear: null, endYear: null, isCurrent: false, title: c.role || ''
         });
         knownIds.add(c.employerId);
       }

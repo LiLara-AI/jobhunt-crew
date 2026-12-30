@@ -146,6 +146,46 @@ async function runDiscover(subcommand, rawArgs = []) {
     return 0;
   }
 
+  if (subcommand === 'portal') {
+    const { discoverCompanyPortal } = require('../../discovery/portal-discovery');
+    const url = flags.url || rawArgs.find(a => /^https?:\/\//i.test(a));
+    if (!url) {
+      console.error('[ERROR] Missing --url <https://company.example/careers>');
+      return 1;
+    }
+    const result = await discoverCompanyPortal(url, { respectRobots: flags['no-robots'] !== true });
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (subcommand === 'boards') {
+    const { loadGlobalBoards } = require('../../discovery/portal-discovery');
+    const data = loadGlobalBoards();
+    const code = flags.country ? String(flags.country).trim().toUpperCase() : null;
+    if (code) {
+      const entry = data.countries && data.countries[code];
+      if (!entry) {
+        console.error(`[ERROR] Unknown country code "${code}"`);
+        return 1;
+      }
+      console.log(JSON.stringify({ country: entry, publicApis: data.globalRemote.publicApis }, null, 2));
+    } else {
+      console.log(JSON.stringify({
+        countryCount: Object.keys(data.countries || {}).length,
+        countries: Object.keys(data.countries || {}),
+        publicApis: data.globalRemote.publicApis
+      }, null, 2));
+    }
+    return 0;
+  }
+
+  if (subcommand === 'mode') {
+    const { resolveOperatingMode, OPERATING_MODES } = require('../../guardrails/engine');
+    const active = resolveOperatingMode(flags.mode);
+    console.log(JSON.stringify({ active, availableModes: Object.values(OPERATING_MODES) }, null, 2));
+    return 0;
+  }
+
   if (subcommand === 'smoke') {
     const atsProvider = flags.ats || 'greenhouse';
     const boardSlug = flags.board || (atsProvider === 'greenhouse' ? 'gitlab' : (atsProvider === 'lever' ? 'figma' : (atsProvider === 'ashby' ? 'linear' : (atsProvider === 'smartrecruiters' ? 'skechers' : (atsProvider === 'workday' ? 'salesforce' : 'neom')))));

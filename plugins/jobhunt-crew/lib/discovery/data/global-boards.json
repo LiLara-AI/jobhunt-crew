@@ -1,0 +1,395 @@
+{
+  "version": "1.0.0",
+  "countries": {
+    "SA": {
+      "iso2": "SA",
+      "name": "Saudi Arabia",
+      "nameAr": "المملكة العربية السعودية",
+      "region": "GCC",
+      "currency": "SAR",
+      "languages": ["en", "ar"],
+      "cities": ["Riyadh", "Jeddah", "NEOM", "Al Khobar", "Dammam", "Dhahran", "Tabuk", "Makkah", "Madinah"],
+      "citiesAr": ["الرياض", "جدة", "نيوم", "الخبر", "الدمام", "الظهران", "تبوك", "مكة", "المدينة"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn SA", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location={location}" },
+        { "id": "bayt", "name": "Bayt SA", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/saudi-arabia/jobs/{querySlug}-jobs-in-{citySlug}/" },
+        { "id": "gulftalent", "name": "GulfTalent SA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/saudi-arabia/jobs?pos_title={query}" },
+        { "id": "naukrigulf", "name": "Naukrigulf SA", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-saudi-arabia" },
+        { "id": "indeed", "name": "Indeed SA", "domain": "sa.indeed.com", "searchUrlTemplate": "https://sa.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "jadarat", "name": "Jadarat", "domain": "jadarat.sa", "searchUrlTemplate": "https://jadarat.sa/ExploreJobs?JobTab=1&searchKeyword={query}" },
+        { "id": "taqat", "name": "Taqat", "domain": "www.taqat.sa", "searchUrlTemplate": "https://www.taqat.sa/web/guest/search-jobs?keywords={query}" },
+        { "id": "tanqeeb", "name": "Tanqeeb SA", "domain": "sa.tanqeeb.com", "searchUrlTemplate": "https://sa.tanqeeb.com/jobs/search?q={query}&l={location}" }
+      ]
+    },
+    "AE": {
+      "iso2": "AE",
+      "name": "United Arab Emirates",
+      "nameAr": "الإمارات العربية المتحدة",
+      "region": "GCC",
+      "currency": "AED",
+      "languages": ["en", "ar"],
+      "cities": ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Al Ain"],
+      "citiesAr": ["دبي", "أبوظبي", "الشارقة", "عجمان", "العين"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn AE", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20Arab%20Emirates" },
+        { "id": "bayt", "name": "Bayt AE", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/uae/jobs/{querySlug}-jobs-in-{citySlug}/" },
+        { "id": "gulftalent", "name": "GulfTalent AE", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/uae/jobs?pos_title={query}" },
+        { "id": "naukrigulf", "name": "Naukrigulf AE", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-uae" },
+        { "id": "indeed_ae", "name": "Indeed AE", "domain": "ae.indeed.com", "searchUrlTemplate": "https://ae.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "QA": {
+      "iso2": "QA",
+      "name": "Qatar",
+      "nameAr": "قطر",
+      "region": "GCC",
+      "currency": "QAR",
+      "languages": ["en", "ar"],
+      "cities": ["Doha", "Lusail", "Al Wakrah"],
+      "citiesAr": ["الدوحة", "لوسيل", "الوكرة"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn QA", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Qatar" },
+        { "id": "bayt", "name": "Bayt QA", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/qatar/jobs/{querySlug}-jobs/" },
+        { "id": "gulftalent", "name": "GulfTalent QA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/qatar/jobs?pos_title={query}" },
+        { "id": "naukrigulf", "name": "Naukrigulf QA", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-qatar" },
+        { "id": "indeed_qa", "name": "Indeed QA", "domain": "qa.indeed.com", "searchUrlTemplate": "https://qa.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "KW": {
+      "iso2": "KW",
+      "name": "Kuwait",
+      "nameAr": "الكويت",
+      "region": "GCC",
+      "currency": "KWD",
+      "languages": ["en", "ar"],
+      "cities": ["Kuwait City", "Hawalli", "Salmiya"],
+      "citiesAr": ["مدينة الكويت", "حولي", "السالمية"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn KW", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Kuwait" },
+        { "id": "bayt", "name": "Bayt KW", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/kuwait/jobs/{querySlug}-jobs/" },
+        { "id": "gulftalent", "name": "GulfTalent KW", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/kuwait/jobs?pos_title={query}" },
+        { "id": "indeed_kw", "name": "Indeed KW", "domain": "kw.indeed.com", "searchUrlTemplate": "https://kw.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "BH": {
+      "iso2": "BH",
+      "name": "Bahrain",
+      "nameAr": "البحرين",
+      "region": "GCC",
+      "currency": "BHD",
+      "languages": ["en", "ar"],
+      "cities": ["Manama", "Muharraq", "Riffa"],
+      "citiesAr": ["المنامة", "المحرق", "الرفاع"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn BH", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Bahrain" },
+        { "id": "bayt", "name": "Bayt BH", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/bahrain/jobs/{querySlug}-jobs/" },
+        { "id": "gulftalent", "name": "GulfTalent BH", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/bahrain/jobs?pos_title={query}" },
+        { "id": "indeed_bh", "name": "Indeed BH", "domain": "bh.indeed.com", "searchUrlTemplate": "https://bh.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "OM": {
+      "iso2": "OM",
+      "name": "Oman",
+      "nameAr": "سلطنة عمان",
+      "region": "GCC",
+      "currency": "OMR",
+      "languages": ["en", "ar"],
+      "cities": ["Muscat", "Salalah", "Sohar"],
+      "citiesAr": ["مسقط", "صلالة", "صحار"],
+      "boards": [
+        { "id": "linkedin", "name": "LinkedIn OM", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Oman" },
+        { "id": "bayt", "name": "Bayt OM", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/oman/jobs/{querySlug}-jobs/" },
+        { "id": "gulftalent", "name": "GulfTalent OM", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/oman/jobs?pos_title={query}" },
+        { "id": "indeed_om", "name": "Indeed OM", "domain": "om.indeed.com", "searchUrlTemplate": "https://om.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "EG": {
+      "iso2": "EG",
+      "name": "Egypt",
+      "nameAr": "مصر",
+      "region": "MENA",
+      "currency": "EGP",
+      "languages": ["en", "ar"],
+      "cities": ["Cairo", "New Cairo", "Giza", "Alexandria", "Smart Village"],
+      "citiesAr": ["القاهرة", "القاهرة الجديدة", "الجيزة", "الإسكندرية", "القرية الذكية"],
+      "boards": [
+        { "id": "wuzzuf", "name": "Wuzzuf", "domain": "wuzzuf.net", "searchUrlTemplate": "https://wuzzuf.net/search/jobs/?q={query}&l={location}" },
+        { "id": "forasna", "name": "Forasna", "domain": "forasna.com", "searchUrlTemplate": "https://forasna.com/jobs?query={query}" },
+        { "id": "linkedin", "name": "LinkedIn EG", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Egypt" },
+        { "id": "bayt", "name": "Bayt EG", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/egypt/jobs/{querySlug}-jobs/" },
+        { "id": "indeed_eg", "name": "Indeed EG", "domain": "eg.indeed.com", "searchUrlTemplate": "https://eg.indeed.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "JO": {
+      "iso2": "JO",
+      "name": "Jordan",
+      "nameAr": "الأردن",
+      "region": "MENA",
+      "currency": "JOD",
+      "languages": ["en", "ar"],
+      "cities": ["Amman", "Irbid", "Aqaba"],
+      "citiesAr": ["عمان", "إربد", "العقبة"],
+      "boards": [
+        { "id": "akhtaboot", "name": "Akhtaboot", "domain": "www.akhtaboot.com", "searchUrlTemplate": "https://www.akhtaboot.com/en/jordan/jobs?q={query}" },
+        { "id": "bayt", "name": "Bayt JO", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/jordan/jobs/{querySlug}-jobs/" },
+        { "id": "linkedin", "name": "LinkedIn JO", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Jordan" },
+        { "id": "tanqeeb_jo", "name": "Tanqeeb JO", "domain": "jo.tanqeeb.com", "searchUrlTemplate": "https://jo.tanqeeb.com/jobs/search?q={query}&l={location}" }
+      ]
+    },
+    "GB": {
+      "iso2": "GB",
+      "name": "United Kingdom",
+      "region": "UK",
+      "currency": "GBP",
+      "languages": ["en"],
+      "cities": ["London", "Manchester", "Edinburgh", "Cambridge", "Bristol", "Birmingham"],
+      "boards": [
+        { "id": "reed", "name": "Reed UK", "domain": "www.reed.co.uk", "searchUrlTemplate": "https://www.reed.co.uk/jobs/{querySlug}-jobs-in-{citySlug}" },
+        { "id": "indeed_gb", "name": "Indeed UK", "domain": "uk.indeed.com", "searchUrlTemplate": "https://uk.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn UK", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20Kingdom" },
+        { "id": "glassdoor", "name": "Glassdoor UK", "domain": "www.glassdoor.co.uk", "searchUrlTemplate": "https://www.glassdoor.co.uk/Job/jobs.htm?sc.keyword={query}&locKeyword={location}" }
+      ]
+    },
+    "DE": {
+      "iso2": "DE",
+      "name": "Germany",
+      "region": "EU",
+      "currency": "EUR",
+      "languages": ["de", "en"],
+      "cities": ["Berlin", "Munich", "Hamburg", "Frankfurt", "Stuttgart", "Cologne"],
+      "boards": [
+        { "id": "stepstone_de", "name": "StepStone DE", "domain": "www.stepstone.de", "searchUrlTemplate": "https://www.stepstone.de/jobs/{querySlug}/in-{citySlug}" },
+        { "id": "arbeitnow_web", "name": "Arbeitnow DE", "domain": "www.arbeitnow.com", "searchUrlTemplate": "https://www.arbeitnow.com/jobs/{querySlug}" },
+        { "id": "indeed_de", "name": "Indeed DE", "domain": "de.indeed.com", "searchUrlTemplate": "https://de.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn DE", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Germany" }
+      ]
+    },
+    "FR": {
+      "iso2": "FR",
+      "name": "France",
+      "region": "EU",
+      "currency": "EUR",
+      "languages": ["fr", "en"],
+      "cities": ["Paris", "Lyon", "Toulouse", "Bordeaux", "Lille"],
+      "boards": [
+        { "id": "wttj_fr", "name": "Welcome to the Jungle FR", "domain": "www.welcometothejungle.com", "searchUrlTemplate": "https://www.welcometothejungle.com/fr/jobs?query={query}&aroundQuery={location}" },
+        { "id": "indeed_fr", "name": "Indeed FR", "domain": "fr.indeed.com", "searchUrlTemplate": "https://fr.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn FR", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=France" }
+      ]
+    },
+    "NL": {
+      "iso2": "NL",
+      "name": "Netherlands",
+      "region": "EU",
+      "currency": "EUR",
+      "languages": ["en", "nl"],
+      "cities": ["Amsterdam", "Rotterdam", "Utrecht", "Eindhoven", "The Hague"],
+      "boards": [
+        { "id": "indeed_nl", "name": "Indeed NL", "domain": "nl.indeed.com", "searchUrlTemplate": "https://nl.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn NL", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Netherlands" },
+        { "id": "iamexpat_nl", "name": "IamExpat Jobs NL", "domain": "www.iamexpat.nl", "searchUrlTemplate": "https://www.iamexpat.nl/career/jobs-netherlands?keyword={query}" }
+      ]
+    },
+    "SE": {
+      "iso2": "SE",
+      "name": "Sweden",
+      "region": "EU",
+      "currency": "SEK",
+      "languages": ["en", "sv"],
+      "cities": ["Stockholm", "Gothenburg", "Malmo", "Uppsala"],
+      "boards": [
+        { "id": "indeed_se", "name": "Indeed SE", "domain": "se.indeed.com", "searchUrlTemplate": "https://se.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn SE", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Sweden" },
+        { "id": "platsbanken", "name": "Platsbanken SE", "domain": "arbetsformedlingen.se", "searchUrlTemplate": "https://arbetsformedlingen.se/platsbanken/annonser?q={query}" }
+      ]
+    },
+    "CH": {
+      "iso2": "CH",
+      "name": "Switzerland",
+      "region": "EU",
+      "currency": "CHF",
+      "languages": ["de", "fr", "en"],
+      "cities": ["Zurich", "Geneva", "Basel", "Lausanne", "Bern"],
+      "boards": [
+        { "id": "jobs_ch", "name": "Jobs.ch", "domain": "www.jobs.ch", "searchUrlTemplate": "https://www.jobs.ch/en/vacancies/?term={query}&location={location}" },
+        { "id": "indeed_ch", "name": "Indeed CH", "domain": "ch.indeed.com", "searchUrlTemplate": "https://ch.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn CH", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Switzerland" }
+      ]
+    },
+    "ES": {
+      "iso2": "ES",
+      "name": "Spain",
+      "region": "EU",
+      "currency": "EUR",
+      "languages": ["es", "en"],
+      "cities": ["Madrid", "Barcelona", "Valencia", "Seville", "Malaga"],
+      "boards": [
+        { "id": "infojobs_es", "name": "InfoJobs ES", "domain": "www.infojobs.net", "searchUrlTemplate": "https://www.infojobs.net/jobsearch/search-results/list.xhtml?keyword={query}" },
+        { "id": "indeed_es", "name": "Indeed ES", "domain": "es.indeed.com", "searchUrlTemplate": "https://es.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn ES", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Spain" }
+      ]
+    },
+    "IE": {
+      "iso2": "IE",
+      "name": "Ireland",
+      "region": "EU",
+      "currency": "EUR",
+      "languages": ["en"],
+      "cities": ["Dublin", "Cork", "Galway", "Limerick"],
+      "boards": [
+        { "id": "irishjobs_ie", "name": "IrishJobs", "domain": "www.irishjobs.ie", "searchUrlTemplate": "https://www.irishjobs.ie/jobs/{querySlug}/in-{citySlug}" },
+        { "id": "indeed_ie", "name": "Indeed IE", "domain": "ie.indeed.com", "searchUrlTemplate": "https://ie.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn IE", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Ireland" }
+      ]
+    },
+    "US": {
+      "iso2": "US",
+      "name": "United States",
+      "region": "US",
+      "currency": "USD",
+      "languages": ["en"],
+      "cities": ["San Francisco", "New York", "Seattle", "Austin", "Boston", "Chicago", "Denver", "Atlanta"],
+      "boards": [
+        { "id": "indeed_us", "name": "Indeed US", "domain": "www.indeed.com", "searchUrlTemplate": "https://www.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn US", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20States" },
+        { "id": "glassdoor", "name": "Glassdoor US", "domain": "www.glassdoor.com", "searchUrlTemplate": "https://www.glassdoor.com/Job/jobs.htm?sc.keyword={query}&locKeyword={location}" },
+        { "id": "wellfound", "name": "Wellfound", "domain": "wellfound.com", "searchUrlTemplate": "https://wellfound.com/jobs?q={query}&l={location}" }
+      ]
+    },
+    "CA": {
+      "iso2": "CA",
+      "name": "Canada",
+      "region": "CA",
+      "currency": "CAD",
+      "languages": ["en", "fr"],
+      "cities": ["Toronto", "Vancouver", "Montreal", "Ottawa", "Calgary", "Waterloo"],
+      "boards": [
+        { "id": "indeed_ca", "name": "Indeed CA", "domain": "ca.indeed.com", "searchUrlTemplate": "https://ca.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn CA", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Canada" },
+        { "id": "jobbank_ca", "name": "Job Bank CA", "domain": "www.jobbank.gc.ca", "searchUrlTemplate": "https://www.jobbank.gc.ca/jobsearch/jobsearch?searchstring={query}" }
+      ]
+    },
+    "SG": {
+      "iso2": "SG",
+      "name": "Singapore",
+      "region": "APAC",
+      "currency": "SGD",
+      "languages": ["en"],
+      "cities": ["Singapore"],
+      "boards": [
+        { "id": "mycareersfuture_sg", "name": "MyCareersFuture SG", "domain": "www.mycareersfuture.gov.sg", "searchUrlTemplate": "https://www.mycareersfuture.gov.sg/search?search={query}" },
+        { "id": "indeed_sg", "name": "Indeed SG", "domain": "sg.indeed.com", "searchUrlTemplate": "https://sg.indeed.com/jobs?q={query}&l=Singapore" },
+        { "id": "linkedin", "name": "LinkedIn SG", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Singapore" }
+      ]
+    },
+    "AU": {
+      "iso2": "AU",
+      "name": "Australia",
+      "region": "APAC",
+      "currency": "AUD",
+      "languages": ["en"],
+      "cities": ["Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide"],
+      "boards": [
+        { "id": "seek_au", "name": "SEEK AU", "domain": "www.seek.com.au", "searchUrlTemplate": "https://www.seek.com.au/{querySlug}-jobs/in-{citySlug}" },
+        { "id": "indeed_au", "name": "Indeed AU", "domain": "au.indeed.com", "searchUrlTemplate": "https://au.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn AU", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Australia" }
+      ]
+    },
+    "IN": {
+      "iso2": "IN",
+      "name": "India",
+      "region": "APAC",
+      "currency": "INR",
+      "languages": ["en"],
+      "cities": ["Bengaluru", "Hyderabad", "Mumbai", "Pune", "Gurugram", "Chennai", "Noida"],
+      "boards": [
+        { "id": "naukri_in", "name": "Naukri India", "domain": "www.naukri.com", "searchUrlTemplate": "https://www.naukri.com/{querySlug}-jobs-in-{citySlug}" },
+        { "id": "indeed_in", "name": "Indeed IN", "domain": "in.indeed.com", "searchUrlTemplate": "https://in.indeed.com/jobs?q={query}&l={location}" },
+        { "id": "linkedin", "name": "LinkedIn IN", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=India" }
+      ]
+    }
+  },
+  "globalRemote": {
+    "name": "Global Remote",
+    "publicApis": [
+      {
+        "id": "arbeitnow",
+        "name": "Arbeitnow Job Board API",
+        "endpoint": "https://www.arbeitnow.com/api/job-board-api",
+        "format": "json",
+        "authRequired": false,
+        "regions": ["DE", "EU", "REMOTE"]
+      },
+      {
+        "id": "remotive",
+        "name": "Remotive Public Jobs API",
+        "endpoint": "https://remotive.com/api/remote-jobs",
+        "queryParam": "search",
+        "format": "json",
+        "authRequired": false,
+        "regions": ["REMOTE", "GLOBAL"]
+      },
+      {
+        "id": "remoteok",
+        "name": "RemoteOK JSON Feed",
+        "endpoint": "https://remoteok.com/api",
+        "format": "json",
+        "authRequired": false,
+        "regions": ["REMOTE", "GLOBAL"]
+      },
+      {
+        "id": "jobicy",
+        "name": "Jobicy Remote Jobs API",
+        "endpoint": "https://jobicy.com/api/v2/remote-jobs",
+        "queryParam": "tag",
+        "format": "json",
+        "authRequired": false,
+        "regions": ["REMOTE", "GLOBAL"]
+      },
+      {
+        "id": "ats_public_patterns",
+        "name": "Direct Public ATS API Patterns",
+        "patterns": {
+          "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true",
+          "lever": "https://api.lever.co/v0/postings/{slug}?mode=json",
+          "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}"
+        },
+        "format": "json",
+        "authRequired": false,
+        "regions": ["GLOBAL"]
+      }
+    ]
+  },
+  "queryTemplates": {
+    "en": {
+      "citySearch": "{role} {city}",
+      "countrySearch": "{role} {country}",
+      "remote": "{role} remote",
+      "hybrid": "{role} hybrid {city}"
+    },
+    "ar": {
+      "citySearch": "{role} {city}",
+      "countrySearch": "وظائف {role} {country}",
+      "remote": "{role} عن بعد",
+      "hybrid": "{role} هجين {city}"
+    },
+    "de": {
+      "citySearch": "{role} {city}",
+      "countrySearch": "{role} {country}",
+      "remote": "{role} remote Deutschland",
+      "hybrid": "{role} hybrid {city}"
+    },
+    "fr": {
+      "citySearch": "{role} {city}",
+      "countrySearch": "emploi {role} {country}",
+      "remote": "{role} télétravail",
+      "hybrid": "{role} hybride {city}"
+    },
+    "es": {
+      "citySearch": "{role} {city}",
+      "countrySearch": "empleo {role} {country}",
+      "remote": "{role} remoto",
+      "hybrid": "{role} híbrido {city}"
+    }
+  }
+}
