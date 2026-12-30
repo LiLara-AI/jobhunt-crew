@@ -17,6 +17,7 @@ const { runJob } = require('../lib/cli/commands/job');
 const { runDiscover } = require('../lib/cli/commands/discover');
 const { runClaim } = require('../lib/cli/commands/claim');
 const { runHumanizeCv } = require('../lib/cli/commands/humanize');
+const { runJsonResume } = require('../lib/cli/commands/json-resume');
 const { runReview } = require('../lib/cli/commands/review');
 const { runBackup, runRestore } = require('../lib/cli/commands/backup');
 const { runEditorial } = require('../lib/cli/commands/editorial');
@@ -56,8 +57,14 @@ Commands:
   discover smoke [--ats <name>] [--board <name>] [--all] [--offline] [--json]
       Execute live (or offline) schema smoke test on public ATS boards
 
-  discover portal --url <https://company.example/careers> [--no-robots]
+  discover portal --url <https://company.example/careers> [--no-robots] [--save]
       Safely inspect a company careers page with SSRF guards and robots.txt checks
+
+  json-resume export [--out <path>] [--dossier <path>] [--workspace <dir>]
+      Export verified dossier facts as JSON Resume v1.0.0 (unconfirmed claims excluded)
+
+  json-resume import --file <path> [--out <path>] [--write] [--workspace <dir>]
+      Import JSON Resume v1.0.0 into dossier shape with every claim tagged [CONFIRM]
 
   discover boards [--country <ISO2>]
       List global country boards (21 countries) and public remote job APIs
@@ -283,6 +290,14 @@ async function main() {
         process.exit(await runHumanizeCv(restArgs));
         break;
 
+      case 'json-resume':
+        if (restArgs.length === 0) {
+          console.error('[ERROR] Missing json-resume subcommand (export|import)');
+          process.exit(1);
+        }
+        process.exit(await runJsonResume(restArgs[0], restArgs.slice(1)));
+        break;
+
       case 'review':
         if (restArgs.length === 0) {
           console.error('[ERROR] Missing review subcommand (record)');
@@ -403,6 +418,7 @@ module.exports = {
   runMcp,
   runClaim,
   runHumanizeCv,
+  runJsonResume,
   runReview,
   runUi,
   runExport,

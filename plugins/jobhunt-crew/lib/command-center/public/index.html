@@ -25,10 +25,10 @@
         </svg>
         <span>JobHunt Crew</span>
       </a>
-      <span class="version-tag">v0.3.0</span>
+      <span class="version-tag">v0.4.0</span>
     </div>
 
-    <!-- 5 Modern View Pills -->
+    <!-- 6 Modern View Pills -->
     <nav class="nav-pills" role="tablist" aria-label="Command Center Views">
       <button class="nav-pill active" id="tab-decision-queue" data-view="decision-queue" role="tab" aria-selected="true">
         <span>Decision Queue</span>
@@ -45,6 +45,9 @@
       </button>
       <button class="nav-pill" id="tab-runs-timeline" data-view="runs-timeline" role="tab" aria-selected="false">
         <span>Runs Timeline</span>
+      </button>
+      <button class="nav-pill" id="tab-setup-policy" data-view="setup-policy" role="tab" aria-selected="false">
+        <span>Setup &amp; Policy</span>
       </button>
     </nav>
 
@@ -101,6 +104,9 @@
       </div>
       <div class="excluded-roles-section" id="excluded-roles-section" style="margin-top: 32px;">
         <!-- Collapsible parked roles & undo list -->
+      </div>
+      <div class="hidden-rules-section" id="hidden-by-rules-section" style="margin-top: 20px;">
+        <!-- Reversible "Hidden by My Rules" list with per-item Unhide -->
       </div>
     </section>
 
@@ -183,6 +189,19 @@
       </div>
       <div class="timeline-feed" id="timeline-container">
         <!-- Events feed rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- View 6: Setup & Policy -->
+    <section class="view-panel" id="view-setup-policy" role="tabpanel" aria-labelledby="tab-setup-policy">
+      <div class="view-header">
+        <div>
+          <h2>Setup &amp; Policy</h2>
+          <p class="view-subtitle">Configure operating mode, preferred CV template, target markets, and reversible filter rules. Posting age defaults to OFF (Zero Age Penalty).</p>
+        </div>
+      </div>
+      <div id="setup-policy-container">
+        <!-- Rendered dynamically -->
       </div>
     </section>
   </main>

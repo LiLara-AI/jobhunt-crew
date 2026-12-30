@@ -43,11 +43,17 @@ const {
   MiniZipBuilder,
   DocxGenerator,
   PdfGenerator,
+  RENDERER_VERSION,
   CV_TEMPLATES,
   TEMPLATE_ALIASES,
   listCvTemplates,
   resolveTemplate,
+  resolvePreferredCvTemplate,
   recommendTemplate,
+  allocateImmutablePath,
+  computeFileSha256,
+  computeExportDigest,
+  exportDocumentsWithCache,
   renderPlainTextAts,
   inspectAtsTextLayer,
   normalizePdfTextLinear,
@@ -62,6 +68,14 @@ const {
   generateCoverLetterDocx,
   generateCoverLetterPdf
 } = require('./doc-generator');
+const {
+  BILINGUAL_CONCEPTS,
+  normalizeConceptText,
+  findBilingualConcepts,
+  extractConceptIds,
+  matchesBilingualTerm,
+  sharedBilingualConceptIds
+} = require('./bilingual-concepts');
 const {
   CandidateScrubber,
   BlindReviewContextBuilder,
@@ -116,11 +130,17 @@ module.exports = {
   MiniZipBuilder,
   DocxGenerator,
   PdfGenerator,
+  RENDERER_VERSION,
   CV_TEMPLATES,
   TEMPLATE_ALIASES,
   listCvTemplates,
   resolveTemplate,
+  resolvePreferredCvTemplate,
   recommendTemplate,
+  allocateImmutablePath,
+  computeFileSha256,
+  computeExportDigest,
+  exportDocumentsWithCache,
   renderPlainTextAts,
   inspectAtsTextLayer,
   normalizePdfTextLinear,
@@ -134,6 +154,14 @@ module.exports = {
   generateCvPdf,
   generateCoverLetterDocx,
   generateCoverLetterPdf,
+
+  // Bilingual Semantic Concepts
+  BILINGUAL_CONCEPTS,
+  normalizeConceptText,
+  findBilingualConcepts,
+  extractConceptIds,
+  matchesBilingualTerm,
+  sharedBilingualConceptIds,
 
   // Blind Review Panel
   CandidateScrubber,

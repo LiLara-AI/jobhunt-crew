@@ -174,7 +174,7 @@ describe('Round 5 Seal — 3. ApplyPack splitFullName & all 8 ATS PREFILL_RECIPE
     assert.deepEqual(splitFullName(''), { firstName: '', lastName: '', fullName: '' });
   });
 
-  test('all 8 ATS recipes map firstName/lastName or full name appropriately', () => {
+  test('all 10 ATS recipes map firstName/lastName or full name appropriately', () => {
     const dossier = makeDossier([{ id: 'C-01', text: 'Built reliable services.' }]);
     const hosts = [
       { id: 'greenhouse', url: 'https://boards.greenhouse.io/acme/jobs/123', split: true },
@@ -182,6 +182,8 @@ describe('Round 5 Seal — 3. ApplyPack splitFullName & all 8 ATS PREFILL_RECIPE
       { id: 'smartrecruiters', url: 'https://jobs.smartrecruiters.com/Acme/123', split: true },
       { id: 'workable', url: 'https://apply.workable.com/acme/j/ABC123/', split: true },
       { id: 'teamtailor', url: 'https://acme.teamtailor.com/jobs/123', split: true },
+      { id: 'oracle', url: 'https://fa-acme.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/123', split: true },
+      { id: 'linkedin_easy_apply', url: 'https://www.linkedin.com/jobs/view/12345', split: true },
       { id: 'lever', url: 'https://jobs.lever.co/acme/abc-123', split: false },
       { id: 'ashby', url: 'https://jobs.ashbyhq.com/acme/abc-123', split: false },
       { id: 'recruitee', url: 'https://acme.recruitee.com/o/engineer', split: false }

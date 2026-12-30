@@ -2,8 +2,8 @@
 
 **Document**: `docs/capability-checklist.md`  
 **System**: JobHunt Crew — AI Agents Finding Jobs & Tailoring Honest CVs  
-**Version**: 0.3.0  
-**Milestone**: v0.3.0 (Human-Voice Pass, Global Discovery, ATS/RTL Templates, Hardened Pre-Fill & Command Center v0.3.0)  
+**Version**: 0.4.0
+**Milestone**: v0.4.0 (9th Skill `resume-enhancer`, Reversible Policy, 16 ATS/Feed Providers, JSON Resume CLI/MCP, Bilingual Concepts, Hardened Pre-Fill, Export Cache & Command Center v0.4.0)
 **Author**: JobHunt Crew Engineering  
 **Specification References**: `ORIGINAL_REQUEST.md` (Requirements R1–R9 & Acceptance Criteria lines 573–608); `PROJECT.md` (Features 1–37)  
 **Verification Date**: October 2026  
@@ -160,10 +160,24 @@ node bin/crew.js discover smoke --offline
 |---|---|---|
 | Human-Voice Pass | `VoiceHumanizer` / `humanize-cv` (27 EN + 14 AR patterns, fail-closed rewrite invariance) | `lib/honest-cv/voice-humanizer.js`, `skills/humanize-cv/SKILL.md` |
 | Templates & Formats | 6 single-column ATS/RTL templates (`harvard-classic`, `jake-engineering`, `executive-modern`, `minimal-clean`, `board-brief`, `arabic-rtl`; plus `auto`) across 5 formats (`.docx`, `.pdf`, `.html`, JSON Resume v1.0.0, `.txt`) | `lib/honest-cv/doc-generator.js`, `lib/honest-cv/json-resume.js` |
-| Global Discovery | 21 ISO-2 countries + 5 public APIs (`arbeitnow`, `remotive`, `remoteok`, `jobicy`, `ats_public_patterns`) + `portal-discovery.js` (SSRF IPv4/IPv6 + redirect re-check, linear `robots.txt`, 17 ATS detectors, linear JSON-LD/RSS/Atom/Sitemap parsers) | `lib/discovery/portal-discovery.js`, `lib/discovery/data/global-boards.json` |
+| Global Discovery | 21 ISO-2 countries + 5 public APIs (`arbeitnow`, `remotive`, `remoteok`, `jobicy`, `himalayas`) + `portal-discovery.js` (SSRF IPv4/IPv6 + redirect re-check, linear `robots.txt`, 17 ATS detectors, linear JSON-LD/RSS/Atom/Sitemap parsers) | `lib/discovery/portal-discovery.js`, `lib/discovery/data/global-boards.json` |
 | Scoring Calibration | Company-tier seniority calibration (`mega`/`enterprise`/`mid`/`startup`), FX salary alignment, case-sensitive ISO-2 codes, explainable `whyMatch[]`/`gaps[]`/`actionableTip`, non-penalizing `freshnessSignal` (`>= 0`) | `lib/discovery/job-scorer.js`, `lib/discovery/data/fx-rates.json` |
 | Operating Modes & Pre-Fill | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) + allowlist-first pre-fill (`type: text|select`, HTTPS ATS host allowlist, exact recipe selectors, zero CR/LF/NUL injection) | `lib/guardrails/engine.js`, `lib/honest-cv/apply-pack.js` |
 | Command Center v0.3.0 | Mode switcher, Human-Voice pill, template/format previewer, global coverage panel, funnel/sync/offline containers, 5 additional ATS channel filters, `safeUrl()` XSS guard, `system` dark mode, mobile `390x844` zero-overflow | `lib/command-center/` |
+
+### v0.4.0 Parity Enhancements
+
+| Area | Capability | Primary Module |
+|---|---|---|
+| 9th Skill | `resume-enhancer` evidence benchmark & `[CONFIRM]` gap-audit skill | `skills/resume-enhancer/SKILL.md` |
+| Reversible Filter Policy | `DEFAULT_AUTOMATION_POLICY` (`age: 'off'` default) & `evaluateAutomationPolicy()` (`off \| flag \| hide`, unknown age never hidden, Zero Age Penalty preserved) | `lib/guardrails/engine.js`, `lib/discovery/job-scorer.js` |
+| JSON Resume CLI & MCP | `crew json-resume export\|import` & `crew_json_resume` MCP tool (verified-only export, no draft/watermark, `[CONFIRM]` import tags, missing dates omitted rather than `null`) | `lib/cli/commands/json-resume.js`, `bin/crew.js`, `lib/mcp/server.js` |
+| 16 Direct ATS/Feed Providers | 5 public remote API adapters (`arbeitnow`, `remotive`, `remoteok`, `jobicy`, `himalayas`) in `ATS_REGISTRY` + atomic `.crew/discovered-portals.json` persistence (`--save` / `save: true`) | `lib/discovery/ats/public-feeds.js`, `lib/discovery/portal-discovery.js` |
+| Hardened Pre-Fill & Q&A | 10 `PREFILL_RECIPES` (added `oracle`, `linkedin_easy_apply`), `ClaimVerifier` + `VoiceHumanizer` screening Q&A with `[CONFIRM]`, Arabic/homoglyph/zero-width/`requestSubmit` blocker | `lib/honest-cv/apply-pack.js` |
+| Bilingual AR<->EN Concepts | 59 clean-room AR<->EN strict synonym-only multiword concepts intentionally wired into `job-scorer.js` (NOT `verify-claims.js`) without loosening polarity/negation/metric strictness | `lib/honest-cv/bilingual-concepts.js` |
+| Mode-Gated Scheduled Tasks | `operatingMode` parameter in `generateSidecarConfigs()` preserving all 7 sidecar keys, crons, and permission grants | `lib/setup-antigravity-tasks.js` |
+| Immutable Export Cache | `RENDERER_VERSION = 'jhc-renderer-v4'`, `allocateImmutablePath()` (`-v2`), `computeFileSha256()`, `computeExportDigest()`, `resolvePreferredCvTemplate()`, `exportDocumentsWithCache()` | `lib/honest-cv/doc-generator.js` |
+| Command Center v0.4.0 & Icon | Interactive **Setup & Policy** panel, reversible **Hidden by My Rules** Unhide flow, and 512x512 `.claude-plugin/icon.png` | `lib/command-center/`, `.claude-plugin/icon.png` |
 
 ---
 

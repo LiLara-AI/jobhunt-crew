@@ -119,6 +119,7 @@ class ClaudePluginCompiler {
       name: 'jobhunt-crew',
       version: this.version,
       description: 'Deterministic multi-agent job search and honest CV tailoring platform with verified claims and append-only ledger.',
+      icon: '.claude-plugin/icon.png',
       author: {
         name: 'JobHunt Crew Authors'
       },
@@ -194,7 +195,7 @@ When executing tasks across the crew, route each function to its assigned model 
   }
 
   /**
-   * Compiles the 7 modular skill definitions.
+   * Compiles the 9 modular skill definitions.
    */
   /**
    * Reads a checked-in skills/<key>/SKILL.md when present, returning its
@@ -239,6 +240,11 @@ When executing tasks across the crew, route each function to its assigned model 
         name: 'humanize-cv',
         description: 'Removes synthetic AI phrasing from English and Arabic CVs and cover letters using a two-pass workflow backed by fail-closed invariance verification via crew_humanize_cv.',
         content: '# Humanize-CV\n\nTwo-pass bilingual CV voice polish and fail-closed invariance verification.\n'
+      },
+      'resume-enhancer': this._readDiskSkill('resume-enhancer') || {
+        name: 'resume-enhancer',
+        description: 'Benchmarks your existing CV or Master Dossier against target role descriptions, flags missing quantifiable impact signals, and gathers unverified metrics strictly through [CONFIRM] checkpoints.',
+        content: '# Resume-Enhancer\n\nEvidence-based resume benchmarking and [CONFIRM] metric gap audit.\n'
       },
       'apply-multi-vacancy': this._readDiskSkill('apply-multi-vacancy') || {
         name: 'apply-multi-vacancy',
@@ -447,6 +453,10 @@ Handles applications to several openings at the same employer with one convergen
     fs.mkdirSync(pluginDir, { recursive: true });
     const manifest = this.generateManifest();
     fs.writeFileSync(path.join(pluginDir, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+    const iconSrc = path.join(this.workspaceDir, '.claude-plugin', 'icon.png');
+    if (fs.existsSync(iconSrc)) {
+      fs.copyFileSync(iconSrc, path.join(pluginDir, 'icon.png'));
+    }
 
     // 2. Rules
     const rulesDir = path.join(this.outDir, 'rules');

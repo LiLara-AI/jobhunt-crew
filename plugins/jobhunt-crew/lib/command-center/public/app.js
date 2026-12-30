@@ -104,6 +104,12 @@
         body: JSON.stringify({ operatingMode: mode })
       });
     }
+    updateSettings(partial) {
+      return this.request('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify(partial || {})
+      });
+    }
     getCoverage() { return this.request('/api/coverage'); }
     humanizeDraft(payload) {
       return this.request('/api/humanize', {
@@ -165,11 +171,33 @@
         dossier: null,
         selectedJobId: null,
         operatingMode: 'tailor-then-approve',
+        settings: {
+          operatingMode: 'tailor-then-approve',
+          preferredCvTemplate: 'auto',
+          automationPolicy: {
+            age: 'off',
+            maxPostingAgeDays: null,
+            minFitScore: null,
+            minFitScoreAction: 'off',
+            excludedCompanies: [],
+            excludedCompaniesAction: 'off',
+            workModes: [],
+            workModesAction: 'off',
+            countries: [],
+            countriesAction: 'off',
+            requireSalary: 'off'
+          },
+          targetCountries: [],
+          workModes: [],
+          unhiddenIds: []
+        },
         coverage: null,
         workbenchTemplate: 'auto',
         workbenchFormat: 'html',
         workbenchPreview: null,
         workbenchVoiceReport: null,
+        policySaveStatus: '',
+        policyFormDirty: false,
         filters: {
           search: '',
           channel: 'all',
@@ -203,9 +231,16 @@
         try {
           const inlinedSnapshot = JSON.parse(offlineScript.textContent);
           this.isOffline = true;
+          const inlinedSettings = (inlinedSnapshot && inlinedSnapshot.settings && typeof inlinedSnapshot.settings === 'object')
+            ? inlinedSnapshot.settings
+            : null;
           this.setState({
             snapshot: inlinedSnapshot,
             dossier: inlinedSnapshot.dossier || null,
+            ...(inlinedSettings ? {
+              settings: inlinedSettings,
+              operatingMode: inlinedSettings.operatingMode || this.state.operatingMode
+            } : {}),
             isLoading: false,
             lastSync: inlinedSnapshot.exportedAt || inlinedSnapshot.updatedAt
           });
@@ -246,6 +281,7 @@
           runsData,
           dossier: dossier || snapshot.dossier || this.state.dossier || null,
           operatingMode: (settings && settings.operatingMode) || this.state.operatingMode,
+          settings: settings || this.state.settings,
           coverage: coverage || (snapshot.dashboard && snapshot.dashboard.globalCoverage) || this.state.coverage,
           lastSync: new Date().toISOString(),
           isLoading: false,
@@ -500,14 +536,22 @@
       if (shortlisted.length > 0) {
         html += `<div class="decision-category"><h3><span>🎯</span> Curated Shortlist (${shortlisted.length})</h3><div class="grid">`;
         shortlisted.forEach(j => {
+          const flagReasons = Array.isArray(j.flagReasons) ? j.flagReasons.map(r => r.message).join('; ') : '';
+          const flagBadge = j.flagged
+            ? `<span class="badge-confirm" title="${escapeHtml(flagReasons || 'Flagged by user rule')}">Flagged</span>`
+            : '';
           html += `
             <div class="card decision-card">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span class="badge-status selected">Shortlisted</span>
+              <div style="align-items:center; gap:6px; justify-content:space-between; display:flex;">
+                <span style="display:flex; gap:6px; align-items:center;">
+                  <span class="badge-status selected">Shortlisted</span>
+                  ${flagBadge}
+                </span>
                 <span style="font-weight:700; color:var(--color-primary);">${j.score ? j.score.toFixed(1) : '-'} / 5.0</span>
               </div>
               <h4 style="margin: 8px 0 4px 0;">${escapeHtml(j.title)}</h4>
               <p style="font-size:0.85rem; color:var(--text-secondary);">${escapeHtml(j.company)} · ${escapeHtml(j.location || 'Remote')}</p>
+              ${j.flagged && flagReasons ? `<p style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">${escapeHtml(flagReasons)}</p>` : ''}
               <div class="card-actions">
                 <button class="btn btn-primary btn-sm btn-select-role" data-job-id="${escapeHtml(j.jobId)}">✓ Select & Scribe</button>
                 <button class="btn btn-secondary btn-sm btn-park-role" data-job-id="${escapeHtml(j.jobId)}">✕ Park</button>
@@ -592,6 +636,159 @@
         excludedContainer.innerHTML = exHtml;
       }
     }
+
+    // Reversible "Hidden by My Rules" & User-Unhidden Section
+    const hiddenContainer = document.getElementById('hidden-by-rules-section');
+    const hiddenByRules = decisions.hiddenByRules || [];
+    const unhiddenActive = decisions.unhiddenActive || [];
+    if (hiddenContainer) {
+      if (hiddenByRules.length === 0 && unhiddenActive.length === 0) {
+        hiddenContainer.innerHTML = '';
+      } else {
+        const itemsHtml = hiddenByRules.map(item => {
+          const reasonText = (item.reasons || []).map(r => r.message).join('; ') || 'Hidden by user rule';
+          return `
+            <div class="hidden-rule-row">
+              <div>
+                <strong>${escapeHtml(item.title || item.jobId)}</strong> — <span style="color:var(--text-secondary);">${escapeHtml(item.company || 'Unknown')}</span>
+                <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(reasonText)}</div>
+              </div>
+              <button class="btn btn-secondary btn-sm btn-unhide-rule" data-job-id="${escapeHtml(item.jobId)}">↺ Unhide</button>
+            </div>
+          `;
+        }).join('');
+        const unhiddenHtml = unhiddenActive.map(item => `
+          <div class="hidden-rule-row">
+            <div>
+              <strong>${escapeHtml(item.title || item.jobId)}</strong> — <span style="color:var(--text-secondary);">${escapeHtml(item.company || 'Unknown')}</span>
+              <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Unhidden manually (override active)</div>
+            </div>
+            <button class="btn btn-secondary btn-sm btn-rehide-rule" data-job-id="${escapeHtml(item.jobId)}">Rehide</button>
+          </div>
+        `).join('');
+        hiddenContainer.innerHTML = `
+          ${hiddenByRules.length > 0 ? `<details open class="card">
+            <summary style="cursor:pointer; font-weight:600; font-size:0.9rem; color:var(--text-secondary);">
+              Hidden by My Rules (${hiddenByRules.length}) — Always Reversible
+            </summary>
+            <div class="hidden-rules-list">${itemsHtml}</div>
+          </details>` : ''}
+          ${unhiddenActive.length > 0 ? `<details class="card" style="margin-top:12px;">
+            <summary style="cursor:pointer; font-weight:600; font-size:0.9rem; color:var(--text-secondary);">
+              Manually Unhidden (${unhiddenActive.length})
+            </summary>
+            <div class="hidden-rules-list">${unhiddenHtml}</div>
+          </details>` : ''}
+        `;
+      }
+    }
+  }
+
+  function renderSetupPolicy(store) {
+    const container = document.getElementById('setup-policy-container');
+    if (!container) return;
+    // Do not wipe unsaved form edits while background polling refreshes state.
+    if (store.state.policyFormDirty && document.getElementById('setup-policy-form')) {
+      const statusEl = document.getElementById('setup-policy-status');
+      if (statusEl && store.state.policySaveStatus) statusEl.textContent = store.state.policySaveStatus;
+      return;
+    }
+    const s = store.state.settings || (store.state.snapshot && store.state.snapshot.settings) || {};
+    const p = s.automationPolicy || {};
+    const disabledAttr = store.isOffline ? ' disabled' : '';
+    const templateChoices = [
+      { id: 'auto', label: 'Auto (Recommended)' },
+      { id: 'harvard-classic', label: 'Harvard Classic' },
+      { id: 'jake-engineering', label: 'Jake Engineering' },
+      { id: 'executive-modern', label: 'Executive Modern' },
+      { id: 'minimal-clean', label: 'Minimal Clean' },
+      { id: 'board-brief', label: 'Board Brief' },
+      { id: 'arabic-rtl', label: 'Arabic RTL' }
+    ];
+    const modeChoices = [
+      { id: 'autopilot-to-gate', label: 'Autopilot to Gate (Human Submit Only)' },
+      { id: 'tailor-then-approve', label: 'Tailor Then Approve (Default)' },
+      { id: 'discover-then-pick', label: 'Discover Then Pick' }
+    ];
+    const actionOpts = (selected) => ['off', 'flag', 'hide'].map(act =>
+      `<option value="${act}"${(selected || 'off') === act ? ' selected' : ''}>${act.toUpperCase()}</option>`
+    ).join('');
+    const currentModes = new Set(Array.isArray(s.workModes) ? s.workModes : (Array.isArray(p.workModes) ? p.workModes : []));
+    const currentCountries = Array.isArray(s.targetCountries) ? s.targetCountries : (Array.isArray(p.countries) ? p.countries : []);
+    const excludedCompanies = Array.isArray(p.excludedCompanies) ? p.excludedCompanies : [];
+
+    container.innerHTML = `
+      <form id="setup-policy-form" class="card policy-grid">
+        <div class="policy-field">
+          <label for="policy-operating-mode"><strong>Operating Mode</strong></label>
+          <select id="policy-operating-mode"${disabledAttr}>
+            ${modeChoices.map(m => `<option value="${esc(m.id)}"${s.operatingMode === m.id ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}
+          </select>
+          <span class="policy-hint">Final submission always stays human-only.</span>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-cv-template"><strong>Preferred CV Template</strong></label>
+          <select id="policy-cv-template"${disabledAttr}>
+            ${templateChoices.map(t => `<option value="${esc(t.id)}"${(s.preferredCvTemplate || 'auto') === t.id ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}
+          </select>
+          <span class="policy-hint">Single-column ATS-safe layouts across 5 export formats.</span>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-age-action"><strong>Posting Age Filter (Default: OFF · Zero Age Penalty)</strong></label>
+          <div class="policy-inline">
+            <select id="policy-age-action"${disabledAttr}>${actionOpts(p.age)}</select>
+            <input type="number" id="policy-max-age" min="1" placeholder="Max days (optional)" value="${p.maxPostingAgeDays !== null && p.maxPostingAgeDays !== undefined ? esc(p.maxPostingAgeDays) : ''}"${disabledAttr}>
+          </div>
+          <span class="policy-hint">Unknown posting age is never hidden and never penalized.</span>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-min-score-action"><strong>Minimum Fit Score Filter</strong></label>
+          <div class="policy-inline">
+            <select id="policy-min-score-action"${disabledAttr}>${actionOpts(p.minFitScoreAction)}</select>
+            <input type="number" id="policy-min-score" min="0" max="5" step="0.1" placeholder="Score 0–5" value="${p.minFitScore !== null && p.minFitScore !== undefined ? esc(p.minFitScore) : ''}"${disabledAttr}>
+          </div>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-salary-action"><strong>Require Salary Disclosure</strong></label>
+          <select id="policy-salary-action"${disabledAttr}>${actionOpts(p.requireSalary)}</select>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-excluded-companies-action"><strong>Excluded Companies</strong></label>
+          <div class="policy-inline">
+            <select id="policy-excluded-companies-action"${disabledAttr}>${actionOpts(p.excludedCompaniesAction)}</select>
+            <input type="text" id="policy-excluded-companies" placeholder="e.g. Acme Corp, Foo Inc" value="${esc(excludedCompanies.join(', '))}"${disabledAttr}>
+          </div>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-countries-action"><strong>Target Countries (ISO-2, comma-separated)</strong></label>
+          <div class="policy-inline">
+            <select id="policy-countries-action"${disabledAttr}>${actionOpts(p.countriesAction)}</select>
+            <input type="text" id="policy-target-countries" placeholder="e.g. SA, AE, GB, US" value="${esc(currentCountries.join(', '))}"${disabledAttr}>
+          </div>
+        </div>
+
+        <div class="policy-field">
+          <label for="policy-workmodes-action"><strong>Preferred Work Modes</strong></label>
+          <div class="policy-inline">
+            <select id="policy-workmodes-action"${disabledAttr}>${actionOpts(p.workModesAction)}</select>
+          </div>
+          <div class="policy-checkboxes">
+            ${['remote', 'hybrid', 'onsite'].map(wm => `<label><input type="checkbox" class="policy-workmode-cb" value="${wm}"${currentModes.has(wm) ? ' checked' : ''}${disabledAttr}> ${esc(wm)}</label>`).join('')}
+          </div>
+        </div>
+
+        <div class="policy-field policy-actions">
+          <button type="submit" class="btn btn-primary"${disabledAttr}>Save Setup &amp; Policy</button>
+          <span id="setup-policy-status" class="policy-hint">${esc(store.state.policySaveStatus || '')}</span>
+        </div>
+      </form>
+    `;
   }
 
   function renderPipelineBoard(store) {
@@ -601,6 +798,20 @@
     const snapshot = store.state.snapshot || {};
     const jobs = Object.values(snapshot.jobs || {});
     const filters = store.state.filters;
+
+    // Cross-reference flagged status from decisions payload so Kanban cards display Flagged badges.
+    const flaggedById = new Map();
+    const decDecisions = (store.state.decisionsData && store.state.decisionsData.decisions) || {};
+    for (const list of [decDecisions.flaggedRoles, decDecisions.shortlistedRoles]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || !item.flagged) continue;
+        const fid = item.jobId || item.id;
+        if (fid && !flaggedById.has(fid)) {
+          flaggedById.set(fid, Array.isArray(item.flagReasons) ? item.flagReasons : []);
+        }
+      }
+    }
 
     // Apply filters
     const filteredJobs = jobs.filter(j => {
@@ -671,11 +882,22 @@
         html += `<p style="font-size:0.75rem; color:var(--text-muted); text-align:center; padding:16px 0;">No roles</p>`;
       } else {
         colJobs.forEach(j => {
+          const isFlagged = Boolean(j.flagged || flaggedById.has(j.id));
+          const reasonsArr = (Array.isArray(j.flagReasons) && j.flagReasons.length > 0)
+            ? j.flagReasons
+            : (flaggedById.get(j.id) || []);
+          const flagReasons = reasonsArr.map(r => (typeof r === 'string' ? r : (r && r.message) || '')).filter(Boolean).join('; ');
+          const flagBadge = isFlagged
+            ? `<span class="badge-confirm" title="${escapeHtml(flagReasons || 'Flagged by user rule')}">Flagged</span>`
+            : '';
           html += `
             <div class="kanban-card btn-open-drawer" data-job-id="${escapeHtml(j.id)}">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <div style="align-items:center; gap:4px; margin-bottom:4px; justify-content:space-between; display:flex;">
                 <span style="font-size:0.75rem; font-weight:600; color:var(--color-primary);">${escapeHtml(j.channel || 'direct')}</span>
-                ${j.score ? `<span style="font-size:0.75rem; font-weight:700;">${j.score.toFixed(1)}</span>` : ''}
+                <span style="display:flex; align-items:center; gap:4px;">
+                  ${flagBadge}
+                  ${j.score ? `<span style="font-size:0.75rem; font-weight:700;">${j.score.toFixed(1)}</span>` : ''}
+                </span>
               </div>
               <h4 style="font-size:0.875rem; margin-bottom:2px;">${escapeHtml(j.title)}</h4>
               <p style="font-size:0.75rem; color:var(--text-secondary);">${escapeHtml(j.company)}</p>
@@ -958,6 +1180,7 @@ ${esc(draft.cvText || 'Tailored CV Content')}
       renderWorkbench(store);
       renderEvidenceMap(store);
       renderRunsTimeline(store);
+      renderSetupPolicy(store);
 
       const syncLabel = document.getElementById('sync-label');
       if (syncLabel) {
@@ -989,13 +1212,31 @@ ${esc(draft.cvText || 'Tailored CV Content')}
         if (store.isOffline) return;
         try {
           const updated = await api.setOperatingMode(nextMode);
-          store.setState({ operatingMode: updated.operatingMode || nextMode });
+          const resolvedMode = updated.operatingMode || nextMode;
+          const policyModeEl = document.getElementById('policy-operating-mode');
+          if (policyModeEl) policyModeEl.value = resolvedMode;
+          store.setState({
+            operatingMode: resolvedMode,
+            settings: { ...(store.state.settings || {}), operatingMode: resolvedMode }
+          });
         } catch (err) {
           alert(`Unable to update operating mode: ${err.message}`);
           modeSelectEl.value = store.state.operatingMode || 'tailor-then-approve';
         }
       });
     }
+
+    // Track dirty edits inside #setup-policy-form so background polling won't overwrite them
+    document.addEventListener('input', e => {
+      if (e.target && e.target.closest && e.target.closest('#setup-policy-form')) {
+        store.state.policyFormDirty = true;
+      }
+    });
+    document.addEventListener('change', e => {
+      if (e.target && e.target.closest && e.target.closest('#setup-policy-form')) {
+        store.state.policyFormDirty = true;
+      }
+    });
 
     // Workbench controls (delegated since re-rendered)
     document.addEventListener('change', e => {
@@ -1077,6 +1318,28 @@ ${esc(draft.cvText || 'Tailored CV Content')}
       if (target.classList.contains('btn-restore-exclusion')) {
         const jobId = target.getAttribute('data-job-id');
         store.executeDecision({ type: 'restore_exclusion', jobId });
+      }
+
+      // Unhide a vacancy hidden by user automation rules
+      if (target.classList.contains('btn-unhide-rule')) {
+        const jobId = target.getAttribute('data-job-id');
+        if (store.isOffline) {
+          alert('Action disabled in offline snapshot mode. Run "crew ui" to unhide roles.');
+          return;
+        }
+        api.updateSettings({ unhideJobId: jobId }).then(() => store.refreshAll()).catch(err => alert(`Unhide failed: ${err.message}`));
+        return;
+      }
+
+      // Rehide a manually unhidden vacancy
+      if (target.classList.contains('btn-rehide-rule')) {
+        const jobId = target.getAttribute('data-job-id');
+        if (store.isOffline) {
+          alert('Action disabled in offline snapshot mode. Run "crew ui" to rehide roles.');
+          return;
+        }
+        api.updateSettings({ rehideJobId: jobId }).then(() => store.refreshAll()).catch(err => alert(`Rehide failed: ${err.message}`));
+        return;
       }
 
       // Approve outreach draft: copy the text for manual sending, then record
@@ -1209,6 +1472,55 @@ ${esc(draft.cvText || 'Tailored CV Content')}
       if (target.id === 'btn-close-drawer') {
         const drawer = document.getElementById('job-drawer');
         if (drawer) drawer.classList.remove('open');
+      }
+    });
+
+    // Save Setup & Policy Form
+    document.addEventListener('submit', async e => {
+      if (!e.target || e.target.id !== 'setup-policy-form') return;
+      e.preventDefault();
+      if (store.isOffline) return;
+      const maxAgeVal = (document.getElementById('policy-max-age') || {}).value;
+      const minScoreVal = (document.getElementById('policy-min-score') || {}).value;
+      const countriesRaw = (document.getElementById('policy-target-countries') || {}).value || '';
+      const excludedRaw = (document.getElementById('policy-excluded-companies') || {}).value || '';
+      const checkedModes = [...document.querySelectorAll('.policy-workmode-cb:checked')].map(el => el.value);
+      const countriesList = countriesRaw.split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+      const excludedList = excludedRaw.split(',').map(x => x.trim()).filter(Boolean);
+      const payload = {
+        operatingMode: (document.getElementById('policy-operating-mode') || {}).value,
+        preferredCvTemplate: (document.getElementById('policy-cv-template') || {}).value,
+        targetCountries: countriesList,
+        workModes: checkedModes,
+        automationPolicy: {
+          age: (document.getElementById('policy-age-action') || {}).value || 'off',
+          maxPostingAgeDays: maxAgeVal ? Number(maxAgeVal) : null,
+          minFitScoreAction: (document.getElementById('policy-min-score-action') || {}).value || 'off',
+          minFitScore: minScoreVal ? Number(minScoreVal) : null,
+          requireSalary: (document.getElementById('policy-salary-action') || {}).value || 'off',
+          excludedCompanies: excludedList,
+          excludedCompaniesAction: (document.getElementById('policy-excluded-companies-action') || {}).value || 'off',
+          countries: countriesList,
+          countriesAction: (document.getElementById('policy-countries-action') || {}).value || 'off',
+          workModes: checkedModes,
+          workModesAction: (document.getElementById('policy-workmodes-action') || {}).value || 'off'
+        }
+      };
+      try {
+        const savedSettings = await api.updateSettings(payload);
+        store.state.policyFormDirty = false;
+        store.state.policySaveStatus = 'Saved locally.';
+        if (savedSettings && savedSettings.operatingMode) {
+          store.state.operatingMode = savedSettings.operatingMode;
+          store.state.settings = savedSettings;
+        }
+        await store.refreshAll();
+        const statusElAfter = document.getElementById('setup-policy-status');
+        if (statusElAfter) statusElAfter.textContent = 'Saved locally.';
+      } catch (err) {
+        store.state.policySaveStatus = `Save failed: ${err.message}`;
+        const statusElAfter = document.getElementById('setup-policy-status');
+        if (statusElAfter) statusElAfter.textContent = store.state.policySaveStatus;
       }
     });
 

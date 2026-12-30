@@ -44,7 +44,7 @@ drafting preference, change targets, or bring workspace state back in sync.
      patterns) to verify rewrite invariance fail-closed.
    - Operating mode (`autopilot-to-gate`, `tailor-then-approve`, or
      `discover-then-pick`): update via `crew discover mode --mode <mode>` or the
-     Command Center v0.3.0 header switcher (`requiresHumanSubmit` stays `true`).
+     Command Center v0.4.0 header switcher (`requiresHumanSubmit` stays `true`).
 4. **Re-verify affected drafts.** If a claim changed, check every application
    that is not submitted yet and uses it (each
    `applications/<slug>/apply-pack.md` lists its claim ids). Re-run MCP

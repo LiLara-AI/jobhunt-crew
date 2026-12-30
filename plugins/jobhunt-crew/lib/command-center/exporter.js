@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { replayLedger } = require('../ledger/reducer');
 const { loadGlobalBoards } = require('../discovery/portal-discovery');
+const { readWorkspaceSettings } = require('../utils/workspace-settings');
 
 /**
  * Validates that an HTML string contains zero remote asset URLs or CDN links.
@@ -237,6 +238,7 @@ function getFallbackTemplate() {
       <button class="nav-tab" data-view="workbench">Workbench</button>
       <button class="nav-tab" data-view="evidence-map">Evidence Map</button>
       <button class="nav-tab" data-view="runs-timeline">Runs Timeline</button>
+      <button class="nav-tab" data-view="setup-policy">Setup &amp; Policy</button>
     </nav>
   </header>
 
@@ -263,6 +265,10 @@ function getFallbackTemplate() {
       <h2>Runs Timeline</h2>
       <div id="agent-grid-container"></div>
       <div id="timeline-container"></div>
+    </section>
+    <section id="view-setup-policy" class="view-panel">
+      <h2>Setup &amp; Policy</h2>
+      <div id="setup-policy-container"></div>
     </section>
   </main>
 
@@ -385,11 +391,13 @@ async function exportDashboard(options = {}) {
 
   const dossier = options.dossier !== undefined ? options.dossier : loadDossierForWorkspace(workspaceDir);
   const dashboard = computeDashboardExtras(snapshot, dossier);
+  const savedSettings = readWorkspaceSettings(workspaceDir).settings || {};
 
   const exportPayload = {
     ...snapshot,
     dossier: publicDossierView(dossier),
     dashboard,
+    settings: savedSettings,
     exportedAt,
     mode: 'offline-snapshot'
   };

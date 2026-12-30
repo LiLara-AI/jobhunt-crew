@@ -22,10 +22,11 @@ const https = require('https');
 const net = require('net');
 const path = require('path');
 const fs = require('fs');
+const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
 
 const MAX_REDIRECT_HOPS = 5;
 const DEFAULT_TIMEOUT_MS = 10000;
-const DEFAULT_USER_AGENT = 'JobHuntCrew/0.3.0 (+https://example.invalid/jobhunt-crew)';
+const DEFAULT_USER_AGENT = 'JobHuntCrew/0.4.0 (+https://example.invalid/jobhunt-crew)';
 
 let GLOBAL_BOARDS_CACHE = null;
 let FX_RATES_CACHE = null;
@@ -970,9 +971,125 @@ async function discoverCompanyPortal(careersUrl, options = {}) {
   };
 }
 
+const DISCOVERED_PORTALS_FILENAME = 'discovered-portals.json';
+const TRACKING_QUERY_PARAMS = new Set([
+  'fbclid', 'gclid', 'dclid', 'msclkid', 'igshid', 'ref', 'referrer', 'source', 'gh_src'
+]);
+
+function isTrackingParam(name) {
+  const low = String(name || '').toLowerCase();
+  return low.startsWith('utm_') || low.startsWith('mc_') || TRACKING_QUERY_PARAMS.has(low);
+}
+
+function meaningfulQueryString(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const u = new URL(String(rawUrl).trim());
+    const kept = [];
+    for (const [k, v] of u.searchParams.entries()) {
+      if (!isTrackingParam(k)) kept.push([k.toLowerCase(), v]);
+    }
+    kept.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+    return kept.length > 0 ? '?' + kept.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&') : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function portalDedupKey(portal = {}) {
+  if (!portal || typeof portal !== 'object') return '';
+  if (portal.ats && portal.ats.provider && portal.ats.slug) {
+    const qs = meaningfulQueryString(portal.url);
+    return `ats:${String(portal.ats.provider).toLowerCase()}:${String(portal.ats.slug).toLowerCase()}${qs}`;
+  }
+  const rawUrl = String(portal.url || '').trim();
+  if (!rawUrl) return '';
+  try {
+    const u = new URL(rawUrl);
+    const cleanPath = u.pathname.replace(/\/+$/, '').toLowerCase();
+    return `url:${u.hostname.toLowerCase()}${cleanPath}${meaningfulQueryString(rawUrl)}`;
+  } catch (_) {
+    return `url:${rawUrl.toLowerCase()}`;
+  }
+}
+
+function getDiscoveredPortalsPath(workspaceDir) {
+  return path.join(workspaceDir, '.crew', DISCOVERED_PORTALS_FILENAME);
+}
+
+function getDiscoveredPortalsLockPath(workspaceDir) {
+  return path.join(workspaceDir, '.crew', `${DISCOVERED_PORTALS_FILENAME}.lock`);
+}
+
+function loadDiscoveredPortals(workspaceDir) {
+  const filePath = getDiscoveredPortalsPath(workspaceDir);
+  if (!fs.existsSync(filePath)) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    throw new Error(`CORRUPT_PORTALS_FILE: "${filePath}" contains invalid JSON (${err.message}). File preserved without overwriting.`);
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && Array.isArray(parsed.portals)) return parsed.portals;
+  throw new Error(`CORRUPT_PORTALS_FILE: "${filePath}" has an unexpected schema. File preserved without overwriting.`);
+}
+
+function saveDiscoveredPortals(workspaceDir, portals) {
+  const crewDir = path.join(workspaceDir, '.crew');
+  fs.mkdirSync(crewDir, { recursive: true });
+  const filePath = getDiscoveredPortalsPath(workspaceDir);
+
+  const list = Array.isArray(portals) ? portals : [];
+  const deduped = [];
+  const indexByKey = new Map();
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const key = portalDedupKey(item);
+    if (!key) continue;
+    const record = {
+      url: String(item.url || ''),
+      statusCode: item.statusCode || null,
+      robotsChecked: Boolean(item.robotsChecked),
+      robotsAllowed: item.robotsAllowed !== false,
+      ats: item.ats || null,
+      jobsCount: Array.isArray(item.jobs) ? item.jobs.length : (typeof item.jobsCount === 'number' ? item.jobsCount : 0),
+      sitemapUrlsCount: Array.isArray(item.sitemapUrls) ? item.sitemapUrls.length : (typeof item.sitemapUrlsCount === 'number' ? item.sitemapUrlsCount : 0),
+      dedupKey: key,
+      discoveredAt: item.discoveredAt || new Date().toISOString()
+    };
+    if (indexByKey.has(key)) {
+      deduped[indexByKey.get(key)] = record;
+    } else {
+      indexByKey.set(key, deduped.length);
+      deduped.push(record);
+    }
+  }
+
+  const payload = JSON.stringify({
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    count: deduped.length,
+    portals: deduped
+  }, null, 2) + '\n';
+
+  writeFileAtomicWithRetry(filePath, payload, 'utf8');
+
+  return { filePath, count: deduped.length, portals: deduped };
+}
+
+function mergeDiscoveredPortal(workspaceDir, portal) {
+  return withSyncFileLock(getDiscoveredPortalsLockPath(workspaceDir), () => {
+    const existing = loadDiscoveredPortals(workspaceDir);
+    existing.push(portal);
+    return saveDiscoveredPortals(workspaceDir, existing);
+  });
+}
+
 module.exports = {
   MAX_REDIRECT_HOPS,
   ATS_DETECTORS,
+  DISCOVERED_PORTALS_FILENAME,
   loadGlobalBoards,
   loadFxRates,
   convertSalary,
@@ -992,5 +1109,10 @@ module.exports = {
   parseRemotiveJobs,
   parseRemoteOkJobs,
   fetchPublicRemoteApi,
-  discoverCompanyPortal
+  discoverCompanyPortal,
+  portalDedupKey,
+  getDiscoveredPortalsPath,
+  loadDiscoveredPortals,
+  saveDiscoveredPortals,
+  mergeDiscoveredPortal
 };

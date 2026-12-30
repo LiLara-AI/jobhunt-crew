@@ -12,7 +12,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
+
+function isTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'yes';
+  }
+  return false;
+}
 
 function parseArgs(rawArgs) {
   const flags = {};
@@ -95,6 +104,7 @@ function resolveWorkspace(flags = {}, { guard = !isMcpLaunch() } = {}) {
 
 module.exports = {
   VERSION,
+  isTruthyFlag,
   parseArgs,
   resolveWorkspace,
   workspaceRefusal,

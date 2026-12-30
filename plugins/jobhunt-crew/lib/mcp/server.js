@@ -20,7 +20,8 @@ const { ClaimVerifier } = require('../honest-cv/verify-claims');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
 const { listCvTemplates, recommendTemplate } = require('../honest-cv/doc-generator');
 const { EditorialRuleEngine } = require('../honest-cv/editorial-rules');
-const { DiscoveryEngine, BrowserSweeps, ATS_REGISTRY, discoverCompanyPortal, loadGlobalBoards } = require('../discovery');
+const { DiscoveryEngine, BrowserSweeps, ATS_REGISTRY, discoverCompanyPortal, mergeDiscoveredPortal, loadGlobalBoards } = require('../discovery');
+const { exportVerifiedJsonResume, importJsonResumeWithConfirm, ensureContainedPath, assertNoForbiddenExportFlags, writeJsonExclusive } = require('../cli/commands/json-resume');
 const { ApplyPackGenerator } = require('../honest-cv/apply-pack');
 const { BlindReviewPanel } = require('../honest-cv/review-panel');
 const { OutreachGenerator } = require('../crew/outreach');
@@ -73,7 +74,7 @@ function loadSavedStories(workspace, bank) {
 }
 
 const SERVER_NAME = 'jobhunt-crew-mcp';
-const SERVER_VERSION = '0.3.0';
+const SERVER_VERSION = '0.4.0';
 const PROTOCOL_VERSION = '2024-11-05';
 // Versions this server can speak; echo the client's if listed, else fall back.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
@@ -369,16 +370,74 @@ class McpServer {
 
     this.tools.set('crew_discover_portal', {
       name: 'crew_discover_portal',
-      description: 'Safely inspects a company careers URL (SSRF-guarded, robots.txt-compliant, redirect-validated) to detect its ATS provider and extract embedded JSON-LD, RSS, Atom, or sitemap job postings.',
+      description: 'Safely inspects a company careers URL (SSRF-guarded, robots.txt-compliant, redirect-validated) to detect its ATS provider and extract embedded JSON-LD, RSS, Atom, or sitemap job postings. Set save=true to persist atomically to .crew/discovered-portals.json.',
       inputSchema: {
         type: 'object',
         properties: {
           url: { type: 'string', description: 'Public HTTPS/HTTP company careers page URL' },
-          respect_robots: { type: 'boolean', description: 'Check robots.txt before fetching target path', default: true }
+          respect_robots: { type: 'boolean', description: 'Check robots.txt before fetching target path', default: true },
+          save: { type: 'boolean', description: 'Persist discovered portal atomically to .crew/discovered-portals.json', default: false }
         },
         required: ['url']
       },
-      handler: (args) => discoverCompanyPortal(args.url, { respectRobots: args.respect_robots !== false })
+      handler: async (args) => {
+        const result = await discoverCompanyPortal(args.url, { respectRobots: args.respect_robots !== false });
+        if (args.save === true) {
+          const saved = mergeDiscoveredPortal(this.workspace, result);
+          result.saved = { filePath: saved.filePath, totalPortals: saved.count };
+        }
+        return result;
+      }
+    });
+
+    this.tools.set('crew_json_resume', {
+      name: 'crew_json_resume',
+      description: 'Interchanges candidate data with JSON Resume v1.0.0. Export strictly excludes unconfirmed [CONFIRM] claims and rejects draft/watermark flags; import tags every imported claim with [CONFIRM] instead of auto-verifying.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['export', 'import'], description: 'Operation to perform' },
+          dossier_path: { type: 'string', description: 'Optional dossier path inside workspace (export)' },
+          file: { type: 'string', description: 'Optional JSON Resume file path inside workspace (import)' },
+          resume: { type: 'object', description: 'Inline JSON Resume v1.0.0 object (import)' },
+          out_file: { type: 'string', description: 'Optional output path inside workspace' },
+          draft: { type: 'boolean', description: 'Forbidden on export; always rejected', default: false }
+        },
+        required: ['action']
+      },
+      handler: (args) => {
+        if (args.action === 'export') {
+          assertNoForbiddenExportFlags(args);
+          const safeDossierPath = args.dossier_path
+            ? ensureContainedPath(this.workspace, args.dossier_path, { allowCrewDir: true, forWrite: false })
+            : undefined;
+          const dossier = this.loadDossier(safeDossierPath, { required: true, enforceContainment: true });
+          const exported = exportVerifiedJsonResume(dossier, args);
+          if (args.out_file) {
+            const safeOut = ensureContainedPath(this.workspace, args.out_file, { forWrite: true });
+            writeJsonExclusive(safeOut, exported.resume);
+            return { ...exported, outPath: safeOut };
+          }
+          return exported;
+        }
+        if (args.action === 'import') {
+          let payload = args.resume;
+          if (!payload && args.file) {
+            const safeIn = ensureContainedPath(this.workspace, args.file, { allowCrewDir: true, forWrite: false });
+            if (!fs.existsSync(safeIn)) throw new Error(`JSON Resume file not found: ${safeIn}`);
+            payload = fs.readFileSync(safeIn, 'utf8');
+          }
+          if (!payload) throw new Error('Provide "file" or "resume" for json-resume import.');
+          const imported = importJsonResumeWithConfirm(payload);
+          if (args.out_file) {
+            const safeOut = ensureContainedPath(this.workspace, args.out_file, { forWrite: true });
+            writeJsonExclusive(safeOut, imported.dossierData);
+            return { ...imported, outPath: safeOut };
+          }
+          return imported;
+        }
+        throw new Error(`Unsupported crew_json_resume action: "${args.action}"`);
+      }
     });
 
     this.tools.set('crew_list_boards', {
@@ -689,9 +748,11 @@ class McpServer {
     }
   }
 
-  loadDossier(dossierPathArg, { required = false } = {}) {
+  loadDossier(dossierPathArg, { required = false, enforceContainment = false } = {}) {
     if (dossierPathArg) {
-      const resolved = path.resolve(this.workspace, dossierPathArg);
+      const resolved = enforceContainment
+        ? ensureContainedPath(this.workspace, dossierPathArg, { allowCrewDir: true, forWrite: false })
+        : path.resolve(this.workspace, dossierPathArg);
       if (!fs.existsSync(resolved)) {
         if (required) throw new Error(`Dossier file not found: ${resolved}`);
         return null;
@@ -704,7 +765,8 @@ class McpServer {
       path.join(this.workspace, 'dossier.json')
     ];
     for (const candidate of candidates) {
-      if (fs.existsSync(candidate)) return JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      const safeCandidate = ensureContainedPath(this.workspace, candidate, { allowCrewDir: true, forWrite: false });
+      if (fs.existsSync(safeCandidate)) return JSON.parse(fs.readFileSync(safeCandidate, 'utf8'));
     }
     if (required) throw new Error(`Dossier file not found: ${path.join(this.workspace, 'dossier.json')}`);
     return null;

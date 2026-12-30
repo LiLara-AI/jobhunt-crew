@@ -25,13 +25,13 @@ JobHunt Crew is a local, multi-agent job-search crew that finds roles, tailors h
 
 | Feature | What you get |
 |---|---|
-| 🔎 **Finds jobs** | Sweeps 11 direct ATS APIs plus 21 ISO-2 countries and 5 public remote APIs (`arbeitnow`, `remotive`, `remoteok`, `jobicy`, `ats_public_patterns`). Safe `portal-discovery.js` adds SSRF guards, linear `robots.txt` compliance, 17 ATS detectors, and linear JSON-LD/RSS/Atom/Sitemap parsing. Old postings are never auto-dropped. |
+| 🔎 **Finds jobs** | Sweeps 16 direct ATS/feed providers (11 ATS APIs + 5 public remote APIs: `arbeitnow`, `remotive`, `remoteok`, `jobicy`, `himalayas`) across 21 ISO-2 countries. Safe `portal-discovery.js` adds SSRF guards, linear `robots.txt` compliance, 17 ATS detectors, and linear JSON-LD/RSS/Atom/Sitemap parsing. Old postings are never auto-dropped. |
 | 📊 **Scores them** | Rates every role 0–5 with company-tier seniority calibration (`mega`/`enterprise`/`mid`/`startup`), cross-currency FX salary alignment, explainable `whyMatch[]`/`gaps[]`/`actionableTip`, and non-penalizing freshness tie-breaks (`>= 0`). |
 | ✍️ **Tailors honest CVs** | Exports across 6 single-column ATS/RTL templates (`harvard-classic`, `jake-engineering`, `executive-modern`, `minimal-clean`, `board-brief`, `arabic-rtl`; plus `auto`) and 5 formats (`.docx`, `.pdf`, `.html`, JSON Resume v1.0.0, `.txt`). Every claim is tagged `[C-01]`, `[C-02]`, … |
 | 🧪 **Verifies every claim & voice** | Deterministic AST checker blocks invented numbers, wrong employers, and unconfirmed facts; `VoiceHumanizer` (`humanize-cv`) audits 27 EN + 14 AR AI-writing patterns with fail-closed rewrite invariance. |
 | 🙈 **Blind review** | A recruiter and a hiring-manager persona review the draft without seeing who you are. |
 | 📦 **Apply pack** | Screening answers, allowlist-first pre-fill (`type: text|select` on HTTPS allowlisted ATS hosts only), and a clear status stopping at `ready-to-submit`. |
-| 👤 **You stay in charge** | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) all enforce human-only Submit. Command Center v0.3.0 runs locally with offline export and mobile-ready layout. |
+| 👤 **You stay in charge** | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) all enforce human-only Submit. Command Center v0.4.0 runs locally with Setup & Policy, reversible Unhide flow, offline export, and mobile-ready layout. |
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/LiLara-AI/jobhunt-crew/main/docs/assets/dashboard-pipeline-board.png" alt="Command Center pipeline board with discovered and triaged roles" width="92%">
@@ -305,6 +305,7 @@ Once installed, the workflow is the same everywhere. **Apps with skills** (Cowor
 | 🧩 Set up from your resume | `setup` | *"Set up JobHunt Crew from my resume"* |
 | 🔄 Update facts, preferences, or style | `update` | *"Add my new certification and re-check my drafts"* |
 | ✍️ Tailor an application | `honest-cv` | *"Tailor my CV and cover letter for this job"* + paste the posting |
+| 📈 Benchmark & strengthen CV | `resume-enhancer` | *"Audit my resume against this JD for missing metrics"* |
 | 🗣️ Audit human voice | `humanize-cv` | *"Run humanize-cv on my draft CV"* |
 | 🏢 Several roles at one company | `apply-multi-vacancy` | *"I want to apply to these 3 roles at the same company"* |
 | 🤝 Outreach and follow-ups | `contacto` | *"Draft a short note to the hiring manager for this role"* |
@@ -321,8 +322,10 @@ node <plugin>/cli/crew.js discover boards                      # 21 countries + 
 node <plugin>/cli/crew.js discover portal --url <https://...>  # safe SSRF + robots.txt portal scan
 node <plugin>/cli/crew.js discover mode                        # inspect/validate 3 operating modes
 node <plugin>/cli/crew.js humanize-cv --draft <path>           # 27 EN + 14 AR voice check
+node <plugin>/cli/crew.js json-resume export --out resume.json # verified-only JSON Resume v1.0.0
+node <plugin>/cli/crew.js json-resume import --file in.json    # quarantine imports as [CONFIRM]
 node <plugin>/cli/crew.js list-templates                       # 6 single-column ATS/RTL templates
-node <plugin>/cli/crew.js ui --workspace <workspace>           # open Command Center v0.3.0
+node <plugin>/cli/crew.js ui --workspace <workspace>           # open Command Center v0.4.0
 node <plugin>/cli/crew.js export --workspace <workspace>       # one-file offline dashboard
 node <plugin>/cli/crew.js tool list                            # every crew_* tool and its arguments
 node <plugin>/cli/crew.js tool crew_get_snapshot --workspace <workspace>

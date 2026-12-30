@@ -350,7 +350,7 @@ test('job-scorer handles unknown countries neutrally, company-tier calibration, 
   assert.equal(sal.comparableMax, 5000);
 });
 
-test('operating modes, allowlist-first prefill (8 ATS recipes), and MCP tools work end-to-end', async () => {
+test('operating modes, allowlist-first prefill (10 ATS recipes), and MCP tools work end-to-end', async () => {
   // 3 operating modes, default tailor-then-approve, all require human submit
   assert.equal(Object.keys(OPERATING_MODES).length, 3);
   assert.equal(resolveOperatingMode().id, 'tailor-then-approve');
@@ -359,10 +359,10 @@ test('operating modes, allowlist-first prefill (8 ATS recipes), and MCP tools wo
   }
   assert.throws(() => resolveOperatingMode('auto-submit-yolo'), /GUARDRAIL_VIOLATION/);
 
-  // 8 ATS recipes
+  // 10 ATS recipes
   assert.deepEqual(
     Object.keys(PREFILL_RECIPES).sort(),
-    ['ashby', 'greenhouse', 'lever', 'recruitee', 'smartrecruiters', 'teamtailor', 'workable', 'workday']
+    ['ashby', 'greenhouse', 'lever', 'linkedin_easy_apply', 'oracle', 'recruitee', 'smartrecruiters', 'teamtailor', 'workable', 'workday']
   );
 
   const dossier = {

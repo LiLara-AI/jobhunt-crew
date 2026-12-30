@@ -542,7 +542,23 @@ const TECH_VERSION_PATTERNS = [
  * Anything else (CONFIRM, or any unknown value) is unconfirmed.
  */
 function isConfirmedClaim(claim) {
-  return Boolean(claim) && (claim.status == null || claim.status === 'VERIFIED');
+  return Boolean(claim) && claim.pendingConfirmation !== true && (claim.status == null || claim.status === 'VERIFIED');
+}
+
+function isConfirmedRecord(record) {
+  if (typeof record === 'string') return !/\[CONFIRM\]/i.test(record);
+  if (!record || typeof record !== 'object') return false;
+  if (record.pendingConfirmation === true) return false;
+  if (record.status == null) return true;
+  return String(record.status).trim().toUpperCase() === 'VERIFIED';
+}
+
+function isConfirmedCandidateField(candidate, value, statusKey, extraKey) {
+  if (!candidate || !value) return false;
+  if (candidate.pendingConfirmation === true) return false;
+  if (candidate[statusKey] !== undefined && String(candidate[statusKey]).trim().toUpperCase() !== 'VERIFIED') return false;
+  if (extraKey && candidate[extraKey] !== undefined && String(candidate[extraKey]).trim().toUpperCase() !== 'VERIFIED') return false;
+  return !/\[CONFIRM\]/i.test(String(value));
 }
 
 /**
@@ -1006,7 +1022,7 @@ class ClaimVerifier {
     const candidateDegrees = new Set();
     const candidateInstitutions = new Set();
 
-    const employers = dossier.employers || [];
+    const employers = (dossier.employers || []).filter(isConfirmedRecord);
     const claims = dossier.claims || [];
     // Only confirmed claims may support a draft; unconfirmed ones are gated below.
     const confirmedClaims = claims.filter(isConfirmedClaim);
@@ -1121,8 +1137,8 @@ class ClaimVerifier {
       }
     }
 
-    // Extract metrics and counts from candidate profile summary if available
-    if (dossier.candidate && dossier.candidate.summary) {
+    // Extract metrics and counts from candidate profile summary if verified/confirmed
+    if (dossier.candidate && isConfirmedCandidateField(dossier.candidate, dossier.candidate.summary, 'summaryStatus')) {
       const summaryEntities = extractEntities(dossier.candidate.summary);
       for (const cnt of summaryEntities.counts) {
         if (!allowedCountsByUnit[cnt.unit]) allowedCountsByUnit[cnt.unit] = new Set();
@@ -1155,10 +1171,19 @@ class ClaimVerifier {
 
     const maxVerifiedHeadcount = allowedHeadcounts.size > 0 ? Math.max(...allowedHeadcounts) : 0;
 
-    // Include candidate skills if present
-    if (dossier.skills) {
+    // Include verified candidate skills if present (skip quarantined imported skills)
+    const skillsQuarantined = (
+      dossier.skillsPendingConfirmation === true ||
+      (dossier.skillsStatus !== undefined && String(dossier.skillsStatus).trim().toUpperCase() !== 'VERIFIED')
+    );
+    if (dossier.skills && !skillsQuarantined) {
       const addSkill = (s) => {
+        if (s && typeof s === 'object') {
+          if (!isConfirmedRecord(s) || !s.name) return;
+          s = s.name;
+        }
         if (typeof s === 'string') {
+          if (/\[CONFIRM\]/i.test(s)) return;
           const norm = s.toLowerCase().trim();
           candidateTools.add(norm);
           if (norm === 'go') candidateTools.add('golang');
@@ -1205,7 +1230,7 @@ class ClaimVerifier {
     }
 
     // Collect verified certifications
-    for (const cert of dossier.certifications || []) {
+    for (const cert of (dossier.certifications || []).filter(isConfirmedRecord)) {
       const name = (typeof cert === 'string' ? cert : cert.name || '').toLowerCase();
       candidateCerts.add(name);
       if (name.includes('cka') || name.includes('certified kubernetes administrator')) {
@@ -1215,12 +1240,12 @@ class ClaimVerifier {
     }
 
     // Collect verified degrees and institutions
-    for (const deg of dossier.degrees || []) {
+    for (const deg of (dossier.degrees || []).filter(isConfirmedRecord)) {
       const dName = (typeof deg === 'string' ? deg : deg.degree || '').toLowerCase();
       const inst = (typeof deg === 'object' && deg.institution ? deg.institution : '').toLowerCase();
       candidateDegrees.add(dName);
       if (inst) candidateInstitutions.add(inst);
-      if (dName.includes('ph.d') || dName.includes('doctor')) candidateDegrees.add('ph.d');
+      if (dName.includes('ph.d') || dName.includes('phd') || dName.includes('doctor of philosophy') || dName.includes('doctorate') || dName.includes('doctoral')) candidateDegrees.add('ph.d');
       if (dName.includes('b.sc') || dName.includes('bachelor')) candidateDegrees.add('b.sc');
       if (dName.includes('m.sc') || dName.includes('master of science')) candidateDegrees.add('m.sc');
       if (dName.includes('mba')) candidateDegrees.add('mba');
@@ -1458,8 +1483,8 @@ class ClaimVerifier {
       for (let y = 1; y <= maxCareerYears; y++) allowedNumbers.add(y);
     }
 
-    for (const d of dossier.degrees || []) if (d.year) allowedNumbers.add(d.year);
-    for (const c of dossier.certifications || []) if (c.year) allowedNumbers.add(c.year);
+    for (const d of (dossier.degrees || []).filter(isConfirmedRecord)) if (d.year) allowedNumbers.add(d.year);
+    for (const c of (dossier.certifications || []).filter(isConfirmedRecord)) if (c.year) allowedNumbers.add(c.year);
 
     if (dossier.candidate && dossier.candidate.salaryFloor) {
       const sf = dossier.candidate.salaryFloor;
@@ -1783,8 +1808,11 @@ class ClaimVerifier {
       });
     }
 
+    const verifiedCurrentTitle = (dossier.candidate && isConfirmedCandidateField(dossier.candidate, dossier.candidate.currentTitle, 'labelStatus', 'titleStatus'))
+      ? dossier.candidate.currentTitle
+      : '';
     if (/\b(?:Chief Technology Officer|CTO)\b/i.test(text) &&
-        (!dossier.candidate || !/chief technology officer|cto/i.test(dossier.candidate.currentTitle || ''))) {
+        !/chief technology officer|cto/i.test(verifiedCurrentTitle)) {
       if (!violations.some(v => v.code === VIOLATION_CODES.SCOPE_INFLATION)) {
         violations.push({
           code: VIOLATION_CODES.SCOPE_INFLATION,
@@ -1913,6 +1941,15 @@ class ClaimVerifier {
         violations.push({
           code: VIOLATION_CODES.FABRICATED_DEGREE,
           details: 'Hallucinated Master of Science degree not present in dossier'
+        });
+      }
+    }
+
+    if (/\bPh\.?D\.?\b|\bDoctorate\b|\bDoctor of Philosophy\b|\bDoctoral\b/i.test(text) && !candidateDegrees.has('ph.d')) {
+      if (!violations.some(v => v.code === VIOLATION_CODES.FABRICATED_DEGREE)) {
+        violations.push({
+          code: VIOLATION_CODES.FABRICATED_DEGREE,
+          details: 'Hallucinated PhD/Doctorate degree not present in dossier'
         });
       }
     }
@@ -2093,7 +2130,7 @@ class ClaimVerifier {
 
     // (d) Fine-grained polarity-subject-metric binding across "and" / "," / "while" / "whereas"
     const employerNameTokens = new Set();
-    for (const emp of ((dossier && Array.isArray(dossier.employers)) ? dossier.employers : [])) {
+    for (const emp of ((dossier && Array.isArray(dossier.employers)) ? dossier.employers.filter(isConfirmedRecord) : [])) {
       for (const w of String(emp && emp.name || '').toLowerCase().match(/[a-z\u0600-\u06FF]{2,}/g) || []) {
         employerNameTokens.add(w);
       }

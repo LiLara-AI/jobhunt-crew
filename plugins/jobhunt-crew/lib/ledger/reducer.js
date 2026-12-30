@@ -59,6 +59,11 @@ function reduceEvents(events, initialState = null) {
           requisitionKey: p.requisitionKey || null,
           channel: p.channel || p.source || 'unknown',
           postedAgeDays: p.postedAgeDays || 0,
+          ...(p.postedAt !== undefined ? { postedAt: p.postedAt } : {}),
+          ...(p.compensation !== undefined ? { compensation: p.compensation } : {}),
+          ...(p.salary !== undefined ? { salary: p.salary } : {}),
+          ...(p.remoteStatus !== undefined ? { remoteStatus: p.remoteStatus } : {}),
+          ...(p.countryCode !== undefined ? { countryCode: p.countryCode } : {}),
           // Triage reads the snapshot: without the JD text, nationality wording
           // and skills in the posting can never affect the score.
           ...(p.description ? { description: String(p.description).slice(0, 4000) } : {}),
