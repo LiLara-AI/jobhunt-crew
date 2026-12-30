@@ -119,7 +119,7 @@ describe('v0.6.0 Wave A — Security & Integrity Regressions', () => {
 
       const archive = createBackup({ workspaceDir: ws });
       const parsed = JSON.parse(fs.readFileSync(archive.backupPath, 'utf8'));
-      assert.equal(parsed._metadata.version, '0.6.0');
+      assert.equal(parsed._metadata.version, require('../../package.json').version);
       assert.ok(archive.deliverableFiles.includes('applications/Co_Dev/apply-pack.md'));
 
       // Tamper archive by removing checksum -> must fail BEFORE touching live ledger.

@@ -94,6 +94,11 @@ suite.test('Authorized human decisions record successfully and exactly once', as
 
   for (const dt of decisionTypes) {
     if (dt.type === 'mark_submitted') {
+      const { computeDraftHash } = require('../../lib/guardrails/readiness');
+      const dHash = computeDraftHash('Verified CV draft', '');
+      await server.ledger.appendEvent({ event: 'DRAFT_GENERATED', actor: 'agent:scribe', payload: { jobId: 'job_42', cvText: 'Verified CV draft', clText: '', draftHash: dHash } });
+      await server.ledger.appendEvent({ event: 'CLAIMS_VERIFIED', actor: 'agent:inquisitor', payload: { jobId: 'job_42', passed: true, violationsCount: 0, violations: [], draftHash: dHash } });
+      await server.ledger.appendEvent({ event: 'BLIND_REVIEW_RECORDED', actor: 'agent:critic', payload: { jobId: 'job_42', verdict: 'APPROVE', score: 4.5, draftHash: dHash } });
       await server.ledger.appendEvent({
         event: 'PACKAGE_MARKED_READY',
         actor: 'system',

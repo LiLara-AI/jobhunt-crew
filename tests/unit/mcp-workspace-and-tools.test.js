@@ -173,6 +173,14 @@ test('D: crew_interview_story add persists stories for later list, pack, and the
     claimId: 'C-01'
   };
   try {
+    // v0.7.0 B4: Story validation fails closed without a matching verified dossier claim.
+    fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify({
+      candidate: { name: 'Story Test' },
+      claims: [
+        { id: 'C-01', text: 'Restored regional outage across 3 sites in 20 minutes.', status: 'VERIFIED' },
+        { id: 'C-02', text: 'Led staged rollout recovery across 3 sites in 20 minutes.', status: 'VERIFIED' }
+      ]
+    }), 'utf8');
     const added = await new McpServer({ workspace: ws }).callTool('crew_interview_story', { action: 'add', story });
     assert.equal(added.persisted, true);
     assert.equal(added.storiesPath, path.join(ws, '.crew', 'stories.json'));

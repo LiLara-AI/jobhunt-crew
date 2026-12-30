@@ -388,7 +388,14 @@ function parseSalarySpec(spec) {
     return { amount: spec, currency: 'USD' };
   }
   if (typeof spec === 'object') {
-    const rawAmt = Number(spec.min !== undefined ? spec.min : (spec.amount !== undefined ? spec.amount : (spec.base !== undefined ? spec.base : spec.max)));
+    const rawAmt = Number(
+      spec.minimumBase !== undefined ? spec.minimumBase
+        : (spec.targetTotal !== undefined ? spec.targetTotal
+          : (spec.min !== undefined ? spec.min
+            : (spec.amount !== undefined ? spec.amount
+              : (spec.value !== undefined ? spec.value
+                : (spec.base !== undefined ? spec.base : spec.max)))))
+    );
     const currency = String(spec.currency || '').trim().toUpperCase();
     const isMonthly = String(spec.period || spec.payPeriod || '').trim().toLowerCase() === 'monthly' ||
       /\/\s*mo\b|per\s+month/i.test(String(spec.unit || ''));
@@ -428,7 +435,12 @@ function analyzeSalaryGap(dossier = {}, snapshot = {}, events = [], options = {}
     if (!raw) return null;
     if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? { val: raw, cur: defaultCur } : null;
     if (typeof raw === 'object') {
-      const amt = Number(raw.amount !== undefined ? raw.amount : raw.value);
+      const amt = Number(
+        raw.minimumBase !== undefined && raw.minimumBase !== 0 ? raw.minimumBase
+          : (raw.amount !== undefined ? raw.amount
+            : (raw.value !== undefined ? raw.value
+              : (raw.targetTotal !== undefined ? raw.targetTotal : raw.minimumBase)))
+      );
       const isMonthly = String(raw.period || raw.payPeriod || '').trim().toLowerCase() === 'monthly';
       if (!Number.isFinite(amt) || amt <= 0) return null;
       return { val: isMonthly ? amt * 12 : amt, cur: raw.currency || defaultCur };
@@ -617,6 +629,146 @@ function generateCareerInsights(dossier = {}, events = [], snapshot = {}, option
   };
 }
 
+/**
+ * Rejection latency analytics by ATS/channel/company cohort (v0.7.0 F4).
+ * Strictly enforces n >= MIN_COHORT_N abstention per cohort.
+ */
+function analyzeRejectionLatency(events = [], snapshot = {}) {
+  const apps = Object.values((snapshot && snapshot.applications) || {});
+  const jobs = (snapshot && snapshot.jobs) || {};
+  const samples = [];
+  for (const app of apps) {
+    if (!app || !app.submittedAt) continue;
+    const rejAt = app.rejectedAt || (Array.isArray(app.outcomes) ? (app.outcomes.find(o => o && o.stage === 'rejected') || {}).at : null);
+    if (!rejAt) continue;
+    const subMs = Date.parse(app.submittedAt);
+    const rejMs = Date.parse(rejAt);
+    if (!Number.isFinite(subMs) || !Number.isFinite(rejMs) || rejMs < subMs) continue;
+    const job = jobs[app.jobId] || {};
+    samples.push({
+      jobId: app.jobId,
+      company: job.company || 'Unknown',
+      channel: job.channel || job.source || 'unknown',
+      days: Number(((rejMs - subMs) / 86400000).toFixed(1))
+    });
+  }
+  const summarize = (arr) => {
+    const sorted = arr.map(x => x.days).sort((a, b) => a - b);
+    const count = sorted.length;
+    if (count < MIN_COHORT_N) {
+      return { count, insufficientData: true, medianDays: null, avgDays: null, minDays: null, maxDays: null };
+    }
+    const mid = Math.floor(count / 2);
+    const medianDays = count % 2 === 1 ? sorted[mid] : Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1));
+    const avgDays = Number((sorted.reduce((a, b) => a + b, 0) / count).toFixed(1));
+    return { count, insufficientData: false, medianDays, avgDays, minDays: sorted[0], maxDays: sorted[count - 1] };
+  };
+  const byChannel = {};
+  for (const s of samples) {
+    if (!byChannel[s.channel]) byChannel[s.channel] = [];
+    byChannel[s.channel].push(s);
+  }
+  const channels = Object.entries(byChannel).map(([channel, list]) => ({ channel, ...summarize(list) }));
+  return {
+    minCohortN: MIN_COHORT_N,
+    overall: summarize(samples),
+    byChannel: channels.sort((a, b) => b.count - a.count),
+    advisoryOnly: true,
+    note: samples.length < MIN_COHORT_N
+      ? `Insufficient rejection samples (n=${samples.length} < ${MIN_COHORT_N}); abstaining from latency conclusions.`
+      : 'Latency reflects submitted-to-rejection intervals from local ledger timestamps only.'
+  };
+}
+
+/**
+ * Discard & exclusion reason analytics (v0.7.0 F4).
+ * Zero Age Penalty: never categorizes open roles as age-discarded.
+ */
+function analyzeDiscards(events = [], snapshot = {}) {
+  const jobs = Object.values((snapshot && snapshot.jobs) || {});
+  const reasonCounts = new Map();
+  let excludedCount = 0;
+  let parkedCount = 0;
+  let closedCount = 0;
+  const bump = (reason) => {
+    const key = String(reason || 'unspecified').trim().toLowerCase() || 'unspecified';
+    reasonCounts.set(key, (reasonCounts.get(key) || 0) + 1);
+  };
+  for (const j of jobs) {
+    if (!j || typeof j !== 'object') continue;
+    if (j.status === 'excluded') { excludedCount++; bump(j.excludedReason || 'not_interested'); }
+    else if (j.status === 'parked') { parkedCount++; bump(j.parkReason || 'parked'); }
+    else if (j.status === 'closed') { closedCount++; bump(j.closedReason || 'objective_closure'); }
+  }
+  const total = excludedCount + parkedCount + closedCount;
+  const reasons = [...reasonCounts.entries()]
+    .map(([reason, count]) => ({ reason, count, sharePct: total > 0 ? Number(((count / total) * 100).toFixed(1)) : 0 }))
+    .sort((a, b) => b.count - a.count);
+  return {
+    minCohortN: MIN_COHORT_N,
+    insufficientData: total < MIN_COHORT_N,
+    totals: { excluded: excludedCount, parked: parkedCount, closed: closedCount, total },
+    reasons,
+    advisoryOnly: true
+  };
+}
+
+/**
+ * Zero-token executive weekly digest from local ledger & snapshot (v0.7.0 F4).
+ */
+function generateWeeklyDigest(dossier = {}, events = [], snapshot = {}, options = {}) {
+  const nowMs = typeof options.nowMs === 'number' ? options.nowMs : Date.now();
+  const windowDays = typeof options.windowDays === 'number' && options.windowDays > 0 ? options.windowDays : 7;
+  const cutoffMs = nowMs - windowDays * 86400000;
+  const recent = (Array.isArray(events) ? events : []).filter(e => {
+    const ts = Date.parse(e && e.timestamp);
+    return Number.isFinite(ts) && ts >= cutoffMs && ts <= nowMs;
+  });
+  const countEvent = (...names) => {
+    const set = new Set(names);
+    return recent.filter(e => set.has(String(e.event || e.type || '').toUpperCase())).length;
+  };
+  const { scanClosingSoonAlerts } = require('./alerts');
+  const deadlines = scanClosingSoonAlerts(snapshot, 7 * 24, nowMs);
+  const latency = analyzeRejectionLatency(events, snapshot);
+  const discards = analyzeDiscards(events, snapshot);
+  const summary = {
+    windowDays,
+    periodEnd: new Date(nowMs).toISOString(),
+    discovered: countEvent('JOB_DISCOVERED'),
+    shortlisted: countEvent('JOB_SELECTED'),
+    draftsGenerated: countEvent('DRAFT_GENERATED'),
+    claimsVerified: countEvent('CLAIMS_VERIFIED'),
+    submitted: countEvent('APPLICATION_SUBMITTED', 'JOB_SUBMITTED'),
+    replies: countEvent('RECRUITER_REPLIED'),
+    interviews: countEvent('INTERVIEW_SCHEDULED'),
+    offers: countEvent('OFFER_RECEIVED'),
+    rejections: countEvent('APPLICATION_REJECTED'),
+    upcomingDeadlinesCount: deadlines.length
+  };
+  const lines = [
+    `# Weekly JobHunt Crew Digest (${windowDays}d)`,
+    '',
+    `- Discovered: **${summary.discovered}** | Shortlisted: **${summary.shortlisted}** | Drafted: **${summary.draftsGenerated}** | Submitted: **${summary.submitted}**`,
+    `- Replies: **${summary.replies}** | Interviews: **${summary.interviews}** | Offers: **${summary.offers}** | Rejections: **${summary.rejections}**`,
+    `- Upcoming Explicit Deadlines (7d): **${summary.upcomingDeadlinesCount}**`,
+    latency.overall.insufficientData
+      ? `- Rejection Latency: *insufficient data (n=${latency.overall.count} < ${MIN_COHORT_N})*`
+      : `- Rejection Latency: median **${latency.overall.medianDays}d** (avg ${latency.overall.avgDays}d, n=${latency.overall.count})`,
+    discards.insufficientData
+      ? `- Discards/Exclusions: n=${discards.totals.total} (*below cohort threshold ${MIN_COHORT_N}*)`
+      : `- Discards/Exclusions: **${discards.totals.total}** (${discards.reasons.slice(0, 3).map(r => `${r.reason}: ${r.count}`).join(', ')})`
+  ];
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    summary,
+    deadlines,
+    latency,
+    discards,
+    markdown: lines.join('\n')
+  };
+}
+
 module.exports = {
   MIN_COHORT_N,
   analyzePatterns,
@@ -624,5 +776,8 @@ module.exports = {
   analyzeFunnelVelocity,
   analyzeSalaryGap,
   analyzeUpskillGaps,
+  analyzeRejectionLatency,
+  analyzeDiscards,
+  generateWeeklyDigest,
   generateCareerInsights
 };

@@ -49,6 +49,10 @@ test('apply pack reports what is missing, refuses a failed claim check, and writ
     assert.equal(cli.status, 1);
     assert.match(cli.stderr, /GUARDRAIL_VIOLATION: Claim verification FAILED/);
 
+    await server.callTool('crew_record_event', {
+      type: 'DRAFT_GENERATED',
+      payload: { jobId: 'job_1', cvText: GOOD }
+    });
     assert.equal((await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' })).passed, true);
     await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'APPROVE', overall_score: 4.5 });
     // A letter with an unsupported fact is refused even though the job's last check passed.
@@ -150,8 +154,9 @@ test('a job marked ready needs no further checks, and an unrecorded verdict is l
         type: 'PACKAGE_MARKED_READY',
         payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] }, reviewPanel: { verdict: 'APPROVE' } }
       }),
-      /existing tracked application/
+      /No application draft or passed claim verification/
     );
+    await server.appendLedgerEvent('DRAFT_GENERATED', { jobId: 'job_1', cvText: GOOD, clText: '' }, 'agent:scribe');
     await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' });
     await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'APPROVE', overall_score: 4.8 });
     await server.callTool('crew_record_event', {

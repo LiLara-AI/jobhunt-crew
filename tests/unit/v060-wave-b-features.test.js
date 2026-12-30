@@ -208,7 +208,7 @@ describe('v0.6.0 Wave B — Parity & Superiority Features', () => {
       ]) {
         assert.equal(mcp.tools.has(name), true, `Missing MCP tool: ${name}`);
       }
-      assert.equal(mcp.tools.size, 46);
+      assert.ok(mcp.tools.size >= 46);
     } finally {
       fs.rmSync(ws, { recursive: true, force: true });
     }

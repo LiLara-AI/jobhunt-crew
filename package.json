@@ -1,6 +1,6 @@
 {
   "name": "jobhunt-crew",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Deterministic multi-agent job hunt automation and honest CV tailoring platform with verified claims and append-only ledger",
   "author": "JobHunt Crew Authors",
   "license": "MIT",
@@ -17,15 +17,22 @@
     "skills",
     "templates",
     "plugins",
+    "rules",
     "scripts",
+    ".codex-plugin",
+    ".cursor-plugin",
+    "CLAUDE.md",
+    "CODEX.md",
+    "GEMINI.md",
+    "KIMI.md",
     "plugin.json",
     "mcp_config.json",
     ".claude-plugin",
     "gemini-extension.json",
-    "rules",
     "LICENSE",
     "NOTICE",
-    "README.md"
+    "README.md",
+    "README.ar.md"
   ],
   "engines": {
     "node": ">=18.0.0"

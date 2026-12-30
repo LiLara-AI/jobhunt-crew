@@ -5,8 +5,12 @@
  * @module lib/cli/commands/review
  */
 
+const fs = require('fs');
+const path = require('path');
 const { parseArgs, resolveWorkspace } = require('../shared');
-const { runLedger } = require('./ledger');
+const { EventLedger } = require('../../ledger/ledger');
+const { replayLedger } = require('../../ledger/reducer');
+const { getEffectiveDraftHash } = require('../../guardrails');
 
 async function runReview(subcommand, rawArgs = []) {
   if (subcommand !== 'record') {
@@ -31,20 +35,31 @@ async function runReview(subcommand, rawArgs = []) {
     return 1;
   }
 
+  const crewDir = path.join(targetDir, '.crew');
+  const snapshotPath = path.join(crewDir, 'snapshot.json');
+  let draftHash = flags.draftHash || flags['draft-hash'] || null;
+  if (!draftHash && fs.existsSync(snapshotPath)) {
+    try {
+      const snap = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+      const app = snap.applications && snap.applications[jobId];
+      if (app) draftHash = getEffectiveDraftHash(app);
+    } catch (_) {}
+  }
+
   const payload = {
     jobId,
     verdict: normalizedVerdict,
     score: isNaN(score) ? 4.5 : score,
     notes,
+    ...(draftHash ? { draftHash } : {}),
     reviewedAt: new Date().toISOString()
   };
 
-  return await runLedger('append', [
-    '--event', 'BLIND_REVIEW_RECORDED',
-    '--payload', JSON.stringify(payload),
-    '--actor', 'agent:critic',
-    '--workspace', targetDir
-  ]);
+  const ledger = new EventLedger({ workspaceDir: targetDir });
+  await ledger.appendEvent({ event: 'BLIND_REVIEW_RECORDED', actor: 'agent:critic', payload });
+  await replayLedger({ workspaceDir: targetDir });
+  console.log(JSON.stringify({ ok: true, jobId, verdict: normalizedVerdict, draftHash }));
+  return 0;
 }
 
 module.exports = {

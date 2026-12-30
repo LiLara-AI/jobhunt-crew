@@ -70,9 +70,20 @@ function loadTriageProfile(targetDir) {
     unhiddenIds: Array.isArray(wsSettings.unhiddenIds) ? wsSettings.unhiddenIds : []
   };
   // Quarantine unconfirmed imported skills so triage only scores verified/confirmed skills.
-  const quarantinedSkills = new Set(list(dossier.quarantinedSkills || dossier.unconfirmedSkills).map(s => s.toLowerCase()));
+  const quarantinedSkills = new Set([
+    ...list(dossier.quarantinedSkills),
+    ...list(dossier.unconfirmedSkills),
+    ...list(dossier.skillsPendingConfirmation)
+  ].map(s => s.toLowerCase()));
+  if (dossier.skillsStatus && typeof dossier.skillsStatus === 'object') {
+    for (const [k, v] of Object.entries(dossier.skillsStatus)) {
+      if (String(v || '').toUpperCase() !== 'VERIFIED' && String(v || '').toUpperCase() !== 'CONFIRMED') {
+        quarantinedSkills.add(k.toLowerCase());
+      }
+    }
+  }
   const skills = [...new Set(Object.values(dossier.skills || {}).flatMap(list))]
-    .filter(s => !quarantinedSkills.has(s.toLowerCase()));
+    .filter(s => !/\[CONFIRM\]/i.test(s) && !quarantinedSkills.has(s.toLowerCase()));
   return { preferences, skills };
 }
 
@@ -395,6 +406,7 @@ async function runJob(subcommand, rawArgs = []) {
       return 1;
     }
 
+    const { assertApplicationReadyForSubmit } = require('../../guardrails/readiness');
     const crewDir = path.join(targetDir, '.crew');
     const snapshotPath = path.join(crewDir, 'snapshot.json');
     let snapshot = { jobs: {}, applications: {} };
@@ -403,14 +415,10 @@ async function runJob(subcommand, rawArgs = []) {
         snapshot = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
       } catch (_) {}
     }
-    const job = snapshot.jobs ? snapshot.jobs[id] : null;
-    const app = snapshot.applications ? snapshot.applications[id] : null;
-    const isReady = (job && job.status === 'ready') || (app && app.status === 'ready');
-    const isVerifiedAndApproved = (app && app.verification && app.verification.passed === true &&
-                                   app.review && app.review.verdict === 'APPROVE');
-
-    if (!isReady && !isVerifiedAndApproved) {
-      console.error('GUARDRAIL_VIOLATION: Cannot submit unverified application. Application must pass claim verification and review panel before submission.');
+    try {
+      assertApplicationReadyForSubmit(snapshot, id);
+    } catch (err) {
+      console.error(err.message);
       return 1;
     }
 

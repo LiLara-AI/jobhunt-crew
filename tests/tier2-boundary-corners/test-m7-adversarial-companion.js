@@ -346,31 +346,36 @@ suite.test('Triage decision: rejecting vacancy on posting age alone is strictly 
   }
 });
 
-suite.test('Claim confirmation: appends CLAIM_CONFIRMED event and synchronizes dossier.json', async assert => {
+suite.test('Claim confirmation: queues for human confirmation without auto-promoting dossier to VERIFIED (v0.7.0 B2)', async assert => {
   const ws = createTestWorkspace();
   try {
     const bridge = new CompanionBridge({ workspaceDir: ws.tmpDir });
     fs.writeFileSync(path.join(ws.proposalsDir, 'confirm_c04.json'), JSON.stringify({
       type: 'claim_confirmation',
       claimId: 'C-04',
+      actor: 'human:candidate',
       evidence: 'Architected migration of 45 microservices with zero downtime per RFC #204.'
     }), 'utf8');
 
-    await bridge.ingestAll();
+    const res = await bridge.ingestAll();
+    assert.equal(res.summary.ingestedCount, 1);
+    assert.equal(res.processed[0].action, 'HOLD_FOR_HUMAN_CONFIRMATION');
 
-    // Verify ledger event
+    // Verify ledger event is queued proposal, NOT CLAIM_CONFIRMED, and actor cannot spoof human:*
     const ledger = fs.readFileSync(path.join(ws.crewDir, 'ledger.jsonl'), 'utf8').trim().split('\n');
     assert.equal(ledger.length, 1);
     const record = JSON.parse(ledger[0]);
-    assert.equal(record.event, 'CLAIM_CONFIRMED');
+    assert.equal(record.event, 'DECISION_RECORDED');
+    assert.equal(record.payload.decision, 'claim_confirmation_proposed');
     assert.equal(record.payload.claimId, 'C-04');
+    assert.equal(record.payload.requiresHumanConfirmation, true);
+    assert.ok(!/^human\b/i.test(record.actor), 'Inbox proposal must not spoof human:* actor');
 
-    // Verify dossier.json was updated
+    // Verify dossier.json claim C-04 was NOT auto-promoted to VERIFIED
     const updatedDossier = JSON.parse(fs.readFileSync(path.join(ws.tmpDir, 'dossier.json'), 'utf8'));
     const claim = updatedDossier.claims.find(c => c.id === 'C-04');
     assert.ok(claim);
-    assert.equal(claim.status, 'VERIFIED', 'Claim C-04 status must be promoted to VERIFIED in dossier');
-    assert.ok(claim.evidence.includes('RFC #204'));
+    assert.notEqual(claim.status, 'VERIFIED', 'Untrusted inbox file must never promote claim to VERIFIED');
   } finally {
     ws.cleanup();
   }

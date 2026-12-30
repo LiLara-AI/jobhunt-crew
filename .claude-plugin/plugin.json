@@ -1,6 +1,6 @@
 {
   "name": "jobhunt-crew",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Deterministic multi-agent job search and honest CV tailoring platform with verified claims and append-only ledger.",
   "icon": ".claude-plugin/icon.png",
   "author": {

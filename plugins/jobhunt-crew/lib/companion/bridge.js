@@ -439,6 +439,8 @@ class CompanionBridge {
       try {
         content = fs.readFileSync(claimPath, 'utf8');
       } catch (readErr) {
+        // Restore original proposal so transient read failures can be retried cleanly.
+        try { safeMoveFile(claimPath, filePath); } catch (_) {}
         return {
           success: false,
           error: `READ_ERROR: ${readErr.message}`,
@@ -547,22 +549,25 @@ class CompanionBridge {
             reason: proposal.notes || proposal.rationale || 'not_interested'
           };
         } else {
-          eventName = 'DECISION_RECORDED';
+          eventName = 'JOB_PARKED';
           payload = {
             jobId: targetId,
-            decision: 'park',
-            decisionType: 'park',
             reason: proposal.notes || 'Parked via Gemini Desktop Companion',
             decisionId: `dec_park_${timestamp}`
           };
         }
       } else if (type === 'claim_confirmation') {
-        eventName = 'CLAIM_CONFIRMED';
+        // SECURITY (Rule 3): An inbox file can NEVER mint VERIFIED or CLAIM_CONFIRMED
+        // using a caller-supplied actor. Always queue for explicit human confirmation.
+        eventName = 'DECISION_RECORDED';
         payload = {
+          decisionId: `claim_confirm_prop_${timestamp}`,
+          decision: 'claim_confirmation_proposed',
           claimId: targetId,
-          evidence: proposal.evidence || 'Confirmed by candidate via Gemini Desktop Companion',
-          confirmedAt: new Date(timestamp).toISOString(),
-          actor: proposal.actor || 'human:candidate'
+          evidence: proposal.evidence || 'Pending candidate confirmation (queued from Gemini Desktop Companion)',
+          status: 'CONFIRM',
+          requiresHumanConfirmation: true,
+          proposedAt: new Date(timestamp).toISOString()
         };
       } else if (type === 'claim_proposal' || type === 'candidate_fact_proposal') {
         eventName = 'DECISION_RECORDED';
@@ -620,23 +625,24 @@ class CompanionBridge {
         };
       }
 
+      // Never let an untrusted inbox file spoof a human:* actor (strip invisible chars first!).
+      const cleanActor = String(actor || '').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g, '').trim();
+      const safeActor = /^human\b/i.test(cleanActor) ? 'agent:gemini_companion' : actor;
+
       // 5. Proposal Idempotency Guard (VULN-M7-07)
-      // Check existing ledger events to ensure duplicate events are never appended
+      // Check against current state / content hash so legitimate re-selections and cover-letter revisions are preserved.
       const existingEvents = this.ledger.readEvents();
+      const { computeDraftHash } = require('../guardrails/readiness');
+      const incomingDraftHash = eventName === 'DRAFT_GENERATED' ? computeDraftHash(payload.cvText, payload.clText) : null;
       const isDuplicate = existingEvents.some(e => {
         if (e.event !== eventName) return false;
         const ep = e.payload || {};
-        if (eventName === 'JOB_SELECTED') {
-          return ep.jobId === targetId && (ep.decision === payload.decision || ep.decisionType === payload.decisionType);
-        }
-        if (eventName === 'CLAIM_CONFIRMED') {
-          return ep.claimId === targetId && ep.evidence === payload.evidence;
-        }
         if (eventName === 'JOB_CLOSED') {
           return ep.jobId === targetId && ep.reason === payload.reason;
         }
         if (eventName === 'DRAFT_GENERATED') {
-          return ep.jobId === targetId && ep.cvText === payload.cvText;
+          const existingHash = ep.draftHash || computeDraftHash(ep.cvText, ep.clText);
+          return ep.jobId === targetId && existingHash === incomingDraftHash;
         }
         if (eventName === 'OUTREACH_DRAFTED') {
           return ep.jobId === targetId && ep.text === payload.text;
@@ -645,6 +651,9 @@ class CompanionBridge {
           if (payload.decision === 'claim_proposed') {
             return ep.claimId === targetId && ep.claimText === payload.claimText;
           }
+          if (payload.decision === 'claim_confirmation_proposed') {
+            return ep.claimId === targetId && ep.decision === 'claim_confirmation_proposed' && ep.evidence === payload.evidence;
+          }
           if (payload.decision === 'pack_approved' || payload.decisionType === 'pack_approved') {
             return ep.jobId === targetId && ep.verdict === payload.verdict;
           }
@@ -652,8 +661,19 @@ class CompanionBridge {
         }
         return false;
       });
+      // Check latest state-transition decision for JOB_SELECTED, JOB_EXCLUDED, JOB_PARKED so select/exclude/restore/re-apply cycles work.
+      const lastJobDecision = ['JOB_SELECTED', 'JOB_EXCLUDED', 'JOB_PARKED'].includes(eventName)
+        ? [...existingEvents].reverse().find(e => (e.payload && (e.payload.jobId || e.payload.id)) === targetId && ['JOB_SELECTED', 'JOB_EXCLUDED', 'JOB_PARKED', 'EXCLUSION_RESTORED'].includes(e.event))
+        : null;
+      const isSelectedDuplicate = lastJobDecision && lastJobDecision.event === eventName && (
+        eventName === 'JOB_SELECTED'
+          ? (lastJobDecision.payload.decision === payload.decision || lastJobDecision.payload.decisionType === payload.decisionType)
+          : (eventName === 'JOB_EXCLUDED'
+              ? ((lastJobDecision.payload.reason || 'not_interested') === (payload.reason || 'not_interested'))
+              : ((lastJobDecision.payload.reason || '') === (payload.reason || '')))
+      );
 
-      if (isDuplicate) {
+      if (isDuplicate || isSelectedDuplicate) {
         // Move claim file to processed directory and exit idempotently
         const destPath = path.join(this.processedDir, `${basename}.${timestamp}.processed.json`);
         safeMoveFile(claimPath, destPath);
@@ -665,29 +685,17 @@ class CompanionBridge {
         };
       }
 
-      // 6. Concurrency Lock & State Mutation
-      const eventRecord = await this.ledger.appendEvent({
-        event: eventName,
-        actor,
-        payload
-      });
-
-      // Synchronize dossier.json if a claim was confirmed
-      if (type === 'claim_confirmation' && fs.existsSync(this.dossierPath)) {
-        try {
-          const rawDos = fs.readFileSync(this.dossierPath, 'utf8');
-          const dosData = JSON.parse(rawDos);
-          if (Array.isArray(dosData.claims)) {
-            const cleanId = String(payload.claimId).replace(/^\[|\]$/g, '').trim();
-            const c = dosData.claims.find(x => x.id === cleanId || `[${x.id}]` === cleanId);
-            if (c) {
-              c.status = 'VERIFIED';
-              c.evidence = payload.evidence;
-              c.updatedAt = payload.confirmedAt;
-              fs.writeFileSync(this.dossierPath, JSON.stringify(dosData, null, 2), 'utf8');
-            }
-          }
-        } catch (_) {}
+      // 6. Concurrency Lock & State Mutation (restore .claiming file if append fails)
+      let eventRecord;
+      try {
+        eventRecord = await this.ledger.appendEvent({
+          event: eventName,
+          actor: safeActor,
+          payload
+        });
+      } catch (appendErr) {
+        try { safeMoveFile(claimPath, filePath); } catch (_) {}
+        throw appendErr;
       }
 
       // Replay ledger and project snapshot
@@ -699,7 +707,7 @@ class CompanionBridge {
 
       return {
         success: true,
-        action: check.action,
+        action: type === 'claim_confirmation' ? 'HOLD_FOR_HUMAN_CONFIRMATION' : check.action,
         jobId: targetId,
         event: eventRecord,
         stateCorrupted: false

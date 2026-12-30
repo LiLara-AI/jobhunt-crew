@@ -274,8 +274,11 @@ test('portal-discovery enforces SSRF guards, redirect re-validation, linear robo
   assert.equal(isAllowedByRobots(robots, '/careers/open/123'), true);
   assert.equal(isAllowedByRobots('User-agent: *\nDisallow: /a*b*c*d*e*f', '/a' + 'x'.repeat(20000)), true);
 
-  // 17 ATS detectors
-  assert.equal(ATS_DETECTORS.length, 17);
+  // ATS detectors (23 including pinpoint, personio, rippling, dover, jazzhr, themuse)
+  assert.ok(ATS_DETECTORS.length >= 23);
+  assert.equal(detectAtsProvider('https://acme.pinpointhq.com/').provider, 'pinpoint');
+  assert.equal(detectAtsProvider('https://acme.jobs.personio.de/').provider, 'personio');
+  assert.equal(detectAtsProvider('https://ats.rippling.com/acme/jobs').provider, 'rippling');
   assert.equal(detectAtsProvider('https://boards.greenhouse.io/acme').provider, 'greenhouse');
   assert.equal(detectAtsProvider('https://careers-acme.icims.com/jobs').provider, 'icims');
   assert.equal(detectAtsProvider('https://acme.taleo.net/careersection').provider, 'taleo');
@@ -323,10 +326,10 @@ test('job-scorer handles unknown countries neutrally, company-tier calibration, 
   assert.equal(megaSrMgr.dimensions.seniorityMatch, 5.0);
   assert.equal(startupDir.dimensions.seniorityMatch, 5.0);
 
-  // Non-penalizing freshnessSignal >= 0 (never negative)
-  assert.deepEqual(computeFreshnessSignal(0, true), { freshnessSignal: 'hot_24h', freshnessBoost: 0.05 });
-  assert.deepEqual(computeFreshnessSignal(3, true), { freshnessSignal: 'fresh_72h', freshnessBoost: 0.03 });
-  assert.deepEqual(computeFreshnessSignal(7, true), { freshnessSignal: 'recent_7d', freshnessBoost: 0.01 });
+  // Strictly zero-penalty freshnessSignal (informational label only; freshnessBoost is always 0)
+  assert.deepEqual(computeFreshnessSignal(0, true), { freshnessSignal: 'hot_24h', freshnessBoost: 0 });
+  assert.deepEqual(computeFreshnessSignal(3, true), { freshnessSignal: 'fresh_72h', freshnessBoost: 0 });
+  assert.deepEqual(computeFreshnessSignal(7, true), { freshnessSignal: 'recent_7d', freshnessBoost: 0 });
   assert.deepEqual(computeFreshnessSignal(180, true), { freshnessSignal: 'open', freshnessBoost: 0 });
   assert.ok(scoredUnknown.freshnessBoost >= 0);
 

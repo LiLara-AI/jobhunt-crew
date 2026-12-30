@@ -576,11 +576,16 @@ suite.test('3.5 Closing-Soon: Boundary edge conditions (invalid date string, dea
   assert.equal(pastRes.closingSoon, false);
   assert.equal(pastRes.score, baseScore);
 
-  // 3. Explicit boolean urgency flags (urgent: true) on open job trigger boost
+  // 3. v0.7.0 B5: Dateless urgency flag (urgent: true) NEVER inflates score; explicit employer deadline within 7d triggers boost
   const explicitUrgentJob = { ...baseJob, urgent: true };
   const urgentRes = JobScorer.scoreVacancy(explicitUrgentJob);
-  assert.equal(urgentRes.closingSoon, true);
-  assert.equal(urgentRes.score, Number(Math.min(5.0, baseScore + 0.5).toFixed(1)));
+  assert.equal(urgentRes.closingSoon, false);
+  assert.equal(urgentRes.score, baseScore);
+
+  const validSoonJob = { ...baseJob, deadlineAt: new Date(Date.now() + 2 * 86400000).toISOString() };
+  const soonRes = JobScorer.scoreVacancy(validSoonJob);
+  assert.equal(soonRes.closingSoon, true);
+  assert.equal(soonRes.score, Number(Math.min(5.0, baseScore + 0.5).toFixed(1)));
 });
 
 suite.test('4.4 parseRetryAfter: Extreme whitespace, decimals, and boundary conditions', assert => {
