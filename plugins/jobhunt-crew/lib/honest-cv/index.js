@@ -63,11 +63,14 @@ const {
   renderTemplate,
   renderCvHtml,
   renderCoverLetterHtml,
+  renderLatexCv,
+  auditCvAtsReadability,
   generateCvDocx,
   generateCvPdf,
   generateCoverLetterDocx,
   generateCoverLetterPdf
 } = require('./doc-generator');
+const { escapeLatex, escapeLatexUrl } = require('./latex-renderer');
 const {
   BILINGUAL_CONCEPTS,
   normalizeConceptText,
@@ -150,6 +153,10 @@ module.exports = {
   renderTemplate,
   renderCvHtml,
   renderCoverLetterHtml,
+  renderLatexCv,
+  escapeLatex,
+  escapeLatexUrl,
+  auditCvAtsReadability,
   generateCvDocx,
   generateCvPdf,
   generateCoverLetterDocx,

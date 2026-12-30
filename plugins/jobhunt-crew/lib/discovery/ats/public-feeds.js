@@ -25,6 +25,7 @@
 const crypto = require('crypto');
 const { BaseAtsAdapter, safeIsoDate } = require('./base-adapter');
 const { normalizeJobUrl } = require('../../guardrails/dedup');
+const { sanitizeUntrustedText, detectPromptInjection } = require('../../guardrails/untrusted-content');
 const { safeFetchPublicUrl, validatePublicUrl } = require('../portal-discovery');
 
 const HTML_NAMED_ENTITIES = Object.freeze({
@@ -93,7 +94,7 @@ function isLikelyTagStart(src, ltIdx) {
  * - Caps cumulative attribute lookahead steps so adversarial inputs stay O(N).
  */
 function stripTagsLinear(raw) {
-  const src = String(raw || '');
+  const src = sanitizeUntrustedText(String(raw || ''));
   const len = src.length;
   let out = '';
   let lastEmit = 0;
@@ -395,6 +396,7 @@ class ArbeitnowAdapter extends PublicFeedAdapter {
         compensation: null,
         postedAt: coerceEpochOrIso(item.created_at),
         description: stripTagsLinear(item.description),
+        untrustedWarnings: detectPromptInjection(String(item.description || '')).findings,
         rawPayload: item,
         source: 'arbeitnow'
       };
@@ -434,6 +436,7 @@ class RemotiveAdapter extends PublicFeedAdapter {
         compensation: item.salary || null,
         postedAt: safeIsoDate(item.publication_date),
         description: stripTagsLinear(item.description),
+        untrustedWarnings: detectPromptInjection(String(item.description || '')).findings,
         rawPayload: item,
         source: 'remotive'
       };
@@ -483,6 +486,7 @@ class RemoteOkAdapter extends PublicFeedAdapter {
             : null,
           postedAt: coerceEpochOrIso(item.date || item.epoch),
           description: stripTagsLinear(item.description),
+          untrustedWarnings: detectPromptInjection(String(item.description || '')).findings,
           rawPayload: item,
           source: 'remoteok'
         };
@@ -534,6 +538,7 @@ class JobicyAdapter extends PublicFeedAdapter {
           : null,
         postedAt: safeIsoDate(item.pubDate || item.postedAt),
         description: stripTagsLinear(item.jobDescription || item.jobExcerpt || item.description),
+        untrustedWarnings: detectPromptInjection(String(item.jobDescription || item.jobExcerpt || item.description || '')).findings,
         rawPayload: item,
         source: 'jobicy'
       };
@@ -591,6 +596,7 @@ class HimalayasAdapter extends PublicFeedAdapter {
           : null,
         postedAt: coerceEpochOrIso(item.pubDate || item.postedAt),
         description: stripTagsLinear(item.description || item.excerpt),
+        untrustedWarnings: detectPromptInjection(String(item.description || item.excerpt || '')).findings,
         rawPayload: item,
         source: 'himalayas'
       };

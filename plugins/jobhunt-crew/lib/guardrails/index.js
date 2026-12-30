@@ -7,6 +7,7 @@
 
 const engine = require('./engine');
 const dedup = require('./dedup');
+const untrustedContent = require('./untrusted-content');
 
 module.exports = {
   // Engine
@@ -15,6 +16,10 @@ module.exports = {
   DEFAULT_OPERATING_MODE: engine.DEFAULT_OPERATING_MODE,
   DEFAULT_AUTOMATION_POLICY: engine.DEFAULT_AUTOMATION_POLICY,
   FILTER_ACTIONS: engine.FILTER_ACTIONS,
+  INVALID_AGE_CLOSURE_REASONS: engine.INVALID_AGE_CLOSURE_REASONS,
+  VALID_OUTCOME_STAGES: engine.VALID_OUTCOME_STAGES,
+  canonicalizeEventName: engine.canonicalizeEventName,
+  isAgeClosureReason: engine.isAgeClosureReason,
   resolveOperatingMode: engine.resolveOperatingMode,
   normalizeAutomationPolicy: engine.normalizeAutomationPolicy,
   evaluateAutomationPolicy: engine.evaluateAutomationPolicy,
@@ -32,5 +37,11 @@ module.exports = {
   generateFingerprint: dedup.generateFingerprint,
   checkDuplicateRequisition: dedup.checkDuplicateRequisition,
   DuplicateApplicationGuard: dedup.DuplicateApplicationGuard,
-  JobFingerprinter: dedup.JobFingerprinter
+  JobFingerprinter: dedup.JobFingerprinter,
+
+  // Untrusted External Content Guard
+  detectPromptInjection: untrustedContent.detectPromptInjection,
+  sanitizeUntrustedText: untrustedContent.sanitizeUntrustedText,
+  wrapUntrustedData: untrustedContent.wrapUntrustedData,
+  neutralizeUntrustedDelimiters: untrustedContent.neutralizeUntrustedDelimiters
 };

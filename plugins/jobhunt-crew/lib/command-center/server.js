@@ -25,6 +25,8 @@ const { CareerDossier } = require('../honest-cv/dossier');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
 const { DocGenerator, listCvTemplates } = require('../honest-cv/doc-generator');
 const { exportDashboard, computeGlobalCoverage, loadDossierForWorkspace, publicDossierView } = require('./exporter');
+const { generateCareerInsights } = require('../operational/career-intelligence');
+const { parseLinkedInAlertEmail, parseConnectionsCsv, matchWarmConnections } = require('../discovery/linkedin-importer');
 const { readWorkspaceSettings, writeFileAtomicWithRetry, withSyncFileLock, getSettingsLockPath } = require('../utils/workspace-settings');
 const { VERSION } = require('../cli/shared');
 
@@ -325,6 +327,15 @@ class CommandCenterServer {
       }
       if (pathname === '/api/coverage' && req.method === 'GET') {
         return this._sendJson(res, 200, computeGlobalCoverage());
+      }
+      if (pathname === '/api/analytics' && req.method === 'GET') {
+        return await this._handleGetAnalytics(req, res, parsedUrl);
+      }
+      if (pathname === '/api/linkedin-import' && req.method === 'POST') {
+        return await this._handlePostLinkedInImport(req, res);
+      }
+      if (pathname === '/api/warm-connections' && req.method === 'POST') {
+        return await this._handlePostWarmConnections(req, res);
       }
       if (pathname === '/api/humanize' && req.method === 'POST') {
         return await this._handlePostHumanize(req, res);
@@ -862,7 +873,7 @@ class CommandCenterServer {
       active,
       availableModes: Object.values(OPERATING_MODES),
       templates,
-      formats: ['html', 'docx', 'pdf', 'txt']
+      formats: ['html', 'docx', 'pdf', 'txt', 'tex']
     };
   }
 
@@ -985,6 +996,97 @@ class CommandCenterServer {
     return this._sendJson(res, 200, result);
   }
 
+  async _handleGetAnalytics(req, res, parsedUrl) {
+    const state = await this._getSnapshotState();
+    const dossier = loadDossierForWorkspace(this.workspaceDir) || {};
+    const events = this.ledger.readEvents();
+    const targetCurrency = parsedUrl && parsedUrl.searchParams ? parsedUrl.searchParams.get('currency') : null;
+    const insights = generateCareerInsights(dossier, events, state, targetCurrency ? { targetCurrency } : {});
+    return this._sendJson(res, 200, insights);
+  }
+
+  async _handlePostLinkedInImport(req, res) {
+    let rawBody = '';
+    try {
+      rawBody = await this._readRequestBody(req);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Request body exceeds 1MB limit' });
+    }
+    let body;
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
+    }
+    const content = typeof body.content === 'string' ? body.content : (typeof body.email === 'string' ? body.email : '');
+    if (!content.trim()) {
+      return this._sendJson(res, 400, { error: 'Missing "content" string for LinkedIn alert preview.' });
+    }
+    const parsed = parseLinkedInAlertEmail(content);
+    const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.jobs) ? parsed.jobs : []);
+    // Preview only: never persists raw email content or fetches external links.
+    return this._sendJson(res, 200, {
+      previewOnly: true,
+      count: items.length,
+      untrustedWarnings: Array.isArray(parsed && parsed.untrustedWarnings) ? parsed.untrustedWarnings : [],
+      untrustedRiskLevel: (parsed && parsed.untrustedRiskLevel) || 'none',
+      items: items.slice(0, 50).map(item => ({
+        title: item.title || '',
+        company: item.company || '',
+        location: item.location || '',
+        url: item.url || null,
+        warnings: Array.isArray(item.warnings) ? item.warnings : []
+      }))
+    });
+  }
+
+  async _handlePostWarmConnections(req, res) {
+    let rawBody = '';
+    try {
+      rawBody = await this._readRequestBody(req);
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Request body exceeds 1MB limit' });
+    }
+    let body;
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch (_) {
+      return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
+    }
+    const csvText = typeof body.csv === 'string' ? body.csv : '';
+    if (!csvText.trim()) {
+      return this._sendJson(res, 400, { error: 'Missing "csv" string for local connection matching.' });
+    }
+    let targetCompanies = Array.isArray(body.companies) ? body.companies.map(c => String(c || '').trim()).filter(Boolean) : [];
+    if (targetCompanies.length === 0) {
+      const state = await this._getSnapshotState();
+      targetCompanies = [...new Set(Object.values((state && state.jobs) || {}).map(j => String((j && j.company) || '').trim()).filter(Boolean))].slice(0, 50);
+    }
+    // Strictly in-memory matching: raw CSV and contacts are never saved to snapshot or offline exports.
+    const parsed = parseConnectionsCsv(csvText);
+    const connections = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.connections) ? parsed.connections : []);
+    const matched = matchWarmConnections(connections, targetCompanies);
+    const summaries = matched
+      .filter(group => Array.isArray(group.matches) && group.matches.length > 0)
+      .map(group => ({
+        company: group.company,
+        matchCount: group.matches.length,
+        matches: group.matches.slice(0, 10).map(m => ({
+          name: m.name || '',
+          position: m.position || '',
+          company: m.company || '',
+          matchType: m.matchType || 'exact_normalized'
+        }))
+      }));
+    return this._sendJson(res, 200, {
+      persisted: false,
+      inMemoryOnly: true,
+      connectionCount: connections.length,
+      companiesChecked: targetCompanies.length,
+      matchedCompanies: summaries
+    });
+  }
+
   async _handlePostHumanize(req, res) {
     let rawBody = '';
     try {
@@ -1027,7 +1129,7 @@ class CommandCenterServer {
     } catch (_) {
       return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
     }
-    const validFormats = new Set(['html', 'docx', 'pdf', 'txt']);
+    const validFormats = new Set(['html', 'docx', 'pdf', 'txt', 'tex']);
     const format = String(body.format || 'txt').toLowerCase();
     if (!validFormats.has(format)) {
       return this._sendJson(res, 400, { error: `Unsupported preview format "${format}"` });
@@ -1068,6 +1170,16 @@ class CommandCenterServer {
         templateResolved: resolved && resolved.id ? resolved.id : template,
         sizeBytes: Buffer.byteLength(html, 'utf8'),
         previewText: DocGenerator.generatePlainTextAts(dossier, opts).slice(0, 4000)
+      });
+    }
+    if (format === 'tex') {
+      const tex = DocGenerator.renderLatexCv(dossier, opts);
+      return this._sendJson(res, 200, {
+        format: 'tex',
+        templateRequested: template,
+        templateResolved: resolved && resolved.id ? resolved.id : template,
+        sizeBytes: Buffer.byteLength(tex, 'utf8'),
+        previewText: tex.slice(0, 6000)
       });
     }
     if (format === 'docx') {

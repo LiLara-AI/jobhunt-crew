@@ -12,7 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 function isTruthyFlag(value) {
   if (value === true || value === 1) return true;

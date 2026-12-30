@@ -20,7 +20,8 @@
 
 const { KsaCountryPack, ArabicQueryNormalizer } = require('./ksa-pack');
 const { convertSalary, loadGlobalBoards } = require('./portal-discovery');
-const { evaluateAutomationPolicy } = require('../guardrails/engine');
+const { evaluateAutomationPolicy, isAgeClosureReason } = require('../guardrails/engine');
+const { detectPromptInjection } = require('../guardrails/untrusted-content');
 const { matchesBilingualTerm, isCatalogedConceptTerm } = require('../honest-cv/bilingual-concepts');
 
 const SHORT_ACRONYMS = new Set(['ai', 'ml', 'qa', 'vp', 'hr', 'ui', 'ux', 'pm']);
@@ -334,6 +335,10 @@ class JobScorer {
     const company = String(job.company || '').trim();
     const location = String(job.location || '').trim();
     const textToScan = `${title} ${location} ${job.description || ''} ${JSON.stringify(job.rawPayload || {})}`;
+    // Advisory-only prompt-injection scan — NEVER alters numeric fit scores.
+    const untrustedScan = detectPromptInjection(`${title}\n${job.description || job.jdText || ''}`);
+    const untrustedWarnings = untrustedScan.findings;
+    const untrustedRiskLevel = untrustedScan.riskLevel;
 
     // Target preferences extraction
     const targetTitles = Array.isArray(preferences.targetTitles) ? preferences.targetTitles : [];
@@ -371,6 +376,8 @@ class JobScorer {
         freshnessBoost: computeFreshnessSignal(job.postedAgeDays, job.isOpen !== false).freshnessBoost,
         automationPolicy: knockoutPolicy,
         policyStatus: knockoutPolicy.hidden ? 'hidden' : (knockoutPolicy.flagged ? 'flagged' : 'visible'),
+        untrustedWarnings,
+        untrustedRiskLevel,
         whyMatch: [],
         gaps: [`Company "${company}" is excluded by candidate preferences.`],
         actionableTip: 'Skip this posting unless you remove this employer from excludedCompanies.'
@@ -404,6 +411,8 @@ class JobScorer {
         freshnessBoost: computeFreshnessSignal(job.postedAgeDays, job.isOpen !== false).freshnessBoost,
         automationPolicy: knockoutPolicy,
         policyStatus: knockoutPolicy.hidden ? 'hidden' : (knockoutPolicy.flagged ? 'flagged' : 'visible'),
+        untrustedWarnings,
+        untrustedRiskLevel,
         whyMatch: [],
         gaps: [`Matches excluded industry term "${excludedIndustry}".`],
         actionableTip: 'Skip unless you adjust excludedIndustries in your search preferences.'
@@ -434,6 +443,8 @@ class JobScorer {
         freshnessBoost: computeFreshnessSignal(job.postedAgeDays, job.isOpen !== false).freshnessBoost,
         automationPolicy: knockoutPolicy,
         policyStatus: knockoutPolicy.hidden ? 'hidden' : (knockoutPolicy.flagged ? 'flagged' : 'visible'),
+        untrustedWarnings,
+        untrustedRiskLevel,
         whyMatch: [],
         gaps: [compliance.reason || 'Regional eligibility restriction.'],
         actionableTip: 'Confirm work-authorization eligibility before investing tailoring effort.'
@@ -737,6 +748,8 @@ class JobScorer {
       salaryAlignment,
       automationPolicy,
       policyStatus,
+      untrustedWarnings,
+      untrustedRiskLevel,
       jdStatus: hasJdText ? 'present' : 'unknown',
       whyMatch,
       gaps,
@@ -757,8 +770,8 @@ class JobScorer {
     }
 
     const type = String(evidence.type || '').toLowerCase();
-    // Invariant: posting age or age limit is FORBIDDEN as closure evidence
-    if (type === 'age' || type === 'age_limit' || type === 'posting_age' || type === 'days_old') {
+    // Unified invariant: posting age / age limit / stale_age is FORBIDDEN as closure evidence
+    if (isAgeClosureReason(type)) {
       return false;
     }
 
@@ -766,9 +779,13 @@ class JobScorer {
     return Boolean(
       type === 'http_404' ||
       type === 'http_410' ||
+      type === 'http_404_or_job_removed' ||
       type === 'explicit_closure_notice' ||
+      type === 'explicit_notice_no_longer_accepting' ||
       type === 'passed_deadline' ||
-      type === 'position_filled'
+      type === 'deadline_passed' ||
+      type === 'position_filled' ||
+      type === 'direct_rejection_email'
     );
   }
 }

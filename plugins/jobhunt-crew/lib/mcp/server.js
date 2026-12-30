@@ -11,14 +11,22 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const readline = require('readline');
 const { EventLedger } = require('../ledger/ledger');
 const { reduceEvents, writeSnapshotAtomically, replayLedger } = require('../ledger/reducer');
 const { withLock } = require('../ledger/lock');
-const { GuardrailEngine, OPERATING_MODES, resolveOperatingMode } = require('../guardrails/engine');
+const { GuardrailEngine, OPERATING_MODES, resolveOperatingMode, canonicalizeEventName } = require('../guardrails/engine');
+const { wrapUntrustedData, detectPromptInjection, sanitizeUntrustedText, neutralizeUntrustedDelimiters } = require('../guardrails/untrusted-content');
+const { evaluateRole } = require('../discovery/role-evaluator');
+const { verifyPostingLiveness } = require('../discovery/posting-signals');
 const { ClaimVerifier } = require('../honest-cv/verify-claims');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
-const { listCvTemplates, recommendTemplate } = require('../honest-cv/doc-generator');
+const { listCvTemplates, recommendTemplate, auditCvAtsReadability, renderLatexCv } = require('../honest-cv/doc-generator');
+const { generateCareerInsights, analyzePatterns, calibrateScores, analyzeFunnelVelocity, analyzeSalaryGap, analyzeUpskillGaps } = require('../operational/career-intelligence');
+const { normalizeTotalComp, compareOffers, generateNegotiationScripts, scanContractRedFlags } = require('../crew/offer-advisor');
+const { draftApplicationEmail, draftProactivePitch } = require('../crew/email-and-pitch');
+const { buildPrepPlan, loadDebriefs, recordDebrief, analyzeEmployerRedFlags, exportInterviewIcs } = require('../crew/interview-suite');
 const { EditorialRuleEngine } = require('../honest-cv/editorial-rules');
 const { DiscoveryEngine, BrowserSweeps, ATS_REGISTRY, discoverCompanyPortal, mergeDiscoveredPortal, loadGlobalBoards } = require('../discovery');
 const { exportVerifiedJsonResume, importJsonResumeWithConfirm, ensureContainedPath, assertNoForbiddenExportFlags, writeJsonExclusive } = require('../cli/commands/json-resume');
@@ -74,7 +82,7 @@ function loadSavedStories(workspace, bank) {
 }
 
 const SERVER_NAME = 'jobhunt-crew-mcp';
-const SERVER_VERSION = '0.4.0';
+const SERVER_VERSION = '0.5.0';
 const PROTOCOL_VERSION = '2024-11-05';
 // Versions this server can speak; echo the client's if listed, else fall back.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
@@ -299,7 +307,7 @@ class McpServer {
         const templates = listCvTemplates();
         let recommendation = null;
         if (args && (args.language || args.title || args.location || args.dossier_path)) {
-          const dossier = args.dossier_path ? this.loadDossier(args.dossier_path, { required: true }) : null;
+          const dossier = args.dossier_path ? this.loadDossier(args.dossier_path, { required: true, enforceContainment: true }) : null;
           recommendation = recommendTemplate({
             language: args.language,
             title: args.title,
@@ -704,6 +712,25 @@ class McpServer {
       handler: (args) => this.toolMigrateLegacy(args)
     });
 
+    this.tools.set('crew_evaluate_role', {
+      name: 'crew_evaluate_role',
+      description: 'Runs deterministic Sections A-H role evaluation (archetype, requirement-to-verified-claim matrix, tier strategy, FX alignment, tailoring angles, STAR+R stories, legitimacy/work-auth/repost/liveness, and Go/No-Go). External JD text is fenced inside nonce-tagged <untrusted_data>.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', description: 'Optional tracked vacancy ID from snapshot' },
+          title: { type: 'string', description: 'Role title' },
+          company: { type: 'string', description: 'Employer name' },
+          location: { type: 'string', description: 'Role location' },
+          url: { type: 'string', description: 'Posting URL' },
+          jd_text: { type: 'string', description: 'Full job description text (untrusted external input)' },
+          dossier_path: { type: 'string', description: 'Optional path to candidate dossier JSON' },
+          check_live: { type: 'boolean', description: 'Perform SSRF-safe live URL check', default: false }
+        }
+      },
+      handler: (args) => this.toolEvaluateRole(args)
+    });
+
     this.tools.set('crew_contacts', {
       name: 'crew_contacts',
       description: 'Local recruiter contact book (.crew/contacts.jsonl): add, list, get, search, or record an interaction.',
@@ -730,6 +757,107 @@ class McpServer {
         required: ['action']
       },
       handler: (args) => this.toolContacts(args)
+    });
+
+    this.tools.set('crew_ats_check', {
+      name: 'crew_ats_check',
+      description: 'Runs deterministic truthfulness-gated ATS readability check (0-100) with optional artifact text-layer inspection and safe LaTeX export preview.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          dossier_path: { type: 'string', description: 'Optional workspace-contained path to dossier JSON' },
+          jd_text: { type: 'string', description: 'Optional job description text for verified-only keyword coverage' },
+          keywords: { type: 'array', items: { type: 'string' }, description: 'Optional explicit keyword list' },
+          artifact_path: { type: 'string', description: 'Optional workspace-contained CV artifact (.pdf/.docx/.html/.txt)' },
+          language: { type: 'string', enum: ['en', 'ar'], description: 'Document language' },
+          template: { type: 'string', description: 'CV template ID or auto' },
+          emit_latex: { type: 'boolean', description: 'When true, includes safe single-column .tex output' }
+        }
+      },
+      handler: (args) => this.toolAtsCheck(args)
+    });
+
+    this.tools.set('crew_career_analytics', {
+      name: 'crew_career_analytics',
+      description: 'Computes zero-token career intelligence analytics (patterns, advisory calibration, velocity, salary gap, upskill gaps, or unified summary) from local outcome events.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          mode: { type: 'string', enum: ['summary', 'patterns', 'calibrate', 'velocity', 'salary-gap', 'upskill'], default: 'summary' },
+          target_currency: { type: 'string', description: 'Optional target currency for FX normalization' },
+          dossier_path: { type: 'string', description: 'Optional workspace-contained dossier path' }
+        }
+      },
+      handler: (args) => this.toolCareerAnalytics(args)
+    });
+
+    this.tools.set('crew_offer_advisor', {
+      name: 'crew_offer_advisor',
+      description: 'Normalizes global total compensation, compares multiple offers side-by-side (with KSA calculator enrichment), drafts honest negotiation scripts, and scans EN/AR contracts for red flags (informational checklist only — not legal advice).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['normalize', 'compare', 'scripts', 'redflags'] },
+          offer: { type: 'object', description: 'Single offer object' },
+          offers: { type: 'array', items: { type: 'object' }, description: 'Offers list for comparison' },
+          preferences: { type: 'object', description: 'Preferences (targetCurrency, salaryFloor)' },
+          target_currency: { type: 'string', description: 'Target currency code' },
+          desired_floor: { type: 'number', description: 'Candidate desired floor for negotiation scripts' },
+          competing_offer: { type: 'object', description: 'Optional real competing offer' },
+          contract_text: { type: 'string', description: 'Contract text (EN/AR) for red-flag scan' }
+        },
+        required: ['action']
+      },
+      handler: (args) => this.toolOfferAdvisor(args)
+    });
+
+    this.tools.set('crew_draft_email', {
+      name: 'crew_draft_email',
+      description: 'Drafts claim-verified, voice-checked formal application emails or proactive pitches (strictly draft-only, zero sending, full CONFIRM quarantine).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          mode: { type: 'string', enum: ['application', 'pitch'], default: 'application' },
+          dossier_path: { type: 'string', description: 'Optional workspace-contained dossier path' },
+          job: { type: 'object', description: 'Job record (company, title, description)' },
+          channel: { type: 'string', enum: ['direct', 'recruiter', 'referral'], default: 'direct' },
+          company: { type: 'string', description: 'Target company (pitch mode)' },
+          target_role: { type: 'string', description: 'Target role (pitch mode)' },
+          evidenced_need: { type: 'string', description: 'Observed need/signal (pitch mode)' },
+          recipient_name: { type: 'string', description: 'Optional recipient name' },
+          override_body: { type: 'string', description: 'Optional custom body to verify fail-closed' }
+        }
+      },
+      handler: (args) => this.toolDraftEmail(args)
+    });
+
+    this.tools.set('crew_interview_suite', {
+      name: 'crew_interview_suite',
+      description: 'Full interview suite: verified-story prep plans, locked debrief persistence with sparse abstention, EN/AR employer red-flag checklist, and strict RFC 5545 .ics export.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['plan', 'debrief_record', 'debrief_list', 'redflags', 'ics'] },
+          job: { type: 'object', description: 'Job details' },
+          dossier_path: { type: 'string', description: 'Optional workspace-contained dossier path' },
+          interview_date: { type: 'string', description: 'Strict ISO timestamp for interview' },
+          rounds: { type: 'array', items: { type: 'string' } },
+          debrief: { type: 'object', description: 'Debrief record payload' },
+          jd_text: { type: 'string', description: 'JD text for red-flag scan' },
+          interview_notes: { type: 'string', description: 'Interview notes for red-flag scan' },
+          posting_signals: { type: 'object', description: 'Optional repost signals' },
+          company: { type: 'string' },
+          role: { type: 'string' },
+          start_iso: { type: 'string' },
+          duration_minutes: { type: 'integer' },
+          location: { type: 'string' },
+          notes: { type: 'string' },
+          url: { type: 'string', description: 'Optional https:// meeting link' },
+          out_path: { type: 'string', description: 'Optional workspace-contained .ics output path' }
+        },
+        required: ['action']
+      },
+      handler: (args) => this.toolInterviewSuite(args)
     });
   }
 
@@ -794,11 +922,17 @@ class McpServer {
   }
 
   async appendLedgerEvent(type, payload, actor = 'agent') {
-    // 1. Guardrail Validation
-    if (type === 'APPLICATION_SUBMITTED' || type === 'JOB_SUBMITTED' || payload.status === 'submitted') {
+    const canonicalType = canonicalizeEventName(type);
+    const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g;
+    const statusIsSubmitted = String((payload && payload.status) || '').replace(INVISIBLE_RE, '').trim().toLowerCase() === 'submitted';
+
+    // 1. Guardrail Validation (strictly against canonical event name)
+    if (canonicalType === 'APPLICATION_SUBMITTED' || canonicalType === 'JOB_SUBMITTED' || statusIsSubmitted) {
       const jobId = payload.jobId || payload.id;
       GuardrailEngine.validateSubmission(actor, jobId, payload.token);
-
+      if (!payload.token || typeof payload.token !== 'string' || payload.token.trim().length === 0) {
+        throw new Error('GUARDRAIL_VIOLATION: Human submission requires a non-empty authorization token.');
+      }
       const snapshot = this.readSnapshot();
       const job = snapshot.jobs ? snapshot.jobs[jobId] : null;
       const app = snapshot.applications ? snapshot.applications[jobId] : null;
@@ -810,9 +944,21 @@ class McpServer {
       if (!isReady && !isVerifiedAndApproved) {
         throw new Error('GUARDRAIL_VIOLATION: Cannot submit unverified application. Application must pass claim verification and review panel before submission.');
       }
+
+      if (process.env.CREW_HUMAN_SESSION_TOKEN) {
+        const providedSession = String(payload.humanSessionToken || payload.token || '');
+        const expectedBuf = Buffer.from(String(process.env.CREW_HUMAN_SESSION_TOKEN), 'utf8');
+        const providedBuf = Buffer.from(providedSession, 'utf8');
+        const matches = expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+        if (!matches) {
+          throw new Error('GUARDRAIL_VIOLATION: MCP actor cannot spoof human submission without a matching human session token.');
+        }
+      } else if (process.env.CREW_ALLOW_LEGACY_MCP_SUBMIT !== '1') {
+        throw new Error('GUARDRAIL_VIOLATION: MCP submission requires CREW_HUMAN_SESSION_TOKEN to be configured (or set CREW_ALLOW_LEGACY_MCP_SUBMIT=1 for legacy local tests).');
+      }
     }
 
-    if (type === 'PACKAGE_MARKED_READY') {
+    if (canonicalType === 'PACKAGE_MARKED_READY') {
       if (!payload.claimVerification || payload.claimVerification.passed !== true) {
         throw new Error('GUARDRAIL_VIOLATION: Package cannot be marked ready without passing claim verification');
       }
@@ -824,14 +970,20 @@ class McpServer {
       }
     }
 
-    if (type === 'JOB_CLOSED') {
-      const evidence = payload.evidence || { type: payload.evidenceType, proof: payload.proof };
+    if (canonicalType === 'JOB_CLOSED') {
+      const evidence = payload.evidence || {
+        type: payload.evidenceType,
+        proof: payload.proof,
+        reason: payload.reason,
+        days: payload.days,
+        postedAgeDays: payload.postedAgeDays
+      };
       GuardrailEngine.validateClosure(evidence);
     }
 
-    if (type === 'FOLLOW_UP_SENT') GuardrailEngine.validateFollowUpSent(payload, this.readSnapshot());
+    if (canonicalType === 'FOLLOW_UP_SENT') GuardrailEngine.validateFollowUpSent(payload, this.readSnapshot());
 
-    // 2. Append event via EventLedger
+    // 2. Append event via EventLedger (pass original token solely for ledger validation; ledger redacts on persist)
     const eventRecord = await this.ledger.appendEvent({
       event: type,
       payload,
@@ -871,8 +1023,26 @@ class McpServer {
     const filter = args.filter || {};
     const snapshot = this.readSnapshot();
 
+    const fenceSnapshotJob = (job) => {
+      if (!job || typeof job !== 'object') return job;
+      const rawJd = String(job.jdText || job.description || '');
+      const copy = { ...job };
+      if (rawJd) {
+        const scan = detectPromptInjection(rawJd);
+        copy.untrustedRiskLevel = scan.riskLevel;
+        copy.untrustedWarningsCount = scan.findings.length;
+      }
+      if ('description' in copy && copy.description) copy.description = '[FENCED — call crew_get_job]';
+      if ('jdText' in copy && copy.jdText) copy.jdText = '[FENCED — call crew_get_job]';
+      return copy;
+    };
+
     if (!filter.status && !filter.company && !filter.limit) {
-      return { workspace: this.workspace, ...snapshot };
+      const fencedJobs = {};
+      for (const [id, job] of Object.entries(snapshot.jobs || {})) {
+        fencedJobs[id] = fenceSnapshotJob(job);
+      }
+      return { workspace: this.workspace, ...snapshot, jobs: fencedJobs };
     }
 
     let jobs = Object.values(snapshot.jobs || {});
@@ -892,7 +1062,7 @@ class McpServer {
       lastEventId: snapshot.lastEventId,
       updatedAt: snapshot.updatedAt,
       filteredJobsCount: jobs.length,
-      jobs
+      jobs: jobs.map(fenceSnapshotJob)
     };
   }
 
@@ -982,11 +1152,97 @@ class McpServer {
     }
 
     const allEvents = this.ledger.readEvents();
-    const history = allEvents.filter(e => e.payload && (e.payload.id === job_id || e.payload.jobId === job_id));
+    const rawHistory = allEvents.filter(e => e.payload && (e.payload.id === job_id || e.payload.jobId === job_id));
+    const rawJd = String(job.jdText || job.description || '');
+    const extraUntrustedTexts = [];
+    if (job.jdText && job.description && job.description !== job.jdText) {
+      extraUntrustedTexts.push(String(job.description));
+    }
+    const collectStrings = (val, seen = new WeakSet()) => {
+      if (typeof val === 'string') {
+        if (val.length > 0) extraUntrustedTexts.push(val);
+        return;
+      }
+      if (!val || typeof val !== 'object' || seen.has(val)) return;
+      seen.add(val);
+      if (Array.isArray(val)) {
+        for (const item of val) collectStrings(item, seen);
+      } else {
+        for (const v of Object.values(val)) collectStrings(v, seen);
+      }
+    };
+    for (const ev of rawHistory) {
+      if (ev && ev.payload && ev.payload.rawPayload) collectStrings(ev.payload.rawPayload);
+    }
+    const RISK_RANK = { none: 0, low: 1, medium: 2, high: 3 };
+    const mergedFindings = [];
+    const seenFindingIds = new Set();
+    let maxRisk = 'none';
+    const scanChunked = (str) => {
+      const CHUNK = 180000;
+      const OVERLAP = 2000;
+      const step = CHUNK - OVERLAP;
+      for (let offset = 0; offset < str.length; offset += step) {
+        const res = detectPromptInjection(str.slice(offset, offset + CHUNK));
+        if (RISK_RANK[res.riskLevel] > RISK_RANK[maxRisk]) maxRisk = res.riskLevel;
+        for (const f of res.findings) {
+          if (!seenFindingIds.has(f.id)) {
+            seenFindingIds.add(f.id);
+            mergedFindings.push(f);
+          }
+        }
+        if (offset + CHUNK >= str.length) break;
+      }
+    };
+    for (const part of [rawJd, ...extraUntrustedTexts]) {
+      if (part) scanChunked(part);
+    }
+    const untrustedScan = {
+      flagged: mergedFindings.length > 0,
+      riskLevel: maxRisk,
+      findings: mergedFindings
+    };
+
+    // Fence/redact raw unfenced JD copies recursively from both job and history payloads on MCP egress
+    const safeJob = { ...job };
+    if (safeJob.description) safeJob.description = '[FENCED — see fencedDescription]';
+    if (safeJob.jdText) safeJob.jdText = '[FENCED — see fencedDescription]';
+    const fenceNestedJd = (val, seen = new WeakSet()) => {
+      if (!val || typeof val !== 'object') return val;
+      if (seen.has(val)) return '[CYCLE]';
+      seen.add(val);
+      if (Array.isArray(val)) return val.map(item => fenceNestedJd(item, seen));
+      const out = {};
+      for (const [k, v] of Object.entries(val)) {
+        if (k === 'rawPayload' && v != null) {
+          out[k] = '[REDACTED — raw ATS payload stored in ledger only]';
+        } else if ((k === 'description' || k === 'jdText') && typeof v === 'string' && v.length > 0) {
+          out[k] = wrapUntrustedData('job_description_history', v);
+        } else {
+          out[k] = fenceNestedJd(v, seen);
+        }
+      }
+      return out;
+    };
+    const history = rawHistory.map(e => {
+      if (!e || !e.payload || typeof e.payload !== 'object') return e;
+      return { ...e, payload: fenceNestedJd(e.payload) };
+    });
+    const sanitizedWarnings = untrustedScan.findings.map(f => ({
+      id: f.id,
+      rule: f.id,
+      category: f.category,
+      severity: f.severity,
+      riskLevel: f.severity,
+      matchLength: typeof f.match === 'string' ? f.match.length : 0
+    }));
 
     return {
-      job,
-      history
+      job: safeJob,
+      history,
+      ...(rawJd ? { fencedDescription: wrapUntrustedData('job_description', rawJd) } : {}),
+      untrustedWarnings: sanitizedWarnings,
+      untrustedRiskLevel: untrustedScan.riskLevel
     };
   }
 
@@ -1117,13 +1373,23 @@ class McpServer {
     }
 
     let original = args.text;
-    const resolvedInput = path.resolve(this.workspace, args.text);
-    if (!/[\r\n]/.test(args.text) && args.text.length < 4096 && fs.existsSync(resolvedInput) && fs.statSync(resolvedInput).isFile()) {
-      original = fs.readFileSync(resolvedInput, 'utf8');
+    if (!/[\r\n]/.test(args.text) && args.text.length < 4096) {
+      const candidateResolved = path.resolve(this.workspace, args.text);
+      const isTraversalOrAbs = path.isAbsolute(args.text) ||
+        /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(args.text) ||
+        args.text.includes('\0');
+      const existsAtResolved = !args.text.includes('\0') && fs.existsSync(candidateResolved);
+
+      if (isTraversalOrAbs || existsAtResolved) {
+        const safeInputPath = ensureContainedPath(this.workspace, args.text, { allowCrewDir: true, forWrite: false });
+        if (fs.existsSync(safeInputPath) && fs.statSync(safeInputPath).isFile()) {
+          original = fs.readFileSync(safeInputPath, 'utf8');
+        }
+      }
     }
 
     // Fail closed when caller explicitly specifies a dossier path that does not exist.
-    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path) });
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true });
     const options = {
       lang: args.lang || 'auto',
       dossier,
@@ -1455,7 +1721,7 @@ class McpServer {
     }
     if (!draftText) throw new Error('Parameter "draft_text" or "draft_path" is required');
     // Fail closed when caller explicitly specifies a dossier path that does not exist.
-    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path) });
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true });
     return BlindReviewPanel.evaluate(
       { title: args.job_title || '', company: args.company || '', requirementsText: args.requirements_text || '' },
       { type: args.document_type || 'cv', content: draftText },
@@ -1587,6 +1853,68 @@ class McpServer {
     throw new Error(`Unknown action: ${action}`);
   }
 
+  async toolEvaluateRole(args = {}) {
+    const snapshot = this.readSnapshot();
+    const snapJob = (args.job_id && snapshot.jobs) ? snapshot.jobs[args.job_id] : null;
+    if (args.job_id && !snapJob) {
+      throw new Error(`Job not found in snapshot: ${args.job_id}`);
+    }
+    const rawJd = args.jd_text !== undefined
+      ? String(args.jd_text)
+      : String((snapJob && (snapJob.jdText || snapJob.description)) || '');
+    const job = {
+      ...(snapJob || {}),
+      title: args.title || (snapJob && snapJob.title) || 'Target Role',
+      company: args.company || (snapJob && snapJob.company) || 'Unknown',
+      location: args.location || (snapJob && snapJob.location) || 'Unknown',
+      url: args.url || (snapJob && (snapJob.canonicalUrl || snapJob.url)) || '',
+      jdText: rawJd
+    };
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
+    let storiesFromDisk = null;
+    try {
+      const storiesPath = path.join(this.workspace, '.crew', 'stories.json');
+      if (fs.existsSync(storiesPath)) {
+        const parsedStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+        if (Array.isArray(parsedStories)) storiesFromDisk = parsedStories;
+      }
+    } catch (_) {}
+    const evalDossier = storiesFromDisk
+      ? { ...dossier, stories: [...(Array.isArray(dossier.stories) ? dossier.stories : []), ...storiesFromDisk] }
+      : dossier;
+    const historyEvents = this.ledger.readEvents({ event: 'JOB_DISCOVERED' });
+    const liveness = (args.check_live === true && job.url)
+      ? await verifyPostingLiveness(job.url)
+      : null;
+
+    const report = evaluateRole({
+      job,
+      dossier: evalDossier,
+      preferences: args.preferences || dossier.preferences,
+      historyEvents,
+      liveness
+    });
+    // Fence/neutralize JD lines echoed inside sections.B and sections.E on MCP egress
+    const safeReport = {
+      ...report,
+      sections: {
+        ...report.sections,
+        B: (report.sections.B || []).map(row => ({
+          ...row,
+          requirement: neutralizeUntrustedDelimiters(sanitizeUntrustedText(String(row.requirement || '')))
+        })),
+        E: (report.sections.E || []).map(item => ({
+          ...item,
+          requirementLink: neutralizeUntrustedDelimiters(sanitizeUntrustedText(String(item.requirementLink || '')))
+        }))
+      }
+    };
+    return {
+      ...safeReport,
+      fencedJd: rawJd ? wrapUntrustedData('job_description', rawJd) : null
+    };
+  }
+
   async toolContacts(args) {
     const action = args.action === 'recordInteraction' ? 'record_interaction' : args.action;
     if (!action) throw new Error('Parameter "action" is required');
@@ -1674,6 +2002,151 @@ class McpServer {
       dryRun: args.dry_run === true,
       dry_run: args.dry_run === true
     });
+  }
+
+  async toolAtsCheck(args = {}) {
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
+    let artifactPath = null;
+    if (args.artifact_path) {
+      artifactPath = ensureContainedPath(this.workspace, args.artifact_path, { allowCrewDir: true, forWrite: false });
+      if (!fs.existsSync(artifactPath)) throw new Error(`Artifact file not found: ${artifactPath}`);
+    }
+    const report = auditCvAtsReadability(dossier, {
+      jdText: args.jd_text || '',
+      keywords: args.keywords,
+      artifactPath,
+      language: args.language,
+      template: args.template || 'auto'
+    });
+    if (args.emit_latex === true) {
+      report.latex = renderLatexCv(dossier, {
+        language: args.language,
+        template: args.template || 'auto'
+      });
+    }
+    return report;
+  }
+
+  async toolCareerAnalytics(args = {}) {
+    const mode = String(args.mode || 'summary').trim().toLowerCase();
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
+    const snapshot = this.readSnapshot();
+    const events = this.ledger.readEvents();
+    const opts = args.target_currency ? { targetCurrency: args.target_currency } : {};
+    switch (mode) {
+      case 'patterns': return analyzePatterns(events, snapshot);
+      case 'calibrate': return calibrateScores(events, snapshot);
+      case 'velocity': return analyzeFunnelVelocity(events, snapshot, opts);
+      case 'salary-gap': return analyzeSalaryGap(dossier, snapshot, events, opts);
+      case 'upskill': return analyzeUpskillGaps(dossier, snapshot, events);
+      case 'summary':
+      default: return generateCareerInsights(dossier, events, snapshot, opts);
+    }
+  }
+
+  async toolOfferAdvisor(args = {}) {
+    const action = String(args.action || '').trim().toLowerCase();
+    switch (action) {
+      case 'normalize':
+        return normalizeTotalComp(args.offer || {}, args.target_currency || (args.preferences && args.preferences.targetCurrency) || 'USD');
+      case 'compare':
+        return compareOffers(args.offers || (args.offer ? [args.offer] : []), args.preferences || { targetCurrency: args.target_currency });
+      case 'scripts':
+        return generateNegotiationScripts({
+          offer: args.offer || {},
+          desiredFloor: args.desired_floor,
+          competingOffer: args.competing_offer,
+          targetCurrency: args.target_currency
+        });
+      case 'redflags':
+        return scanContractRedFlags(args.contract_text || '');
+      default:
+        throw new Error(`Unknown crew_offer_advisor action: "${action}"`);
+    }
+  }
+
+  async toolDraftEmail(args = {}) {
+    const mode = String(args.mode || 'application').trim().toLowerCase();
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
+    if (mode === 'pitch') {
+      return draftProactivePitch({
+        dossier,
+        company: args.company || '',
+        targetRole: args.target_role || '',
+        evidencedNeed: args.evidenced_need || '',
+        recipientName: args.recipient_name || '',
+        overrideBody: args.override_body || null
+      });
+    }
+    return draftApplicationEmail({
+      dossier,
+      job: args.job || { company: args.company, title: args.target_role },
+      channel: args.channel || 'direct',
+      recipientName: args.recipient_name || '',
+      overrideBody: args.override_body || null
+    });
+  }
+
+  async toolInterviewSuite(args = {}) {
+    const action = String(args.action || '').trim().toLowerCase();
+    const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
+    let evalDossier = dossier;
+    try {
+      const storiesPath = path.join(this.workspace, '.crew', 'stories.json');
+      if (fs.existsSync(storiesPath)) {
+        const parsedStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+        if (Array.isArray(parsedStories)) {
+          evalDossier = { ...dossier, stories: [...(Array.isArray(dossier.stories) ? dossier.stories : []), ...parsedStories] };
+        }
+      }
+    } catch (_) {}
+    switch (action) {
+      case 'plan':
+        return buildPrepPlan({
+          job: args.job || { company: args.company, title: args.role },
+          dossier: evalDossier,
+          interviewDate: args.interview_date || args.start_iso || null,
+          rounds: args.rounds || []
+        });
+      case 'debrief_record':
+        return recordDebrief(this.workspace, args.debrief || {});
+      case 'debrief_list': {
+        const listScope = (args.job_id || args.company)
+          ? { jobId: args.job_id || null, company: args.company || '' }
+          : null;
+        return loadDebriefs(this.workspace, listScope);
+      }
+      case 'redflags':
+        return analyzeEmployerRedFlags({
+          jdText: args.jd_text || '',
+          interviewNotes: args.interview_notes || '',
+          postingSignals: args.posting_signals || null
+        });
+      case 'ics': {
+        const ics = exportInterviewIcs({
+          company: args.company || (args.job && args.job.company) || '',
+          role: args.role || (args.job && args.job.title) || '',
+          startIso: args.start_iso || args.interview_date || '',
+          durationMinutes: args.duration_minutes || 60,
+          location: args.location || '',
+          notes: args.notes || '',
+          url: args.url || ''
+        });
+        let writtenPath = null;
+        if (args.out_path) {
+          writtenPath = ensureContainedPath(this.workspace, args.out_path, {
+            allowCrewDir: false,
+            forWrite: true,
+            allowedExtensions: ['.ics']
+          });
+          fs.mkdirSync(path.dirname(writtenPath), { recursive: true });
+          fs.writeFileSync(writtenPath, ics, { encoding: 'utf8', flag: 'wx' });
+        }
+        return { ics, outPath: writtenPath };
+      }
+      default:
+        throw new Error(`Unknown crew_interview_suite action: "${action}"`);
+    }
   }
 
   // ==========================================================================

@@ -23,10 +23,11 @@ const net = require('net');
 const path = require('path');
 const fs = require('fs');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
+const { sanitizeUntrustedText, detectPromptInjection } = require('../guardrails/untrusted-content');
 
 const MAX_REDIRECT_HOPS = 5;
 const DEFAULT_TIMEOUT_MS = 10000;
-const DEFAULT_USER_AGENT = 'JobHuntCrew/0.4.0 (+https://example.invalid/jobhunt-crew)';
+const DEFAULT_USER_AGENT = 'JobHuntCrew/0.5.0 (+https://example.invalid/jobhunt-crew)';
 
 let GLOBAL_BOARDS_CACHE = null;
 let FX_RATES_CACHE = null;
@@ -693,7 +694,7 @@ function extractAtomLinkHrefLinear(body) {
 }
 
 function stripMarkup(input) {
-  let text = String(input || '');
+  let text = sanitizeUntrustedText(String(input || ''));
   let out = '';
   let insideTag = false;
   for (let i = 0; i < text.length; i++) {
@@ -959,6 +960,7 @@ async function discoverCompanyPortal(careersUrl, options = {}) {
   const rssJobs = /<rss\b|<channel\b/i.test(body) ? extractRssJobs(body) : [];
   const atomJobs = /<feed\b/i.test(body) ? extractAtomJobs(body) : [];
   const sitemapUrls = /<urlset\b/i.test(body) ? extractSitemapUrls(body) : [];
+  const untrustedScan = detectPromptInjection(body);
 
   return {
     url: pageRes.finalUrl || parsed.toString(),
@@ -967,7 +969,9 @@ async function discoverCompanyPortal(careersUrl, options = {}) {
     robotsAllowed: true,
     ats,
     jobs: [...jsonLdJobs, ...rssJobs, ...atomJobs],
-    sitemapUrls
+    sitemapUrls,
+    untrustedWarnings: untrustedScan.findings,
+    untrustedRiskLevel: untrustedScan.riskLevel
   };
 }
 

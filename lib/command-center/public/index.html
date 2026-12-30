@@ -25,7 +25,7 @@
         </svg>
         <span>JobHunt Crew</span>
       </a>
-      <span class="version-tag">v0.4.0</span>
+      <span class="version-tag">v0.5.0</span>
     </div>
 
     <!-- 6 Modern View Pills -->
@@ -45,6 +45,9 @@
       </button>
       <button class="nav-pill" id="tab-runs-timeline" data-view="runs-timeline" role="tab" aria-selected="false">
         <span>Runs Timeline</span>
+      </button>
+      <button class="nav-pill" id="tab-insights" data-view="insights" role="tab" aria-selected="false">
+        <span>Insights</span>
       </button>
       <button class="nav-pill" id="tab-setup-policy" data-view="setup-policy" role="tab" aria-selected="false">
         <span>Setup &amp; Policy</span>
@@ -192,7 +195,20 @@
       </div>
     </section>
 
-    <!-- View 6: Setup & Policy -->
+    <!-- View 6: Insights -->
+    <section class="view-panel" id="view-insights" role="tabpanel" aria-labelledby="tab-insights">
+      <div class="view-header">
+        <div>
+          <h2>Insights &amp; Intelligence</h2>
+          <p class="view-subtitle">Zero-token outcome analytics, advisory score calibration, upskilling gaps, and in-memory LinkedIn helpers.</p>
+        </div>
+      </div>
+      <div id="insights-container">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- View 7: Setup & Policy -->
     <section class="view-panel" id="view-setup-policy" role="tabpanel" aria-labelledby="tab-setup-policy">
       <div class="view-header">
         <div>

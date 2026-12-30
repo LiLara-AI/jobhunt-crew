@@ -23,7 +23,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
 
-const RENDERER_VERSION = 'jhc-renderer-v4';
+const RENDERER_VERSION = 'jhc-renderer-v5';
 
 // ============================================================================
 // 1. IN-MEMORY PKZIP 2.0 ARCHIVER (MiniZipBuilder)
@@ -537,8 +537,14 @@ function buildCvModel(cvData, options = {}) {
     if (extraKey && c[extraKey] !== undefined && String(c[extraKey]).trim().toUpperCase() !== 'VERIFIED') return true;
     return /\[CONFIRM\]/i.test(str(fieldVal));
   };
-  // Unverified ([CONFIRM]) claims, employers, degrees, certs, skills, summary & label never reach a rendered CV.
-  const claims = list(d.claims).filter(cl => cl && str(cl.text) && cl.pendingConfirmation !== true && (!cl.status || cl.status === 'VERIFIED'));
+  // Unverified ([CONFIRM]) claims, employers, degrees, certs, skills, summary, contact & label never reach a rendered CV.
+  const claims = list(d.claims).filter(cl => {
+    if (!cl || !str(cl.text)) return false;
+    if (cl.pendingConfirmation === true) return false;
+    if (cl.status && String(cl.status).trim().toUpperCase() !== 'VERIFIED') return false;
+    if (/\[CONFIRM\]/i.test(str(cl.text))) return false;
+    return true;
+  });
   const allEmployers = list(d.employers).filter(Boolean);
   const allEmployerIds = new Set(allEmployers.map(e => e.id).filter(Boolean));
   const endOf = e => ((e.isCurrent || !e.endYear) ? Infinity : Number(e.endYear));
@@ -567,15 +573,26 @@ function buildCvModel(cvData, options = {}) {
   const verifiedSkills = rawSkillItems
     .filter(item => {
       if (item === null || item === undefined) return false;
-      if (typeof item === 'object') return !isUnconfirmedEntry(item) && Boolean(item.name);
+      if (typeof item === 'object') return !isUnconfirmedEntry(item) && Boolean(item.name) && !/\[CONFIRM\]/i.test(str(item.name));
       return !/\[CONFIRM\]/i.test(str(item));
     })
     .map(item => str(typeof item === 'object' ? item.name : item))
     .filter(Boolean);
+  const safeContactField = (val, statusKey) => {
+    if (c.pendingConfirmation === true) return '';
+    if (statusKey && c[statusKey] !== undefined && String(c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return '';
+    const s = str(val);
+    return /\[CONFIRM\]/i.test(s) ? '' : s;
+  };
   return {
     name: str(c.name),
     title: isCandidateFieldBlocked(c.currentTitle, 'labelStatus', 'titleStatus') ? '' : str(c.currentTitle),
-    contact: join([c.phone, c.email, c.location, c.linkedin || c.linkedIn || c.linkedinUrl], ' | '),
+    contact: join([
+      safeContactField(c.phone, 'phoneStatus'),
+      safeContactField(c.email, 'emailStatus'),
+      safeContactField(c.location, 'locationStatus'),
+      safeContactField(c.linkedin || c.linkedIn || c.linkedinUrl, 'linkedinStatus')
+    ], ' | '),
     summary: isCandidateFieldBlocked(c.summary, 'summaryStatus') ? '' : str(c.summary),
     experience,
     education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !/\[CONFIRM\]/i.test(str(g.degree))).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
@@ -1736,9 +1753,202 @@ class DocGenerator {
   static exportDocumentsWithCache(options) {
     return exportDocumentsWithCache(options);
   }
+
+  static renderLatexCv(cvData, options = {}) {
+    const { renderLatexCv } = require('./latex-renderer');
+    return renderLatexCv(cvData, options);
+  }
+
+  static auditCvAtsReadability(cvData, options = {}) {
+    return auditCvAtsReadability(cvData, options);
+  }
 }
 
 DocGenerator.RENDERER_VERSION = RENDERER_VERSION;
+
+/**
+ * Deterministic, truthfulness-gated ATS readability audit (0-100).
+ * Only verified dossier claims and skills count toward JD keyword coverage;
+ * unverified/[CONFIRM] items earn zero credit and emit explicit warnings.
+ */
+function auditCvAtsReadability(cvData, options = {}) {
+  const rtl = isRtl(options);
+  const model = buildCvModel(cvData, { ...options, rtl });
+  const deductions = [];
+  const warnings = [];
+  let score = 100;
+
+  const deduct = (code, points, message) => {
+    score = Math.max(0, score - points);
+    deductions.push({ code, points, message });
+  };
+
+  // 1. Essential sections check (max -35)
+  if (!model.contact) deduct('MISSING_CONTACT', 10, 'Contact information line is missing.');
+  if (!model.summary) deduct('MISSING_SUMMARY', 5, 'Professional summary section is missing (or quarantined).');
+  if (model.experience.length === 0) deduct('MISSING_EXPERIENCE', 10, 'No verified experience entries present.');
+  if (model.skills.length === 0) deduct('MISSING_SKILLS', 5, 'No verified skills present.');
+  if (model.education.length === 0) deduct('MISSING_EDUCATION', 5, 'No verified education entries present.');
+
+  // Detect quarantined [CONFIRM] content in raw dossier and warn without giving credit
+  const d = (cvData && typeof cvData === 'object') ? cvData : {};
+  const rawClaims = Array.isArray(d.claims) ? d.claims : [];
+  const unconfirmedClaims = rawClaims.filter(c => c && (c.pendingConfirmation === true || (c.status && String(c.status).toUpperCase() !== 'VERIFIED') || /\[CONFIRM\]/i.test(String(c.text || ''))));
+  if (unconfirmedClaims.length > 0) {
+    warnings.push(`${unconfirmedClaims.length} unconfirmed [CONFIRM] claim(s) excluded from ATS keyword credit.`);
+  }
+  const rawSkills = Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat();
+  const unconfirmedSkills = rawSkills.filter(s => s && ((typeof s === 'object' && (s.pendingConfirmation === true || (s.status && String(s.status).toUpperCase() !== 'VERIFIED'))) || (typeof s === 'string' && /\[CONFIRM\]/i.test(s))));
+  if (unconfirmedSkills.length > 0 || d.skillsPendingConfirmation === true) {
+    warnings.push('Unconfirmed [CONFIRM] skill(s) excluded from ATS keyword credit.');
+  }
+
+  // 2. Single-column ATS structure & optional artifact round-trip check (max -20)
+  let artifactAudit = null;
+  const tplResolved = resolvePreferredCvTemplate(cvData, options.template || 'auto', { ...options, dossier: cvData });
+  if (tplResolved.kind === 'raw') {
+    const rawHtml = String(tplResolved.html || '');
+    if (/<table\b/i.test(rawHtml)) {
+      deduct('MULTI_COLUMN_TABLE', 12, 'Custom HTML template uses <table> layout which may break ATS parsing.');
+    }
+  }
+  const artifactInput = options.artifactBuffer || options.artifactPath || null;
+  if (artifactInput) {
+    const probeTerms = [model.name, ...model.skills.slice(0, 5)].filter(Boolean);
+    artifactAudit = inspectAtsTextLayer(artifactInput, probeTerms, { format: options.artifactFormat });
+    if (!artifactAudit.readable || artifactAudit.ok === false) {
+      deduct('UNREADABLE_TEXT_LAYER', 35, `Artifact text layer is unreadable (${artifactAudit.reason || 'EMPTY'}).`);
+    } else if (artifactAudit.missingTerms.length > 0) {
+      deduct('TEXT_LAYER_MISSING_TERMS', Math.min(10, artifactAudit.missingTerms.length * 2), `Artifact text layer missing terms: ${artifactAudit.missingTerms.join(', ')}.`);
+    }
+  }
+
+  // 3. Verified-only JD keyword coverage (max -25) — honors explicit options.keywords even without jdText
+  const jdText = String(options.jdText || '').trim();
+  const explicitKeywords = Array.isArray(options.keywords) && options.keywords.length > 0
+    ? [...new Set(options.keywords.map(k => String(k || '').trim()).filter(Boolean))]
+    : null;
+  let keywordCoverage = { checked: false, matched: [], missing: [], unverifiedIgnored: [], ratio: 1 };
+  const verifiedTextPool = [
+    model.title,
+    model.summary,
+    ...model.experience.flatMap(e => [e.heading, ...e.bullets]),
+    ...model.education,
+    ...model.certifications,
+    ...model.skills,
+    ...model.body
+  ].join(' ').toLowerCase();
+
+  const rawUnverifiedPool = [
+    ...unconfirmedClaims.map(c => String(c.text || '')),
+    ...unconfirmedSkills.map(s => String(typeof s === 'object' ? (s.name || '') : s))
+  ].join(' ').toLowerCase();
+
+  const hasBoundaryTokenMatch = (pool, term) => {
+    const esc = String(term || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!esc) return false;
+    return new RegExp(`(?:^|[^a-z0-9\\u0600-\\u06FF+#.])${esc}(?:\\.(?=$|[^a-z0-9\\u0600-\\u06FF+#])|$|[^a-z0-9\\u0600-\\u06FF+#.])`, 'i').test(pool);
+  };
+
+  if (jdText || explicitKeywords) {
+    const KEEP_SHORT_TECH = new Set(['aws', 'gcp', 'sql', 'llm', 'rag', 'sre', 'go', 'c#', 'c++', '.net', 'ai', 'ml', 'qa', 'ui', 'ux', 'k8s', 'ci', 'cd', 'api', 'iam', 'sso', 'tls', 'dns']);
+    const ATS_STOPWORDS = new Set(['with', 'that', 'this', 'from', 'have', 'will', 'your', 'about', 'into', 'over', 'more', 'than', 'team', 'role', 'work', 'must', 'been', 'were', 'they', 'them', 'also', 'such', 'both', 'good', 'high', 'plus', 'years', 'experience', 'strong', 'skills', 'required', 'preferred', 'ability']);
+    const candidateTerms = explicitKeywords || [...new Set(
+      jdText
+        .toLowerCase()
+        .split(/[^a-z0-9\u0600-\u06FF+#.]+/)
+        .map(tok => tok.replace(/^[.,;:!?()[\]{}]+|[.,;:!?()[\]{}]+$/g, ''))
+        .filter(tok => tok && (KEEP_SHORT_TECH.has(tok) || (tok.length >= 4 && !ATS_STOPWORDS.has(tok))))
+    )].slice(0, 20);
+
+    const matched = [];
+    const missing = [];
+    const unverifiedIgnored = [];
+    for (const kw of candidateTerms) {
+      const low = kw.toLowerCase();
+      if (hasBoundaryTokenMatch(verifiedTextPool, low)) {
+        matched.push(kw);
+      } else {
+        missing.push(kw);
+        if (rawUnverifiedPool && hasBoundaryTokenMatch(rawUnverifiedPool, low)) {
+          unverifiedIgnored.push(kw);
+        }
+      }
+    }
+    const ratio = candidateTerms.length === 0 ? 1 : Number((matched.length / candidateTerms.length).toFixed(4));
+    keywordCoverage = { checked: true, matched, missing, unverifiedIgnored, ratio };
+    if (unverifiedIgnored.length > 0) {
+      warnings.push(`JD keyword(s) present only in unverified [CONFIRM] entries received 0 credit: ${unverifiedIgnored.join(', ')}.`);
+    }
+    if (ratio < 0.7) {
+      const pen = Math.min(25, Math.round((0.7 - ratio) * 35));
+      if (pen > 0) deduct('LOW_VERIFIED_KEYWORD_COVERAGE', pen, `Verified JD keyword coverage is ${Math.round(ratio * 100)}% (${matched.length}/${candidateTerms.length}).`);
+    }
+  }
+
+  // 4. Bullet quantification & word-count budget (max -15)
+  const bullets = model.experience.flatMap(e => e.bullets);
+  const quantifiedCount = bullets.filter(b => /\d/.test(b)).length;
+  const quantificationRatio = bullets.length === 0 ? 0 : Number((quantifiedCount / bullets.length).toFixed(4));
+  if (bullets.length > 0 && quantificationRatio < 0.4) {
+    deduct('LOW_QUANTIFICATION', 8, `Only ${quantifiedCount}/${bullets.length} experience bullets contain numeric metrics.`);
+  }
+  const wordCount = verifiedTextPool.trim() ? verifiedTextPool.trim().split(/\s+/).length : 0;
+  if (wordCount > 1200) {
+    deduct('WORD_BUDGET_OVER', 7, `CV word count (${wordCount}) exceeds recommended 2-page budget (<=1200 words).`);
+  } else if (bullets.length > 0 && wordCount < 80) {
+    deduct('WORD_BUDGET_UNDER', 5, `CV word count (${wordCount}) is very sparse (<80 words).`);
+  }
+
+  // 5. VoiceHumanizer cleanliness (max -10)
+  let voiceReport = { clean: true, totalFindings: 0 };
+  try {
+    const { VoiceHumanizer } = require('./voice-humanizer');
+    const prose = [model.summary, ...bullets].filter(Boolean).join('\n');
+    if (prose) {
+      const analyzed = VoiceHumanizer.detectVoiceIssues(prose, { lang: rtl ? 'ar' : 'en' });
+      const totalFindings = Number((analyzed.summary && analyzed.summary.totalIssues) || (Array.isArray(analyzed.issues) ? analyzed.issues.length : 0));
+      voiceReport = { clean: totalFindings === 0, totalFindings };
+      if (totalFindings > 0) {
+        deduct('VOICE_AI_CLICHES', Math.min(10, totalFindings * 2), `VoiceHumanizer flagged ${totalFindings} synthetic phrasing pattern(s).`);
+      }
+    }
+  } catch (_) {
+    // Keep non-fatal if voice-humanizer unavailable
+  }
+
+  // 6. Arabic RTL integrity check (when rtl / language === 'ar')
+  let rtlCheck = { applicable: rtl, ok: true, issues: [] };
+  if (rtl) {
+    const hasArabic = HAS_ARABIC_RE.test(verifiedTextPool);
+    const tplId = tplResolved.kind === 'builtin' ? tplResolved.id : 'custom';
+    if (!hasArabic) {
+      rtlCheck.ok = false;
+      rtlCheck.issues.push('Arabic/RTL mode requested but no Arabic characters detected in verified CV model.');
+      deduct('RTL_NO_ARABIC_CONTENT', 5, 'RTL mode requested without Arabic text content.');
+    }
+    if (tplResolved.kind === 'builtin' && tplResolved.spec.direction !== 'rtl') {
+      rtlCheck.ok = false;
+      rtlCheck.issues.push(`Template "${tplId}" is LTR; use "arabic-rtl" for Arabic ATS output.`);
+      deduct('RTL_LTR_TEMPLATE_MISMATCH', 5, `RTL document paired with LTR template "${tplId}".`);
+    }
+  }
+
+  return {
+    score,
+    passed: score >= 70 && (!artifactAudit || (artifactAudit.readable && artifactAudit.ok !== false)),
+    language: rtl ? 'ar' : 'en',
+    template: tplResolved.id,
+    wordCount,
+    quantificationRatio,
+    keywordCoverage,
+    voiceReport,
+    rtlCheck,
+    artifactAudit,
+    deductions,
+    warnings
+  };
+}
 
 /**
  * Resolves the effective CV template honoring explicit non-auto requests,
@@ -1898,7 +2108,7 @@ function exportDocumentsWithCache(options = {}) {
     ? crypto.createHash('sha256').update(String(resolvedTpl.html || ''), 'utf8').digest('hex')
     : null;
   const reqFormats = [...new Set((Array.isArray(formats) ? formats : [formats]).map(f => String(f || '').toLowerCase().replace(/^\./, '')).filter(Boolean))];
-  const supportedFormats = new Set(['docx', 'pdf', 'html', 'txt']);
+  const supportedFormats = new Set(['docx', 'pdf', 'html', 'txt', 'tex']);
   for (const fmt of reqFormats) {
     if (!supportedFormats.has(fmt)) {
       throw new Error(`Unsupported export format "${fmt}"`);
@@ -1973,6 +2183,8 @@ function exportDocumentsWithCache(options = {}) {
         buf = DocGenerator.generateCvPdf(dossier, docOpts);
       } else if (fmt === 'html') {
         buf = Buffer.from(DocGenerator.generateCvHtml(dossier, docOpts), 'utf8');
+      } else if (fmt === 'tex') {
+        buf = Buffer.from(DocGenerator.renderLatexCv(dossier, docOpts), 'utf8');
       } else {
         buf = Buffer.from(DocGenerator.generatePlainTextAts(dossier, docOpts), 'utf8');
       }
@@ -2035,6 +2247,13 @@ module.exports = {
   renderTemplate,
   renderCvHtml,
   renderCoverLetterHtml,
+  renderLatexCv: DocGenerator.renderLatexCv,
+  auditCvAtsReadability,
+  buildCvModel,
+  cvBlocks,
+  isRtl,
+  AR_HEADINGS,
+  EN_HEADINGS,
   generateCvDocx: DocGenerator.generateCvDocx,
   generateCvPdf: DocGenerator.generateCvPdf,
   generateCoverLetterDocx: DocGenerator.generateCoverLetterDocx,

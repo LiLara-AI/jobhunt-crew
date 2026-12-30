@@ -11,6 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 const { replayLedger } = require('../ledger/reducer');
+const { EventLedger } = require('../ledger/ledger');
+const { generateCareerInsights } = require('../operational/career-intelligence');
 const { loadGlobalBoards } = require('../discovery/portal-discovery');
 const { readWorkspaceSettings } = require('../utils/workspace-settings');
 
@@ -391,10 +393,160 @@ async function exportDashboard(options = {}) {
 
   const dossier = options.dossier !== undefined ? options.dossier : loadDossierForWorkspace(workspaceDir);
   const dashboard = computeDashboardExtras(snapshot, dossier);
-  const savedSettings = readWorkspaceSettings(workspaceDir).settings || {};
+  let events = [];
+  try {
+    if (fs.existsSync(ledgerPath)) {
+      events = new EventLedger({ workspaceDir, ledgerPath }).readEvents();
+    }
+  } catch (_) {
+    events = [];
+  }
+  const safeAnalytics = generateCareerInsights(dossier || {}, events, snapshot);
+  // Offline snapshot contains aggregate analytics only — never raw contacts, emails, debriefs,
+  // personal salary floor/target, or n<5 individual offer figures.
+  const scrubSalaryBucket = (b) => {
+    if (!b || typeof b !== 'object') return b;
+    const hideRaw = b.insufficientData === true || Number(b.count || 0) < 5;
+    return hideRaw
+      ? { count: b.count || 0, min: null, max: null, median: null, gapVsFloor: null, gapVsTarget: null, insufficientData: true }
+      : { count: b.count, min: b.min, max: b.max, median: b.median, gapVsFloor: null, gapVsTarget: null, insufficientData: false };
+  };
+  dashboard.analytics = {
+    generatedAt: safeAnalytics.generatedAt,
+    minCohortN: safeAnalytics.minCohortN,
+    totals: safeAnalytics.totals,
+    patterns: {
+      totalTracked: safeAnalytics.patterns.totalTracked,
+      insufficientData: safeAnalytics.patterns.insufficientData,
+      overall: safeAnalytics.patterns.overall,
+      rejectionReasons: safeAnalytics.patterns.rejectionReasons,
+      byChannel: safeAnalytics.patterns.byChannel
+    },
+    calibration: {
+      advisoryOnly: true,
+      weightsMutated: false,
+      buckets: safeAnalytics.calibration.buckets,
+      advisoryNote: safeAnalytics.calibration.advisoryNote
+    },
+    velocity: safeAnalytics.velocity,
+    salaryGap: {
+      targetCurrency: safeAnalytics.salaryGap.targetCurrency,
+      floor: null,
+      target: null,
+      advertised: scrubSalaryBucket(safeAnalytics.salaryGap.advertised),
+      offered: scrubSalaryBucket(safeAnalytics.salaryGap.offered)
+    },
+    upskillGaps: safeAnalytics.upskillGaps,
+    advisories: safeAnalytics.advisories
+  };
+
+  // Scrub private operational fields from snapshot copy before embedding in offline HTML
+  const scrubApplications = (apps) => {
+    const out = {};
+    for (const [id, app] of Object.entries(apps || {})) {
+      if (!app || typeof app !== 'object') continue;
+      const copy = { ...app };
+      delete copy.debriefs;
+      delete copy.replies;
+      delete copy.offers;
+      delete copy.offersReceived;
+      delete copy.latestOffer;
+      delete copy.offer;
+      delete copy.notes;
+      delete copy.outcomes;
+      out[id] = copy;
+    }
+    return out;
+  };
+  const hideAdvertisedComp = Boolean(
+    dashboard.analytics.salaryGap.advertised &&
+    (dashboard.analytics.salaryGap.advertised.insufficientData === true ||
+      Number(dashboard.analytics.salaryGap.advertised.count || 0) < 5)
+  );
+  const scrubEmailsInText = (text) =>
+    typeof text === 'string'
+      ? text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL_REDACTED]')
+      : text;
+  const scrubCompInText = (text) => {
+    if (typeof text !== 'string') return text;
+    // Strictly linear O(N): negative lookbehind prevents retrying mid-number on long comma-separated strings
+    const dig = '[0-9\\u0660-\\u0669]';
+    const sep = '[,\\u066C]';
+    const numCore = `(?:${dig}{1,3}(?:${sep}${dig}{3}){1,4}|${dig}{1,9})`;
+    const amt = `(?<![0-9\\u0660-\\u0669,\\u066C])${numCore}(?:\\.${dig}{1,2})?(?:\\s*[kKmM])?`;
+    const rangeSep = '(?:\\s*(?:[-–—]|\\bto\\b)\\s*)';
+    const curCode = '(?<![A-Za-z])(?:USD|SAR|AED|EUR|GBP|CAD|AUD|INR|CHF|SGD|JPY|CNY|SR)(?![A-Za-z])';
+    const curAr = '(?:ريال|ر\\.س\\.?)(?![\\p{L}\\p{N}])';
+    const prefixCur = `(?:[$€£¥]|${curCode}|${curAr})`;
+    const suffixCur = `(?:[$€£¥]|${curCode}|${curAr})`;
+    // 1. Prefix symbol/currency (incl. compact USD195,000 / SAR20000 / SR20,000) + optional range
+    let out = text.replace(
+      new RegExp(`${prefixCur}\\s*${amt}(?:${rangeSep}(?:${prefixCur}\\s*)?${amt})?`, 'giu'),
+      '[COMP_REDACTED]'
+    );
+    // 2. Suffix symbol/currency (incl. 195000USD / 20000SAR / 90,000 € / ٢٠٬٠٠٠ ريال) + optional leading range
+    const amtSuffix = `(?<![0-9\\u0660-\\u0669,\\u066C])${numCore}(?:\\.${dig}{1,2})?(?:[kKmM])?`;
+    out = out.replace(
+      new RegExp(`${amtSuffix}(?:${rangeSep}${amtSuffix})?\\s*${suffixCur}`, 'giu'),
+      '[COMP_REDACTED]'
+    );
+    // 3. Bare k/K salary ranges (e.g. 180k-210k, 180-210k, 180k to 210k) without matching "10k users"
+    out = out.replace(
+      /(?<![\d,])\d{2,3}(?:\.\d+)?\s*(?:[kK]\s*)?(?:[-–—]|\bto\b)\s*\d{2,3}(?:\.\d+)?\s*[kK](?![A-Za-z])/g,
+      '[COMP_REDACTED]'
+    );
+    // 4. Bare comma-formatted ranges with explicit pay period (e.g. 180,000 - 210,000 per year)
+    out = out.replace(
+      /(?<![\d,])\d{1,3}(?:,\d{3}){1,2}\s*(?:[-–—]|\bto\b)\s*\d{1,3}(?:,\d{3}){1,2}\s*(?:per\s+(?:year|month|annum)|a\s+(?:year|month)|annually|monthly|\/\s*(?:yr|year|mo|month))\b/gi,
+      '[COMP_REDACTED]'
+    );
+    return out;
+  };
+  const scrubJobs = (jobs) => {
+    const out = {};
+    for (const [id, job] of Object.entries(jobs || {})) {
+      if (!job || typeof job !== 'object') continue;
+      const copy = { ...job };
+      // Preserve job.notes (required by exporter XSS/Unicode contract); scrub private contact/triage fields
+      delete copy.triageNotes;
+      delete copy.email;
+      delete copy.recruiterEmail;
+      delete copy.contactEmail;
+      if (typeof copy.jdText === 'string') {
+        copy.jdText = scrubEmailsInText(copy.jdText);
+        if (hideAdvertisedComp) copy.jdText = scrubCompInText(copy.jdText);
+      }
+      if (typeof copy.description === 'string') {
+        copy.description = scrubEmailsInText(copy.description);
+        if (hideAdvertisedComp) copy.description = scrubCompInText(copy.description);
+      }
+      if (hideAdvertisedComp) {
+        delete copy.salary;
+        delete copy.salaryMin;
+        delete copy.salaryMax;
+        delete copy.salaryRange;
+        delete copy.salaryText;
+        delete copy.compensation;
+        delete copy.comp;
+        delete copy.advertisedSalary;
+        delete copy.advertisedComp;
+      }
+      out[id] = copy;
+    }
+    return out;
+  };
+  const safeSnapshot = {
+    ...snapshot,
+    jobs: scrubJobs(snapshot.jobs),
+    applications: scrubApplications(snapshot.applications)
+  };
+  const rawSettings = readWorkspaceSettings(workspaceDir).settings || {};
+  const savedSettings = { ...rawSettings };
+  delete savedSettings.salaryFloor;
+  delete savedSettings.salaryTarget;
 
   const exportPayload = {
-    ...snapshot,
+    ...safeSnapshot,
     dossier: publicDossierView(dossier),
     dashboard,
     settings: savedSettings,

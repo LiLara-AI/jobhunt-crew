@@ -75,7 +75,70 @@
   --border-info: #bae6fd;
 }
 
+/* ==========================================================================
+   Insights & Career Intelligence Tab (v0.5.0)
+   ========================================================================== */
+.insights-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.insights-kpi .kpi-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.insights-kpi .kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 4px;
+}
+.insights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+.insights-advisories {
+  margin-bottom: var(--space-md);
+}
+.insights-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.insights-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.insights-table th,
+.insights-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.insights-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.insights-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--bg-surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
 /* Dark Theme */
+
 [data-theme="dark"] {
   --bg-canvas: #090d16;
   --bg-surface: #111827;
