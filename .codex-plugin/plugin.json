@@ -1,0 +1,14 @@
+{
+  "name": "jobhunt-crew",
+  "version": "0.7.0",
+  "description": "Local multi-agent job search crew with claim-verified CV tailoring, append-only ledger, and human-only submission.",
+  "author": { "name": "JobHunt Crew Authors" },
+  "license": "MIT",
+  "instructions": "rules/AGENTS.md",
+  "mcpServers": {
+    "crew": {
+      "command": "node",
+      "args": ["bin/crew-mcp.js"]
+    }
+  }
+}

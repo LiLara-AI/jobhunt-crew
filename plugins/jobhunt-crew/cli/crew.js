@@ -31,6 +31,7 @@ const { runTool } = require('../lib/cli/commands/tool');
 const { runInit, runDoctor, runAlerts, runRetro, runMcp, runUi, runExport } = require('../lib/cli/commands/ops');
 const { runDemo } = require('../lib/cli/commands/demo');
 const { runReply, runLiveness, runMultiVacancy, runLinkedIn, runAnswers, runHealth, runJdDiff, runPrivacy } = require('../lib/cli/commands/v060');
+const { runSkillProof, runStoryProvenance, runIntel, runRoleClarity, runJdSimilarity, runDiscoverCoverage } = require('../lib/cli/commands/v070');
 
 function showHelp() {
   console.log(`JobHunt Crew CLI (v${VERSION})
@@ -500,6 +501,30 @@ async function main() {
         process.exitCode = await runPrivacy(restArgs[0] || 'status', restArgs.slice(1));
         break;
 
+      case 'skill-proof':
+        process.exitCode = await runSkillProof(restArgs);
+        break;
+
+      case 'story-provenance':
+        process.exitCode = await runStoryProvenance(restArgs);
+        break;
+
+      case 'intel':
+        process.exitCode = await runIntel(restArgs[0] || 'digest', restArgs.slice(1));
+        break;
+
+      case 'role-clarity':
+        process.exitCode = await runRoleClarity(restArgs);
+        break;
+
+      case 'jd-similarity':
+        process.exitCode = await runJdSimilarity(restArgs);
+        break;
+
+      case 'coverage':
+        process.exitCode = await runDiscoverCoverage(restArgs);
+        break;
+
       default:
         console.error(`Unknown command: ${command}`);
         showHelp();
@@ -562,5 +587,11 @@ module.exports = {
   runAnswers,
   runHealth,
   runJdDiff,
-  runPrivacy
+  runPrivacy,
+  runSkillProof,
+  runStoryProvenance,
+  runIntel,
+  runRoleClarity,
+  runJdSimilarity,
+  runDiscoverCoverage
 };

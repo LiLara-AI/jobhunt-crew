@@ -78,7 +78,7 @@ suite.test('CLI job close enforces evidence guardrail and blocks age penalty', a
   assert.ok(out.includes('JOB_CLOSED'));
 });
 
-suite.test('CLI job submit blocks agent actors and requires human token', assert => {
+suite.test('CLI job submit blocks agent actors and requires human token', async assert => {
   // Add a new job for submission
   execSync(`node "${crewBin}" job add --url "https://jobs.lever.co/apex/sub-001" --title "SRE" --company "Apex" --location "Riyadh" --workspace "${tmpDir}"`, { encoding: 'utf8' });
   const snapshot = JSON.parse(fs.readFileSync(path.join(tmpDir, '.crew', 'snapshot.json'), 'utf8'));
@@ -100,6 +100,18 @@ suite.test('CLI job submit blocks agent actors and requires human token', assert
       stdio: 'pipe'
     });
   }, /GUARDRAIL_VIOLATION/);
+
+  // Seed real draft + matching verification + review hashes before marking package ready (v0.7.0 B1)
+  const { computeDraftHash } = require('../../lib/guardrails/readiness');
+  const cvText = 'Built distributed systems at Acme. [C-01]';
+  const dHash = computeDraftHash(cvText, '');
+  execSync(`node "${crewBin}" ledger append --event DRAFT_GENERATED --payload "${JSON.stringify({ jobId: subJob.id, cvText, clText: '', draftHash: dHash }).replace(/"/g, '\\"')}" --actor "agent:scribe" --workspace "${tmpDir}"`, { encoding: 'utf8' });
+  const { EventLedger } = require('../../lib/ledger/ledger');
+  const { replayLedger } = require('../../lib/ledger/reducer');
+  const tmpLedger = new EventLedger({ workspaceDir: tmpDir });
+  await tmpLedger.appendEvent({ event: 'CLAIMS_VERIFIED', actor: 'agent:inquisitor', payload: { jobId: subJob.id, passed: true, violationsCount: 0, violations: [], draftHash: dHash } });
+  await tmpLedger.appendEvent({ event: 'BLIND_REVIEW_RECORDED', actor: 'agent:critic', payload: { jobId: subJob.id, verdict: 'APPROVE', score: 4.5, draftHash: dHash } });
+  await replayLedger({ workspaceDir: tmpDir });
 
   // Mark package ready with passed verification and review approval
   execSync(`node "${crewBin}" ledger append --event PACKAGE_MARKED_READY --payload "{\\"jobId\\":\\"${subJob.id}\\",\\"claimVerification\\":{\\"passed\\":true},\\"reviewPanel\\":{\\"verdict\\":\\"APPROVE\\"}}" --actor "agent:scribe" --workspace "${tmpDir}"`, { encoding: 'utf8' });

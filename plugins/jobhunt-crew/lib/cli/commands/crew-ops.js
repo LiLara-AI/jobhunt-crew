@@ -143,21 +143,40 @@ async function runBlindReview(rawArgs = []) {
   console.log(JSON.stringify(result, null, 2));
   const jobId = flags.jobId || flags['job-id'] || flags.id;
   if (flags.record === true && jobId) {
+    const { EventLedger } = require('../../ledger/ledger');
+    const { replayLedger } = require('../../ledger/reducer');
+    const { computeDraftHash, getEffectiveDraftHash, matchesRegisteredDraft } = require('../../guardrails');
+    const draftText = readTextArg(draftArg, targetDir);
+    let draftHash = null;
+    const snapPath = path.join(targetDir, '.crew', 'snapshot.json');
+    if (fs.existsSync(snapPath)) {
+      try {
+        const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+        const app = snap.applications && snap.applications[jobId];
+        if (app && app.draft && matchesRegisteredDraft(draftText, app.draft.cvText, app.draft.clText)) {
+          draftHash = getEffectiveDraftHash(app);
+        }
+      } catch (_) {}
+    }
+    if (!draftHash) draftHash = computeDraftHash(draftText, '');
     const payload = {
       jobId,
       verdict: result.verdict,
       score: result.overallScore,
+      recruiterFeedback: result.recruiterFeedback,
+      hiringManagerFeedback: result.hiringManagerFeedback,
+      draftHash,
       notes: 'Blind review via crew blind-review',
       reviewedAt: new Date().toISOString()
     };
-    return await runLedger('append', [
-      '--event', 'BLIND_REVIEW_RECORDED',
-      '--payload', JSON.stringify(payload),
-      '--actor', 'agent:critic',
-      '--workspace', targetDir
-    ]);
+    const ledger = new EventLedger({ workspaceDir: targetDir });
+    await ledger.appendEvent({ event: 'BLIND_REVIEW_RECORDED', actor: 'agent:critic', payload });
+    await replayLedger({ workspaceDir: targetDir });
   }
-  return result.verdict === 'APPROVE' ? 0 : 0;
+  if (flags['fail-on-reject'] || flags.failOnReject) {
+    return result.verdict === 'APPROVE' ? 0 : 1;
+  }
+  return 0;
 }
 
 async function runOutreach(rawArgs = []) {

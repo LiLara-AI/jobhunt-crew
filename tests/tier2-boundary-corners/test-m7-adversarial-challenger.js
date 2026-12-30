@@ -590,9 +590,11 @@ suite.test('5.3 Claim confirmation updates candidate dossier.json from CONFIRM t
 
     // Verify dossier.json has been updated
     dossier = JSON.parse(fs.readFileSync(path.join(ws.tmpDir, 'dossier.json'), 'utf8'));
+    // v0.7.0 B2: Untrusted inbox claim_confirmation queues pending review — never auto-promotes to VERIFIED
     const updatedClaim11 = dossier.claims.find(c => c.id === 'C-11');
-    assert.equal(updatedClaim11.status, 'VERIFIED', 'Dossier claim status must now be VERIFIED');
-    assert.equal(updatedClaim11.evidence, 'Verified against Aramco data center sign-off document #AR-992');
+    assert.equal(updatedClaim11.status, 'CONFIRM', 'Inbox file must not auto-promote claim status to VERIFIED');
+    const queued = bridge.ledger.readEvents().find(e => e.event === 'DECISION_RECORDED' && e.payload && e.payload.decision === 'claim_confirmation_proposed');
+    assert.ok(queued, 'Expected claim_confirmation_proposed event queued for human review');
   } finally {
     ws.cleanup();
   }

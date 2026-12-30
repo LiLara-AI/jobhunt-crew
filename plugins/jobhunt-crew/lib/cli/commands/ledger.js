@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { EventLedger } = require('../../ledger/ledger');
 const { replayLedger } = require('../../ledger/reducer');
-const { GuardrailEngine } = require('../../guardrails/engine');
+const { GuardrailEngine, canonicalizeEventName, PRIVILEGED_EVENTS, assertApplicationReadyForPack, assertApplicationReadyForSubmit } = require('../../guardrails');
 const { parseArgs, resolveWorkspace } = require('../shared');
 
 async function runLedger(subcommand, rawArgs = []) {
@@ -52,55 +52,53 @@ async function runLedger(subcommand, rawArgs = []) {
       return 1;
     }
 
-    // Guardrail Check: Human Submission & Readiness Gate
-    if (eventType === 'APPLICATION_SUBMITTED' || eventType === 'JOB_SUBMITTED' || payload.status === 'submitted') {
+    const canonicalEvent = canonicalizeEventName(eventType);
+    if (!canonicalEvent) {
+      console.error('[ERROR] Event name must contain alphanumeric characters');
+      return 1;
+    }
+
+    // Block forged privileged events through generic CLI append
+    if (PRIVILEGED_EVENTS.has(canonicalEvent)) {
+      console.error(`GUARDRAIL_VIOLATION: Privileged event "${canonicalEvent}" cannot be forged via generic ledger append. Use its dedicated verified command.`);
+      return 1;
+    }
+
+    const loadSnapshot = () => {
+      if (fs.existsSync(snapshotPath)) {
+        try { return JSON.parse(fs.readFileSync(snapshotPath, 'utf8')); } catch (_) {}
+      }
+      return { jobs: {}, applications: {} };
+    };
+
+    // Guardrail Check: Human Submission & Shared Fail-Closed Readiness Gate (canonicalized!)
+    const statusNorm = String(payload.status || '').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g, '').trim().toLowerCase();
+    if (canonicalEvent === 'APPLICATION_SUBMITTED' || canonicalEvent === 'JOB_SUBMITTED' || statusNorm === 'submitted') {
       const jobId = payload.jobId || payload.id;
       try {
         GuardrailEngine.validateSubmission(actor, jobId, payload.token);
+        assertApplicationReadyForSubmit(loadSnapshot(), jobId);
       } catch (err) {
         console.error(err.message);
         return 1;
       }
-
-      const snapshotPath = path.join(crewDir, 'snapshot.json');
-      let snapshot = { jobs: {}, applications: {} };
-      if (fs.existsSync(snapshotPath)) {
-        try {
-          snapshot = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
-        } catch (_) {}
-      }
-      const job = snapshot.jobs ? snapshot.jobs[jobId] : null;
-      const app = snapshot.applications ? snapshot.applications[jobId] : null;
-      const isReady = (job && job.status === 'ready') || (app && app.status === 'ready');
-      const isVerifiedAndApproved = (app && app.verification && app.verification.passed === true &&
-                                     app.review && app.review.verdict === 'APPROVE');
-
-      if (!isReady && !isVerifiedAndApproved) {
-        console.error('GUARDRAIL_VIOLATION: Cannot submit unverified application. Application must pass claim verification and review panel before submission.');
-        return 1;
-      }
     }
 
-    // Guardrail Check: Readiness Gate
-    if (eventType === 'PACKAGE_MARKED_READY') {
-      if (!payload.claimVerification || payload.claimVerification.passed !== true) {
-        console.error('GUARDRAIL_VIOLATION: Package cannot be marked ready without passing claim verification');
-        return 1;
-      }
-      if (payload.claimVerification.violations && payload.claimVerification.violations.length > 0) {
-        console.error('GUARDRAIL_VIOLATION: Package cannot be marked ready with unresolved claim violations');
-        return 1;
-      }
-      if (!payload.reviewPanel || payload.reviewPanel.verdict !== 'APPROVE') {
-        console.error('GUARDRAIL_VIOLATION: Package cannot be marked ready without review panel approval');
+    // Guardrail Check: Readiness Gate (derived from snapshot state, never caller-claimed pass flags)
+    if (canonicalEvent === 'PACKAGE_MARKED_READY') {
+      const jobId = payload.jobId || payload.id;
+      try {
+        assertApplicationReadyForPack(loadSnapshot(), jobId);
+      } catch (err) {
+        console.error(err.message);
         return 1;
       }
     }
 
     // Guardrail Check: Evidence-Based Closure
-    if (eventType === 'JOB_CLOSED') {
+    if (canonicalEvent === 'JOB_CLOSED') {
       try {
-        const evidence = payload.evidence || { type: payload.evidenceType, proof: payload.proof };
+        const evidence = payload.evidence || { type: payload.evidenceType, proof: payload.proof, reason: payload.reason };
         GuardrailEngine.validateClosure(evidence);
       } catch (err) {
         console.error(err.message);
@@ -108,10 +106,9 @@ async function runLedger(subcommand, rawArgs = []) {
       }
     }
 
-    if (eventType === 'FOLLOW_UP_SENT') {
+    if (canonicalEvent === 'FOLLOW_UP_SENT') {
       try {
-        const snapshotFile = path.join(crewDir, 'snapshot.json');
-        GuardrailEngine.validateFollowUpSent(payload, fs.existsSync(snapshotFile) ? JSON.parse(fs.readFileSync(snapshotFile, 'utf8')) : {});
+        GuardrailEngine.validateFollowUpSent(payload, loadSnapshot());
       } catch (err) {
         console.error(err.message);
         return 1;

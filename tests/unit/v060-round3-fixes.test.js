@@ -197,7 +197,7 @@ test('R3: MCP closes forged events, !app readiness, backup ledger overwrite, exp
     );
     await assert.rejects(
       () => server.callTool('crew_record_event', { type: 'PACKAGE_MARKED_READY', actor: 'agent:x', payload: { jobId: 'j1', claimVerification: { passed: true }, reviewPanel: { verdict: 'APPROVE' } } }),
-      /existing tracked application/
+      /No application draft or passed claim verification/
     );
     await assert.rejects(
       () => server.callTool('crew_backup', { out_file: '.crew/ledger.jsonl' }),

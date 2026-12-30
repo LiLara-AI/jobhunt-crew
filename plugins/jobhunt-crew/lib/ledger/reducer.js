@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { EventLedger, hasReservedId } = require('./ledger');
 const { normalizeJobUrl } = require('../guardrails/dedup');
-const { canonicalizeEventName, VALID_OUTCOME_STAGES } = require('../guardrails/engine');
+const { canonicalizeEventName, VALID_OUTCOME_STAGES, computeDraftHash, evaluateApplicationReadiness } = require('../guardrails');
 const TERMINAL_STATUSES = new Set(['closed', 'submitted']);
 const MAX_SNAPSHOT_JD_LENGTH = 100000;
 const INVISIBLE_STRIP_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g;
@@ -98,6 +98,11 @@ function reduceEvents(events, initialState = null) {
           channel: p.channel || p.source || 'unknown',
           postedAgeDays: p.postedAgeDays || 0,
           ...(p.postedAt !== undefined ? { postedAt: p.postedAt } : {}),
+          ...(p.deadlineAt !== undefined ? { deadlineAt: p.deadlineAt } : {}),
+          ...(p.closingDate !== undefined ? { closingDate: p.closingDate } : {}),
+          ...(p.applicationDeadline !== undefined ? { applicationDeadline: p.applicationDeadline } : {}),
+          ...(p.deadline !== undefined ? { deadline: p.deadline } : {}),
+          ...(p.deadlineEvidence !== undefined ? { deadlineEvidence: p.deadlineEvidence } : {}),
           ...(p.compensation !== undefined ? { compensation: p.compensation } : {}),
           ...(p.salary !== undefined ? { salary: p.salary } : {}),
           ...(p.remoteStatus !== undefined ? { remoteStatus: p.remoteStatus } : {}),
@@ -175,11 +180,16 @@ function reduceEvents(events, initialState = null) {
         const jobId = p.jobId;
         const prevApp = state.applications[jobId];
         const wasSubmitted = prevApp && (prevApp.status === 'submitted' || prevApp.confirmedByHuman === true);
+        // ALWAYS recompute draftHash from non-empty cvText/clText; NEVER accept a caller-supplied p.draftHash.
+        const hasDraftContent =
+          (typeof p.cvText === 'string' && p.cvText.trim().length > 0) ||
+          (typeof p.clText === 'string' && p.clText.trim().length > 0);
+        const draftHash = hasDraftContent ? computeDraftHash(p.cvText, p.clText) : null;
         const draftRecord = {
           cvText: p.cvText,
           clText: p.clText,
           claimsUsed: p.claimsUsed || [],
-          draftHash: p.draftHash || null,
+          draftHash,
           generatedAt: timestamp
         };
         if (wasSubmitted) {
@@ -268,20 +278,27 @@ function reduceEvents(events, initialState = null) {
       }
 
       case 'PACKAGE_MARKED_READY': {
-        const jobId = p.jobId;
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
         const job = state.jobs[jobId];
         const app = state.applications[jobId];
         // Never regress terminal or excluded states back to ready.
         if (job && (TERMINAL_STATUSES.has(job.status) || job.status === 'excluded')) break;
         if (app && (app.status === 'submitted' || app.confirmedByHuman === true)) break;
-        if (job) {
-          job.status = 'ready';
-          job.updatedAt = timestamp;
-        }
+        // Derive readiness strictly from projected state when an application exists.
         if (app) {
+          const check = evaluateApplicationReadiness(state, jobId);
+          if (!check.ok) break;
           app.status = 'ready';
           app.applyPackPath = p.applyPackUrl || p.applyPackPath;
           app.updatedAt = timestamp;
+        } else {
+          // Do not mark a job ready without a verified, approved application record.
+          break;
+        }
+        if (job) {
+          job.status = 'ready';
+          job.updatedAt = timestamp;
         }
         break;
       }
@@ -321,11 +338,21 @@ function reduceEvents(events, initialState = null) {
       case 'JOB_CLOSED': {
         const jobId = p.id || p.jobId;
         if (state.jobs[jobId]) {
-          state.jobs[jobId].status = 'closed';
-          state.jobs[jobId].closedReason = p.reason;
-          state.jobs[jobId].closureEvidence = p.evidence || { type: p.evidenceType, proof: p.proof };
-          state.jobs[jobId].closedAt = timestamp;
-          state.jobs[jobId].updatedAt = timestamp;
+          // Never overwrite 'submitted' application status when a posting closes post-apply.
+          const isSubmitted = state.jobs[jobId].status === 'submitted' ||
+            (state.applications[jobId] && (state.applications[jobId].status === 'submitted' || state.applications[jobId].confirmedByHuman === true));
+          if (isSubmitted) {
+            state.jobs[jobId].postingClosedAt = timestamp;
+            state.jobs[jobId].postingClosedReason = p.reason;
+            state.jobs[jobId].closureEvidence = p.evidence || { type: p.evidenceType, proof: p.proof };
+            state.jobs[jobId].updatedAt = timestamp;
+          } else {
+            state.jobs[jobId].status = 'closed';
+            state.jobs[jobId].closedReason = p.reason;
+            state.jobs[jobId].closureEvidence = p.evidence || { type: p.evidenceType, proof: p.proof };
+            state.jobs[jobId].closedAt = timestamp;
+            state.jobs[jobId].updatedAt = timestamp;
+          }
         }
         break;
       }
@@ -471,11 +498,20 @@ function reduceEvents(events, initialState = null) {
 
       case 'HEALTH_RECORDED': {
         const comp = p.component || 'system';
-        state.health[comp] = {
-          status: p.status,
-          message: p.message,
-          updatedAt: timestamp
-        };
+        if (comp === 'sources') {
+          if (!state.health.sources) state.health.sources = {};
+          state.health.sources._aggregate = {
+            status: p.status,
+            message: p.message,
+            updatedAt: timestamp
+          };
+        } else {
+          state.health[comp] = {
+            status: p.status,
+            message: p.message,
+            updatedAt: timestamp
+          };
+        }
         break;
       }
 

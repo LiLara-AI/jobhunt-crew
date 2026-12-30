@@ -170,21 +170,23 @@ suite.test('Step 3: Candidate confirms unconfirmed claim [C-01] via POST /api/de
 });
 
 suite.test('Step 4: Package drafted & approved -> Guardrail rejects submission without token', async assert => {
-  // Simulate scribe + inquisitor completing package to ready state
+  // Simulate scribe + inquisitor completing package to ready state with matching draftHash (v0.7.0 B1)
+  const { computeDraftHash } = require('../../lib/guardrails/readiness');
+  const roshnHash = computeDraftHash('Verified ROSHN CV draft', '');
   await ledger.appendEvent({
     event: 'DRAFT_GENERATED',
     actor: 'agent:scribe',
-    payload: { jobId: 'job_roshn_101', cvPath: 'cv.docx', coverLetterPath: 'cl.docx' }
+    payload: { jobId: 'job_roshn_101', cvText: 'Verified ROSHN CV draft', clText: '', cvPath: 'cv.docx', coverLetterPath: 'cl.docx', draftHash: roshnHash }
   });
   await ledger.appendEvent({
     event: 'CLAIMS_VERIFIED',
     actor: 'agent:inquisitor',
-    payload: { jobId: 'job_roshn_101', passed: true, violationsCount: 0 }
+    payload: { jobId: 'job_roshn_101', passed: true, violationsCount: 0, draftHash: roshnHash }
   });
   await ledger.appendEvent({
     event: 'BLIND_REVIEW_RECORDED',
     actor: 'agent:critic',
-    payload: { jobId: 'job_roshn_101', verdict: 'APPROVE', score: 4.8 }
+    payload: { jobId: 'job_roshn_101', verdict: 'APPROVE', score: 4.8, draftHash: roshnHash }
   });
   await replayLedger({ workspaceDir: tempWorkspace });
 

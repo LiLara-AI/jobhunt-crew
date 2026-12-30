@@ -35,6 +35,7 @@ class CareerDossier {
       summary: cand.summary || '',
       ...(cand.labelStatus ? { labelStatus: String(cand.labelStatus) } : {}),
       ...(cand.titleStatus ? { titleStatus: String(cand.titleStatus) } : {}),
+      ...(cand.currentTitleStatus ? { currentTitleStatus: String(cand.currentTitleStatus) } : {}),
       ...(cand.summaryStatus ? { summaryStatus: String(cand.summaryStatus) } : {}),
       ...(cand.skillsStatus ? { skillsStatus: String(cand.skillsStatus) } : {}),
       ...(cand.skillsPendingConfirmation === true ? { skillsPendingConfirmation: true } : {}),
@@ -346,13 +347,42 @@ class CareerDossier {
       };
     });
 
-    const confirmedEmployers = this.employers.filter(e => e && e.pendingConfirmation !== true && (!e.status || String(e.status).toUpperCase() === 'VERIFIED'));
-    const confirmedDegrees = this.degrees.filter(d => d && d.pendingConfirmation !== true && (!d.status || String(d.status).toUpperCase() === 'VERIFIED'));
+    const isRecordConfirmed = (r) => r && r.pendingConfirmation !== true && (!r.status || String(r.status).toUpperCase() === 'VERIFIED');
+    const confirmedEmployers = this.employers.filter(isRecordConfirmed);
+    const confirmedDegrees = this.degrees.filter(isRecordConfirmed);
+    const confirmedCerts = this.certifications.filter(isRecordConfirmed);
+    const quarantinedSkills = new Set(
+      (Array.isArray(this.skillsPendingConfirmation) ? this.skillsPendingConfirmation : [])
+        .map(s => String(s || '').toLowerCase())
+    );
+    const scrubbedSkills = {};
+    for (const [bucket, items] of Object.entries(this.skills || {})) {
+      if (Array.isArray(items)) {
+        scrubbedSkills[bucket] = items.filter(s => {
+          const low = String(s || '').toLowerCase();
+          if (/\[confirm\]/i.test(low) || quarantinedSkills.has(low)) return false;
+          if (this.skillsStatus && typeof this.skillsStatus === 'object' && this.skillsStatus[s] !== undefined) {
+            const st = String(this.skillsStatus[s]).trim().toUpperCase();
+            if (st !== 'VERIFIED' && st !== 'CONFIRMED') return false;
+          }
+          return true;
+        });
+      } else {
+        scrubbedSkills[bucket] = items;
+      }
+    }
+    const titleSt = this.candidate.currentTitleStatus || this.candidate.titleStatus;
+    const safeTitle = (titleSt && String(titleSt).toUpperCase() !== 'VERIFIED') || /\[confirm\]/i.test(String(this.candidate.currentTitle || ''))
+      ? ''
+      : this.candidate.currentTitle;
+    const safeSummary = (this.candidate.summaryStatus && String(this.candidate.summaryStatus).toUpperCase() !== 'VERIFIED') || /\[confirm\]/i.test(String(scrubbedSummary || ''))
+      ? ''
+      : scrubbedSummary;
     return {
       candidate: {
-        currentTitle: this.candidate.currentTitle,
+        currentTitle: safeTitle,
         location: this.candidate.location,
-        summary: scrubbedSummary
+        summary: safeSummary
       },
       employers: confirmedEmployers.map(e => ({
         name: e.name,
@@ -368,12 +398,12 @@ class CareerDossier {
         institution: d.institution,
         year: d.year
       })),
-      certifications: this.certifications.map(c => ({
+      certifications: confirmedCerts.map(c => ({
         name: c.name,
         issuer: c.issuer,
         year: c.year
       })),
-      skills: JSON.parse(JSON.stringify(this.skills))
+      skills: JSON.parse(JSON.stringify(scrubbedSkills))
     };
   }
 

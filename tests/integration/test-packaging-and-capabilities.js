@@ -180,7 +180,18 @@ function parseZipBuffer(buf) {
       throw new Error(`Unsupported compression method ${method} for entry ${name}`);
     }
 
-    const calculatedCrc = typeof zlib.crc32 === 'function' ? zlib.crc32(decompressed) >>> 0 : 0;
+    const calculatedCrc = typeof zlib.crc32 === 'function'
+      ? zlib.crc32(decompressed) >>> 0
+      : (packagerModule.DeterministicZipArchiver && typeof packagerModule.DeterministicZipArchiver.crc32 === 'function'
+        ? packagerModule.DeterministicZipArchiver.crc32(decompressed) >>> 0
+        : (() => {
+            let c = 0xFFFFFFFF;
+            for (let idx = 0; idx < decompressed.length; idx++) {
+              c ^= decompressed[idx];
+              for (let b = 0; b < 8; b++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+            }
+            return (c ^ 0xFFFFFFFF) >>> 0;
+          })());
     const mode = (extAttr >>> 16) & 0o777777;
 
     entries.push({

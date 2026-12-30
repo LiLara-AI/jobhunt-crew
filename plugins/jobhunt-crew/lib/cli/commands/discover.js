@@ -459,6 +459,9 @@ async function runDiscover(subcommand, rawArgs = []) {
         department: cand.department,
         compensation: cand.compensation,
         postedAt: cand.postedAt,
+        deadlineAt: cand.deadlineAt || cand.closingDate || cand.applicationDeadline || cand.deadline || undefined,
+        closingDate: cand.closingDate || cand.deadlineAt || cand.applicationDeadline || undefined,
+        deadlineEvidence: cand.deadlineEvidence || undefined,
         description: jdText(cand),
         postedAgeDays: cand.postedAt ? Math.max(0, Math.floor((Date.now() - new Date(cand.postedAt).getTime()) / 86400000)) : 0,
         rawPayload: cand.rawPayload

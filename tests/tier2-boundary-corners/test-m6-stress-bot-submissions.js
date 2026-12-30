@@ -91,6 +91,11 @@ async function run() {
         url: `https://example.com/jobs/stress-human-${i}`
       }
     });
+    const { computeDraftHash } = require('../../lib/guardrails/readiness');
+    const dHash = computeDraftHash(`Stress CV ${i}`, '');
+    await ledger.appendEvent({ event: 'DRAFT_GENERATED', actor: 'agent:scribe', payload: { jobId: jid, cvText: `Stress CV ${i}`, clText: '', draftHash: dHash } });
+    await ledger.appendEvent({ event: 'CLAIMS_VERIFIED', actor: 'agent:inquisitor', payload: { jobId: jid, passed: true, violationsCount: 0, violations: [], draftHash: dHash } });
+    await ledger.appendEvent({ event: 'BLIND_REVIEW_RECORDED', actor: 'agent:critic', payload: { jobId: jid, verdict: 'APPROVE', score: 4.5, draftHash: dHash } });
     await ledger.appendEvent({
       event: 'PACKAGE_MARKED_READY',
       actor: 'system',

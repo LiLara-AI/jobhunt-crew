@@ -104,6 +104,12 @@ test('Seal #1 A: MCP schemas omit inline property required, enforce containment,
     assert.equal(evalRes.sections.F.length, 1);
 
     // 6. Fail-closed MCP submit when CREW_HUMAN_SESSION_TOKEN unset, timingSafeEqual when set, token redacted in ledger
+    const fenceCv = 'Scaled Kubernetes clusters by 40%. [C-01]';
+    const { computeDraftHash } = require('../../lib/guardrails/readiness');
+    const fenceHash = computeDraftHash(fenceCv, '');
+    await server.appendLedgerEvent('DRAFT_GENERATED', { jobId: 'job_fence', cvText: fenceCv, clText: '', draftHash: fenceHash }, 'agent:scribe');
+    await server.appendLedgerEvent('CLAIMS_VERIFIED', { jobId: 'job_fence', passed: true, violationsCount: 0, violations: [], draftHash: fenceHash }, 'agent:inquisitor');
+    await server.appendLedgerEvent('BLIND_REVIEW_RECORDED', { jobId: 'job_fence', verdict: 'APPROVE', score: 4.5, draftHash: fenceHash }, 'agent:critic');
     await server.appendLedgerEvent('PACKAGE_MARKED_READY', {
       jobId: 'job_fence',
       claimVerification: { passed: true, violations: [] },

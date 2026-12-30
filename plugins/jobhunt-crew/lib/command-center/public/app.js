@@ -469,9 +469,23 @@
       const status = String(j.status || 'discovered').toLowerCase();
       byStatus[status] = (byStatus[status] || 0) + 1;
     });
-    const shortlisted = (byStatus.shortlisted || 0) + (byStatus.selected || 0);
-    const ready = (byStatus.ready || 0) + apps.filter(a => a.status === 'ready').length;
-    const submitted = (byStatus.submitted || 0) + (byStatus.applied || 0) + apps.filter(a => a.status === 'submitted').length;
+    const shortlistedIds = new Set();
+    const readyIds = new Set();
+    const submittedIds = new Set();
+    jobs.forEach(j => {
+      const s = String(j.status || 'discovered').toLowerCase();
+      if (s === 'shortlisted' || s === 'selected') shortlistedIds.add(j.id);
+      if (s === 'ready') readyIds.add(j.id);
+      if (s === 'submitted' || s === 'applied') submittedIds.add(j.id);
+    });
+    apps.forEach(a => {
+      const aid = a.jobId || a.id;
+      if (a.status === 'ready') readyIds.add(aid);
+      if (a.status === 'submitted' || a.confirmedByHuman === true) submittedIds.add(aid);
+    });
+    const shortlisted = shortlistedIds.size;
+    const ready = readyIds.size;
+    const submitted = submittedIds.size;
     const pct = (n, d) => (d ? Number(((n / d) * 100).toFixed(1)) : 0);
     return {
       byStatus, totalJobs: jobs.length, totalApplications: apps.length,

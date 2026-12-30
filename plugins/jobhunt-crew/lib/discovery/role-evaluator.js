@@ -309,9 +309,16 @@ function evaluateRole(input = {}) {
     ? input.skills
     : verifiedDossierSkills;
 
+  const candidateWorkAuth = input.candidateWorkAuth ||
+    (dossier.candidate && (dossier.candidate.workAuthorization || dossier.candidate.workAuth)) ||
+    preferences.candidateStatus ||
+    null;
+  const effectivePrefs = candidateWorkAuth && !preferences.candidateStatus
+    ? { ...preferences, candidateStatus: candidateWorkAuth }
+    : preferences;
   const scoreResult = JobScorer.scoreVacancy(
     { ...job, description: sanitizedJd },
-    preferences,
+    effectivePrefs,
     skills
   );
 
@@ -390,7 +397,7 @@ function evaluateRole(input = {}) {
   // Section G: Posting Legitimacy (never penalizes posting age!)
   const untrustedScan = detectPromptInjection(rawJd);
   const repost = detectRepostSignals(job, historyEvents);
-  const workAuth = extractWorkAuthSignals(rawJd, input.candidateWorkAuth || (dossier.candidate && dossier.candidate.workAuth) || null);
+  const workAuth = extractWorkAuthSignals(rawJd, candidateWorkAuth);
   const liveness = input.liveness && typeof input.liveness === 'object'
     ? input.liveness
     : { status: 'unknown', live: null, reason: 'not_checked', evidence: 'Live HTTP check not executed in offline evaluation.' };

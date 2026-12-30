@@ -8,6 +8,7 @@
 const engine = require('./engine');
 const dedup = require('./dedup');
 const untrustedContent = require('./untrusted-content');
+const readiness = require('./readiness');
 
 module.exports = {
   // Engine
@@ -28,6 +29,17 @@ module.exports = {
   validateApplicationReadiness: engine.validateApplicationReadiness,
   validateReadiness: engine.validateReadiness,
   VALID_CLOSURE_EVIDENCE_TYPES: engine.VALID_CLOSURE_EVIDENCE_TYPES,
+
+  // Shared Readiness & Draft-Hash Gate
+  PRIVILEGED_EVENTS: readiness.PRIVILEGED_EVENTS,
+  computeDraftHash: readiness.computeDraftHash,
+  computeCvTextHash: readiness.computeCvTextHash,
+  getEffectiveDraftHash: readiness.getEffectiveDraftHash,
+  matchesRegisteredDraft: readiness.matchesRegisteredDraft,
+  hashMatchesDraft: readiness.hashMatchesDraft,
+  evaluateApplicationReadiness: readiness.evaluateApplicationReadiness,
+  assertApplicationReadyForPack: readiness.assertApplicationReadyForPack,
+  assertApplicationReadyForSubmit: readiness.assertApplicationReadyForSubmit,
 
   // Dedup & Normalizer
   normalizeJobUrl: dedup.normalizeJobUrl,

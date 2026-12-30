@@ -328,6 +328,12 @@ const ENGINE_TARGETS = [
   'skills',
   'rules',
   '.claude-plugin',
+  '.codex-plugin',
+  '.cursor-plugin',
+  'CLAUDE.md',
+  'CODEX.md',
+  'GEMINI.md',
+  'KIMI.md',
   'plugin.json',
   'mcp_config.json',
   'gemini-extension.json',
@@ -339,6 +345,7 @@ const ENGINE_TARGETS = [
   'LICENSE',
   'NOTICE',
   'README.md',
+  'README.ar.md',
   'package.json',
   '.pii-denylist.example'
 ];

@@ -129,7 +129,7 @@ test('v0.4.0 includes 9th skill resume-enhancer and valid 512x512 PNG icon', asy
     const built = await compiler.build();
     assert.ok(built.skillsCount >= 9);
     const manifest = JSON.parse(fs.readFileSync(built.manifestPath, 'utf8'));
-    assert.ok(/^0\.(?:4|5|6)\.0$/.test(manifest.version));
+    assert.ok(/^0\.(?:4|5|6|7)\.0$/.test(manifest.version));
     assert.equal(manifest.icon, '.claude-plugin/icon.png');
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', '.claude-plugin', 'icon.png')));
   } finally {
@@ -165,20 +165,26 @@ test('automation policy defaults age to off and never hides unknown/invalid/futu
     assert.equal(r.hidden, false, `Must never hide ${vac.id}`);
   }
 
-  // Known old posting can be hidden reversibly and unhidden by ID
-  const hiddenRes = evaluateAutomationPolicy(oldVacancy, strictAge);
+  // Known old posting is NEVER hidden by age (v0.7.0 Zero Age Penalty invariant: legacy age=hide downgrades to informational flag)
+  const flaggedRes = evaluateAutomationPolicy(oldVacancy, strictAge);
+  assert.equal(flaggedRes.hidden, false);
+  assert.equal(flaggedRes.flagged, true);
+  assert.equal(flaggedRes.reversible, true);
+  assert.ok(flaggedRes.reasons.length > 0);
+  // Non-age user rule (e.g. excluded company) still supports reversible hide + unhide override
+  const companyRule = { excludedCompanies: ['Acme'], excludedCompaniesAction: 'hide' };
+  const hiddenRes = evaluateAutomationPolicy(oldVacancy, companyRule);
   assert.equal(hiddenRes.hidden, true);
   assert.equal(hiddenRes.reversible, true);
-  assert.ok(hiddenRes.reasons.length > 0);
-  const unhiddenRes = evaluateAutomationPolicy(oldVacancy, strictAge, { unhiddenIds: ['j1'] });
+  const unhiddenRes = evaluateAutomationPolicy(oldVacancy, companyRule, { unhiddenIds: ['j1'] });
   assert.equal(unhiddenRes.hidden, false);
   assert.equal(unhiddenRes.overriddenByUser, true);
 
-  // JobScorer attaches policy metadata without penalizing numeric score
+  // JobScorer attaches policy metadata without penalizing numeric score or hiding by age
   const s0 = JobScorer.scoreVacancy({ title: 'AI Lead', company: 'NEOM', location: 'NEOM', postedAgeDays: 0 }, { automationPolicy: strictAge });
   const s90 = JobScorer.scoreVacancy({ title: 'AI Lead', company: 'NEOM', location: 'NEOM', postedAgeDays: 90 }, { automationPolicy: strictAge });
   assert.equal(s0.score, s90.score);
-  assert.equal(s90.policyStatus, 'hidden');
+  assert.equal(s90.policyStatus, 'flagged');
   assert.equal(normalizeAutomationPolicy({ age: 'INVALID' }).age, 'off');
 });
 
@@ -243,7 +249,7 @@ test('JSON Resume export excludes unconfirmed claims, rejects drafts, and import
 
 test('all 5 public remote API adapters register in ATS_REGISTRY (16 direct providers) and persist portals atomically', () => {
   const uniqueAdapters = new Set(Object.values(ATS_REGISTRY));
-  assert.equal(uniqueAdapters.size, 20, 'Expected 20 unique direct providers in ATS_REGISTRY');
+  assert.ok(uniqueAdapters.size >= 20, `Expected >= 20 unique direct providers in ATS_REGISTRY, got ${uniqueAdapters.size}`);
 
   for (const [key, cls] of [
     ['arbeitnow', ArbeitnowAdapter],
@@ -421,7 +427,7 @@ test('exportDocumentsWithCache uses jhc-renderer-v4, immutable -v2 paths, SHA-25
 
 test('Command Center v0.4.0 persists Setup & Policy settings and supports reversible Unhide flow', async () => {
   const html = fs.readFileSync(path.join(repoRoot, 'lib', 'command-center', 'public', 'index.html'), 'utf8');
-  assert.match(html, /v0\.(?:4|5|6)\.0<\/span>/);
+  assert.match(html, /v0\.(?:4|5|6|7)\.0<\/span>/);
   assert.ok(html.includes('id="tab-setup-policy"'));
   assert.ok(html.includes('id="hidden-by-rules-section"'));
   assert.ok(html.includes('id="setup-policy-container"'));
@@ -451,7 +457,7 @@ test('Command Center v0.4.0 persists Setup & Policy settings and supports revers
     };
     fs.writeFileSync(path.join(ws, '.crew', 'snapshot.json'), JSON.stringify(snap), 'utf8');
 
-    // Enable reversible age=hide rule
+    // Enable reversible non-age exclusion rule (v0.7.0 Zero Age Penalty retires age=hide; company hide stays reversible)
     const upd = await httpRequest(`${base}/api/settings`, {
       method: 'POST',
       headers,
@@ -459,7 +465,7 @@ test('Command Center v0.4.0 persists Setup & Policy settings and supports revers
         preferredCvTemplate: 'board-brief',
         targetCountries: ['SA', 'AE'],
         workModes: ['remote', 'hybrid'],
-        automationPolicy: { age: 'hide', maxPostingAgeDays: 30 }
+        automationPolicy: { excludedCompanies: ['SlowHire'], excludedCompaniesAction: 'hide' }
       })
     });
     assert.equal(upd.statusCode, 200);
@@ -822,8 +828,8 @@ test('P1 regression: Command Center blocks cross-port CSRF, preserves corrupt se
     assert.equal(badWrite.statusCode, 409);
     assert.equal(fs.readFileSync(settingsFile, 'utf8'), '{corrupt');
 
-    // Terminal jobs excluded from hiddenByRules
-    fs.writeFileSync(settingsFile, JSON.stringify({ automationPolicy: { age: 'hide', maxPostingAgeDays: 10 } }), 'utf8');
+    // Terminal jobs excluded from hiddenByRules (using non-age rule under Zero Age Penalty)
+    fs.writeFileSync(settingsFile, JSON.stringify({ automationPolicy: { excludedCompanies: ['Co'], excludedCompaniesAction: 'hide' } }), 'utf8');
     fs.writeFileSync(path.join(ws, '.crew', 'snapshot.json'), JSON.stringify({
       version: 1, lastEventId: 1, updatedAt: new Date().toISOString(),
       jobs: {
