@@ -770,7 +770,7 @@ suite.test('5.1 Oversized payload exceeding 1MB limit is blocked (connection ter
     });
     statusCode = res.statusCode;
   } catch (err) {
-    if (err.code === 'ECONNRESET' || (err.message && err.message.includes('socket hang up')) || (err.message && err.message.includes('ECONNRESET'))) {
+    if (err.code === 'ECONNRESET' || err.code === 'EPIPE' || (err.message && (err.message.includes('socket hang up') || err.message.includes('ECONNRESET') || err.message.includes('EPIPE')))) {
       threwConnReset = true;
     } else {
       throw err;
