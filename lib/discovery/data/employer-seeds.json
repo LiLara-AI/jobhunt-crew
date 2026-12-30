@@ -1,0 +1,1239 @@
+{
+  "version": 1,
+  "description": "Curated clean-room offline public ATS employer seed registry (live HTTP-200 verified entries carry ISO verifiedAt; rate-limited entries retain null).",
+  "seeds": [
+    {
+      "name": "Stripe",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "stripe",
+      "url": "https://boards.greenhouse.io/stripe",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Anthropic",
+      "region": "US",
+      "sector": "AI",
+      "ats": "greenhouse",
+      "slug": "anthropic",
+      "url": "https://boards.greenhouse.io/anthropic",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "GitLab",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "gitlab",
+      "url": "https://boards.greenhouse.io/gitlab",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Datadog",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "datadog",
+      "url": "https://boards.greenhouse.io/datadog",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Cloudflare",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "cloudflare",
+      "url": "https://boards.greenhouse.io/cloudflare",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Airbnb",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "airbnb",
+      "url": "https://boards.greenhouse.io/airbnb",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Coinbase",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "coinbase",
+      "url": "https://boards.greenhouse.io/coinbase",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Robinhood",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "robinhood",
+      "url": "https://boards.greenhouse.io/robinhood",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Figma",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "figma",
+      "url": "https://boards.greenhouse.io/figma",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Airtable",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "airtable",
+      "url": "https://boards.greenhouse.io/airtable",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Brex",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "brex",
+      "url": "https://boards.greenhouse.io/brex",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Scale AI",
+      "region": "US",
+      "sector": "AI",
+      "ats": "greenhouse",
+      "slug": "scaleai",
+      "url": "https://boards.greenhouse.io/scaleai",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Databricks",
+      "region": "US",
+      "sector": "AI",
+      "ats": "greenhouse",
+      "slug": "databricks",
+      "url": "https://boards.greenhouse.io/databricks",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Vercel",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "vercel",
+      "url": "https://boards.greenhouse.io/vercel",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Elastic",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "elastic",
+      "url": "https://boards.greenhouse.io/elastic",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Grafana Labs",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "grafanalabs",
+      "url": "https://boards.greenhouse.io/grafanalabs",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "MongoDB",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "mongodb",
+      "url": "https://boards.greenhouse.io/mongodb",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Twilio",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "twilio",
+      "url": "https://boards.greenhouse.io/twilio",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Reddit",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "reddit",
+      "url": "https://boards.greenhouse.io/reddit",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Dropbox",
+      "region": "REMOTE",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "dropbox",
+      "url": "https://boards.greenhouse.io/dropbox",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Instacart",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "instacart",
+      "url": "https://boards.greenhouse.io/instacart",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Lyft",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "lyft",
+      "url": "https://boards.greenhouse.io/lyft",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Pinterest",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "pinterest",
+      "url": "https://boards.greenhouse.io/pinterest",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Discord",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "discord",
+      "url": "https://boards.greenhouse.io/discord",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Samsara",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "samsara",
+      "url": "https://boards.greenhouse.io/samsara",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Okta",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "okta",
+      "url": "https://boards.greenhouse.io/okta",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Cockroach Labs",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "cockroachlabs",
+      "url": "https://boards.greenhouse.io/cockroachlabs",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Rubrik",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "rubrik",
+      "url": "https://boards.greenhouse.io/rubrik",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Asana",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "asana",
+      "url": "https://boards.greenhouse.io/asana",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Webflow",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "webflow",
+      "url": "https://boards.greenhouse.io/webflow",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "LaunchDarkly",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "launchdarkly",
+      "url": "https://boards.greenhouse.io/launchdarkly",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "PlanetScale",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "planetscale",
+      "url": "https://boards.greenhouse.io/planetscale",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Gusto",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "gusto",
+      "url": "https://boards.greenhouse.io/gusto",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Affirm",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "affirm",
+      "url": "https://boards.greenhouse.io/affirm",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Chime",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "chime",
+      "url": "https://boards.greenhouse.io/chime",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Adyen",
+      "region": "NL",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "adyen",
+      "url": "https://boards.greenhouse.io/adyen",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Monzo",
+      "region": "GB",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "monzo",
+      "url": "https://boards.greenhouse.io/monzo",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Deliveroo",
+      "region": "GB",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "deliveroo",
+      "url": "https://boards.greenhouse.io/deliveroo",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "N26",
+      "region": "DE",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "n26",
+      "url": "https://boards.greenhouse.io/n26",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Celonis",
+      "region": "DE",
+      "sector": "AI",
+      "ats": "greenhouse",
+      "slug": "celonis",
+      "url": "https://boards.greenhouse.io/celonis",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Contentful",
+      "region": "DE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "contentful",
+      "url": "https://boards.greenhouse.io/contentful",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Tamara",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "tamara",
+      "url": "https://boards.greenhouse.io/tamara",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Careem",
+      "region": "AE",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "careem",
+      "url": "https://boards.greenhouse.io/careem",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Sourcegraph",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "sourcegraph91",
+      "url": "https://boards.greenhouse.io/sourcegraph91",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Canonical",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "canonical",
+      "url": "https://boards.greenhouse.io/canonical",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Wikimedia Foundation",
+      "region": "REMOTE",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "wikimedia",
+      "url": "https://boards.greenhouse.io/wikimedia",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "OpenAI",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "openai",
+      "url": "https://jobs.ashbyhq.com/openai",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Linear",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "linear",
+      "url": "https://jobs.ashbyhq.com/linear",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Notion",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "ashby",
+      "slug": "notion",
+      "url": "https://jobs.ashbyhq.com/notion",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Ramp",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "ashby",
+      "slug": "ramp",
+      "url": "https://jobs.ashbyhq.com/ramp",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Perplexity",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "perplexity",
+      "url": "https://jobs.ashbyhq.com/perplexity",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Cohere",
+      "region": "CA",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "cohere",
+      "url": "https://jobs.ashbyhq.com/cohere",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Replit",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "replit",
+      "url": "https://jobs.ashbyhq.com/replit",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Supabase",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "supabase",
+      "url": "https://jobs.ashbyhq.com/supabase",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "PostHog",
+      "region": "REMOTE",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "posthog",
+      "url": "https://jobs.ashbyhq.com/posthog",
+      "verifiedAt": null
+    },
+    {
+      "name": "Airwallex",
+      "region": "SG",
+      "sector": "Fintech",
+      "ats": "ashby",
+      "slug": "airwallex",
+      "url": "https://jobs.ashbyhq.com/airwallex",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "LangChain",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "langchain",
+      "url": "https://jobs.ashbyhq.com/langchain",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "ElevenLabs",
+      "region": "GB",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "elevenlabs",
+      "url": "https://jobs.ashbyhq.com/elevenlabs",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Modal",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "modal",
+      "url": "https://jobs.ashbyhq.com/modal",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Lean Technologies",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "ashby",
+      "slug": "leantech",
+      "url": "https://jobs.ashbyhq.com/leantech",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Zapier",
+      "region": "REMOTE",
+      "sector": "Tech",
+      "ats": "ashby",
+      "slug": "zapier",
+      "url": "https://jobs.ashbyhq.com/zapier",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Synthesia",
+      "region": "GB",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "synthesia",
+      "url": "https://jobs.ashbyhq.com/synthesia",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Sentry",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "sentry",
+      "url": "https://jobs.ashbyhq.com/sentry",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Harvey",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "harvey",
+      "url": "https://jobs.ashbyhq.com/harvey",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Sierra",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "sierra",
+      "url": "https://jobs.ashbyhq.com/sierra",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Spotify",
+      "region": "SE",
+      "sector": "Tech",
+      "ats": "lever",
+      "slug": "spotify",
+      "url": "https://jobs.lever.co/spotify",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Palantir",
+      "region": "US",
+      "sector": "AI",
+      "ats": "lever",
+      "slug": "palantir",
+      "url": "https://jobs.lever.co/palantir",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Wealthsimple",
+      "region": "CA",
+      "sector": "Fintech",
+      "ats": "lever",
+      "slug": "wealthsimple",
+      "url": "https://jobs.lever.co/wealthsimple",
+      "verifiedAt": null
+    },
+    {
+      "name": "Zoox",
+      "region": "US",
+      "sector": "AI",
+      "ats": "lever",
+      "slug": "zoox",
+      "url": "https://jobs.lever.co/zoox",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Qonto",
+      "region": "FR",
+      "sector": "Fintech",
+      "ats": "lever",
+      "slug": "qonto",
+      "url": "https://jobs.lever.co/qonto",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Pigment",
+      "region": "FR",
+      "sector": "Tech",
+      "ats": "lever",
+      "slug": "pigment",
+      "url": "https://jobs.lever.co/pigment",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Heetch",
+      "region": "FR",
+      "sector": "Tech",
+      "ats": "lever",
+      "slug": "heetch",
+      "url": "https://jobs.lever.co/heetch",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Salla",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "salla",
+      "url": "https://apply.workable.com/salla/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Foodics",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "foodics",
+      "url": "https://apply.workable.com/foodics/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Zid",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "zid",
+      "url": "https://apply.workable.com/zid/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Unifonic",
+      "region": "SA",
+      "sector": "Cloud/DevTools",
+      "ats": "workable",
+      "slug": "unifonic",
+      "url": "https://apply.workable.com/unifonic/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Nana",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "nana",
+      "url": "https://apply.workable.com/nana/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Jahez",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "jahez",
+      "url": "https://apply.workable.com/jahez/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Mozn",
+      "region": "SA",
+      "sector": "AI",
+      "ats": "workable",
+      "slug": "mozn",
+      "url": "https://apply.workable.com/mozn/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Lucidya",
+      "region": "SA",
+      "sector": "AI",
+      "ats": "workable",
+      "slug": "lucidya",
+      "url": "https://apply.workable.com/lucidya/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Qoyod",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "qoyod",
+      "url": "https://apply.workable.com/qoyod/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Hala",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "hala",
+      "url": "https://apply.workable.com/hala/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Geidea",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "geidea",
+      "url": "https://apply.workable.com/geidea/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Kitopi",
+      "region": "AE",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "kitopi",
+      "url": "https://apply.workable.com/kitopi/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Yassir",
+      "region": "AE",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "yassir",
+      "url": "https://apply.workable.com/yassir/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Paymob",
+      "region": "EG",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "paymob",
+      "url": "https://apply.workable.com/paymob/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Swvl",
+      "region": "AE",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "swvl",
+      "url": "https://apply.workable.com/swvl/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Bosch",
+      "region": "DE",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "BoschGroup",
+      "url": "https://jobs.smartrecruiters.com/BoschGroup",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Visa",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "smartrecruiters",
+      "slug": "Visa",
+      "url": "https://jobs.smartrecruiters.com/Visa",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "IKEA",
+      "region": "SE",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "IKEA",
+      "url": "https://jobs.smartrecruiters.com/IKEA",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "LinkedIn",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "smartrecruiters",
+      "slug": "LinkedIn3",
+      "url": "https://jobs.smartrecruiters.com/LinkedIn3",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Skechers",
+      "region": "US",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "Skechers",
+      "url": "https://jobs.smartrecruiters.com/Skechers",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Frasers Group",
+      "region": "GB",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "FrasersGroup",
+      "url": "https://jobs.smartrecruiters.com/FrasersGroup",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Publicis Groupe",
+      "region": "FR",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "PublicisGroupe",
+      "url": "https://jobs.smartrecruiters.com/PublicisGroupe",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Eurofins",
+      "region": "FR",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "Eurofins",
+      "url": "https://jobs.smartrecruiters.com/Eurofins",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Salesforce",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "workday",
+      "slug": "salesforce",
+      "url": "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Nvidia",
+      "region": "US",
+      "sector": "AI",
+      "ats": "workday",
+      "slug": "nvidia",
+      "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+      "verifiedAt": null
+    },
+    {
+      "name": "Adobe",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "workday",
+      "slug": "adobe",
+      "url": "https://adobe.wd5.myworkdayjobs.com/external_experienced",
+      "verifiedAt": null
+    },
+    {
+      "name": "PayPal",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "workday",
+      "slug": "paypal",
+      "url": "https://paypal.wd1.myworkdayjobs.com/jobs",
+      "verifiedAt": null
+    },
+    {
+      "name": "Mastercard",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "workday",
+      "slug": "mastercard",
+      "url": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers",
+      "verifiedAt": null
+    },
+    {
+      "name": "Cisco",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "workday",
+      "slug": "cisco",
+      "url": "https://cisco.wd5.myworkdayjobs.com/Cisco_Careers",
+      "verifiedAt": null
+    },
+    {
+      "name": "Workday",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "workday",
+      "slug": "workday",
+      "url": "https://workday.wd5.myworkdayjobs.com/Workday",
+      "verifiedAt": null
+    },
+    {
+      "name": "NEOM",
+      "region": "SA",
+      "sector": "Giga-Project",
+      "ats": "oracle",
+      "slug": "neom",
+      "url": "https://fa-exjp-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Red Sea Global",
+      "region": "SA",
+      "sector": "Giga-Project",
+      "ats": "oracle",
+      "slug": "redseaglobal",
+      "url": "https://fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Qiddiya",
+      "region": "SA",
+      "sector": "Giga-Project",
+      "ats": "oracle",
+      "slug": "qiddiya",
+      "url": "https://fa-eury-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "ROSHN",
+      "region": "SA",
+      "sector": "Giga-Project",
+      "ats": "oracle",
+      "slug": "roshn",
+      "url": "https://fa-eoxw-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": null
+    },
+    {
+      "name": "Diriyah Company",
+      "region": "SA",
+      "sector": "Giga-Project",
+      "ats": "oracle",
+      "slug": "diriyah",
+      "url": "https://fa-eucn-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": null
+    },
+    {
+      "name": "Ma'aden",
+      "region": "SA",
+      "sector": "Enterprise",
+      "ats": "oracle",
+      "slug": "maaden",
+      "url": "https://fa-ewgk-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Majid Al Futtaim",
+      "region": "AE",
+      "sector": "Enterprise",
+      "ats": "oracle",
+      "slug": "maf",
+      "url": "https://fa-epcd-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": null
+    },
+    {
+      "name": "Emirates NBD",
+      "region": "AE",
+      "sector": "Fintech",
+      "ats": "oracle",
+      "slug": "emiratesnbd",
+      "url": "https://fa-eqkj-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+      "verifiedAt": null
+    },
+    {
+      "name": "Duolingo",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "duolingo",
+      "url": "https://boards.greenhouse.io/duolingo",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Hex",
+      "region": "US",
+      "sector": "AI",
+      "ats": "ashby",
+      "slug": "hex",
+      "url": "https://jobs.ashbyhq.com/hex",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Vanta",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "vanta",
+      "url": "https://jobs.ashbyhq.com/vanta",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Stytch",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "stytch",
+      "url": "https://jobs.ashbyhq.com/stytch",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Plaid",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "ashby",
+      "slug": "plaid",
+      "url": "https://jobs.ashbyhq.com/plaid",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Render",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "render",
+      "url": "https://jobs.ashbyhq.com/render",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Temporal",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "ashby",
+      "slug": "temporal",
+      "url": "https://jobs.ashbyhq.com/temporal",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Square",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "smartrecruiters",
+      "slug": "Square",
+      "url": "https://jobs.smartrecruiters.com/Square",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Intercom",
+      "region": "IE",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "intercom",
+      "url": "https://boards.greenhouse.io/intercom",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Wise",
+      "region": "GB",
+      "sector": "Fintech",
+      "ats": "smartrecruiters",
+      "slug": "Wise",
+      "url": "https://jobs.smartrecruiters.com/Wise",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Bupa Arabia",
+      "region": "SA",
+      "sector": "Enterprise",
+      "ats": "smartrecruiters",
+      "slug": "BupaArabia",
+      "url": "https://jobs.smartrecruiters.com/BupaArabia",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Property Finder",
+      "region": "AE",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "propertyfinder",
+      "url": "https://apply.workable.com/propertyfinder/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Tabby",
+      "region": "AE",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "tabby",
+      "url": "https://apply.workable.com/tabby/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Flow",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "flow",
+      "url": "https://apply.workable.com/flow/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Flynas",
+      "region": "SA",
+      "sector": "Enterprise",
+      "ats": "workable",
+      "slug": "flynas",
+      "url": "https://apply.workable.com/flynas/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Sary",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "sary",
+      "url": "https://apply.workable.com/sary/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Lendo",
+      "region": "SA",
+      "sector": "Fintech",
+      "ats": "workable",
+      "slug": "lendo",
+      "url": "https://apply.workable.com/lendo/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Klaviyo",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "klaviyo",
+      "url": "https://boards.greenhouse.io/klaviyo",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Checkr",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "checkr",
+      "url": "https://boards.greenhouse.io/checkr",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Flexport",
+      "region": "US",
+      "sector": "Enterprise",
+      "ats": "greenhouse",
+      "slug": "flexport",
+      "url": "https://boards.greenhouse.io/flexport",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Anduril",
+      "region": "US",
+      "sector": "Enterprise",
+      "ats": "greenhouse",
+      "slug": "andurilindustries",
+      "url": "https://boards.greenhouse.io/andurilindustries",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Mercury",
+      "region": "US",
+      "sector": "Fintech",
+      "ats": "greenhouse",
+      "slug": "mercury",
+      "url": "https://boards.greenhouse.io/mercury",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Roku",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "roku",
+      "url": "https://boards.greenhouse.io/roku",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Lattice",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "lattice",
+      "url": "https://boards.greenhouse.io/lattice",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Braze",
+      "region": "US",
+      "sector": "Cloud/DevTools",
+      "ats": "greenhouse",
+      "slug": "braze",
+      "url": "https://boards.greenhouse.io/braze",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "Mrsool",
+      "region": "SA",
+      "sector": "Tech",
+      "ats": "workable",
+      "slug": "mrsool",
+      "url": "https://apply.workable.com/mrsool/",
+      "verifiedAt": "2026-12-30"
+    },
+    {
+      "name": "DoorDash",
+      "region": "US",
+      "sector": "Tech",
+      "ats": "greenhouse",
+      "slug": "doordashusa",
+      "url": "https://boards.greenhouse.io/doordashusa",
+      "verifiedAt": "2026-12-30"
+    }
+  ]
+}

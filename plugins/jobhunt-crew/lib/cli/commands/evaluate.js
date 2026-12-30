@@ -1,0 +1,148 @@
+'use strict';
+
+/**
+ * JobHunt Crew — CLI Role Evaluation Command (Sections A–H)
+ *
+ * Usage:
+ *   crew evaluate [--url <u> | --file <f> | --text <t>] [--company <c>] [--title <t>]
+ *                 [--location <l>] [--dossier <d>] [--check-live] [--json] [--out <path>]
+ *                 [--workspace <dir>]
+ *
+ * @module lib/cli/commands/evaluate
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { parseArgs, resolveWorkspace } = require('../shared');
+const { ensureContainedPath } = require('./json-resume');
+const { evaluateRole, formatEvaluationMarkdown } = require('../../discovery/role-evaluator');
+const { verifyPostingLiveness } = require('../../discovery/posting-signals');
+const { safeFetchPublicUrl } = require('../../discovery/portal-discovery');
+const { sanitizeUntrustedText } = require('../../guardrails/untrusted-content');
+const { EventLedger } = require('../../ledger/ledger');
+
+function loadOptionalDossier(workspaceDir, explicitPath) {
+  if (explicitPath) {
+    const safeDossier = ensureContainedPath(workspaceDir, explicitPath, { allowCrewDir: true, forWrite: false });
+    if (!fs.existsSync(safeDossier)) throw new Error(`Dossier file not found: ${safeDossier}`);
+    return JSON.parse(fs.readFileSync(safeDossier, 'utf8'));
+  }
+  const candidates = [
+    path.join(workspaceDir, '.crew', 'dossier.json'),
+    path.join(workspaceDir, 'dossier.json')
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) {
+      const safe = ensureContainedPath(workspaceDir, c, { allowCrewDir: true, forWrite: false });
+      return JSON.parse(fs.readFileSync(safe, 'utf8'));
+    }
+  }
+  return {};
+}
+
+async function runEvaluate(rawArgs = []) {
+  const { flags } = parseArgs(rawArgs);
+  const workspaceDir = resolveWorkspace(flags);
+  const isJson = Boolean(flags.json);
+
+  let jdText = '';
+  if (flags.file) {
+    const safeIn = ensureContainedPath(workspaceDir, String(flags.file), { allowCrewDir: true, forWrite: false });
+    if (!fs.existsSync(safeIn)) {
+      console.error(`[ERROR] Input file not found: ${safeIn}`);
+      return 1;
+    }
+    jdText = fs.readFileSync(safeIn, 'utf8');
+  } else if (flags.text) {
+    jdText = String(flags.text);
+  }
+
+  let liveness = null;
+  if (flags.url && !jdText) {
+    try {
+      const fetched = await safeFetchPublicUrl(String(flags.url));
+      if (fetched && fetched.statusCode >= 200 && fetched.statusCode < 300 && fetched.body) {
+        jdText = sanitizeUntrustedText(String(fetched.body))
+          .replace(/<\s*(?:br\s*\/?|\/(?:p|li|h[1-6]|div|tr|section|article))\s*>/gi, '\n')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/[ \t]+/g, ' ')
+          .replace(/[ \t]*\n[ \t]*/g, '\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+          .slice(0, 100000);
+      }
+    } catch (_) {}
+  }
+  if (flags.url && flags['check-live'] === true) {
+    liveness = await verifyPostingLiveness(String(flags.url));
+  }
+
+  let dossier = {};
+  try {
+    dossier = loadOptionalDossier(workspaceDir, flags.dossier);
+  } catch (err) {
+    console.error(`[ERROR] ${err.message}`);
+    return 1;
+  }
+
+  let storiesFromDisk = null;
+  try {
+    const storiesPath = path.join(workspaceDir, '.crew', 'stories.json');
+    if (fs.existsSync(storiesPath)) {
+      const parsed = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+      if (Array.isArray(parsed)) storiesFromDisk = parsed;
+    }
+  } catch (_) {}
+  const evalDossier = storiesFromDisk
+    ? { ...dossier, stories: [...(Array.isArray(dossier.stories) ? dossier.stories : []), ...storiesFromDisk] }
+    : dossier;
+
+  let historyEvents = [];
+  const ledgerPath = path.join(workspaceDir, '.crew', 'ledger.jsonl');
+  if (fs.existsSync(ledgerPath)) {
+    try {
+      const ledger = new EventLedger({ workspaceDir, ledgerPath });
+      historyEvents = ledger.readEvents({ event: 'JOB_DISCOVERED' });
+    } catch (_) {}
+  }
+
+  const job = {
+    title: flags.title || (flags.file ? path.basename(String(flags.file), path.extname(String(flags.file))) : 'Target Role'),
+    company: flags.company || 'Unknown',
+    location: flags.location || 'Unknown',
+    url: flags.url || '',
+    jdText
+  };
+
+  const report = evaluateRole({
+    job,
+    dossier: evalDossier,
+    preferences: dossier.preferences,
+    historyEvents,
+    liveness
+  });
+
+  const output = isJson ? JSON.stringify(report, null, 2) + '\n' : formatEvaluationMarkdown(report);
+
+  if (flags.out) {
+    const ext = path.extname(String(flags.out)).toLowerCase() || (isJson ? '.json' : '.md');
+    if (ext !== '.json' && ext !== '.md' && ext !== '.txt') {
+      console.error(`[ERROR] Output extension must be .json, .md, or .txt (got "${ext}")`);
+      return 1;
+    }
+    const safeOut = ensureContainedPath(workspaceDir, String(flags.out), {
+      forWrite: true,
+      allowedExtensions: ['.json', '.md', '.txt']
+    });
+    fs.mkdirSync(path.dirname(safeOut), { recursive: true });
+    // Exclusive write ('wx') so existing evaluation files are never silently clobbered.
+    fs.writeFileSync(safeOut, output, { encoding: 'utf8', flag: 'wx' });
+    console.log(JSON.stringify({ ok: true, outPath: safeOut, recommendation: report.sections.H.recommendation }, null, 2));
+    return 0;
+  }
+
+  process.stdout.write(output);
+  return 0;
+}
+
+module.exports = { runEvaluate };

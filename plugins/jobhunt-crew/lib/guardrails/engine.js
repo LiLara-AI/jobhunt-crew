@@ -18,9 +18,13 @@ const VALID_CLOSURE_EVIDENCE_TYPES = new Set([
   // Lowercase aliases for backward compatibility with existing tests
   'http_404',
   'http_410',
+  'http_status_404',
+  'http_status_410',
   'explicit_closure_notice',
   'passed_deadline',
-  'direct_rejection_email'
+  'direct_rejection_email',
+  'position_filled',
+  'POSITION_FILLED'
 ]);
 
 const AGE_PENALTY_INDICATORS = [
@@ -28,6 +32,7 @@ const AGE_PENALTY_INDICATORS = [
   'age_limit',
   'age',
   'stale',
+  'stale_age',
   'old_listing',
   'days_old',
   'older_than_30',
@@ -38,6 +43,26 @@ const AGE_PENALTY_INDICATORS = [
   'listing_age',
   'too_old'
 ];
+
+const AGE_CLOSURE_REASONS = Object.freeze(new Set(['stale_age', 'days_old', 'age', 'age_limit', 'posting_age']));
+const EXTRA_AGE_CLOSURE_REASONS = Object.freeze(new Set(['old_listing', 'aged_out', 'staleness', 'days']));
+const OUTCOME_LIFECYCLE_STAGES = Object.freeze(new Set(['withdrawn', 'interview', 'replied', 'rejected', 'offer', 'screen']));
+
+function normalizeEventToken(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).join('_');
+}
+
+function isDisallowedAgeReason(raw) {
+  if (typeof raw !== 'string') return false;
+  const key = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('_');
+  return key !== '' && (AGE_CLOSURE_REASONS.has(key) || EXTRA_AGE_CLOSURE_REASONS.has(key) || AGE_PENALTY_INDICATORS.includes(key));
+}
+
+const INVALID_AGE_CLOSURE_REASONS = AGE_CLOSURE_REASONS;
+const VALID_OUTCOME_STAGES = OUTCOME_LIFECYCLE_STAGES;
+const canonicalizeEventName = normalizeEventToken;
+const isAgeClosureReason = isDisallowedAgeReason;
 
 const OPERATING_MODES = Object.freeze({
   'autopilot-to-gate': Object.freeze({
@@ -471,16 +496,16 @@ class GuardrailEngine {
   static validateSubmission(actor, jobId = null, token = null) {
     if (!actor || typeof actor !== 'string') {
       throw new Error(
-        'GUARDRAIL_VIOLATION: Automated actors (agent:*) are strictly forbidden from submitting job applications. Only verified human users may authorize submissions.'
+        'GUARDRAIL_VIOLATION: Automated actors (agent:*) are strictly forbidden from submitting job applications. Application submission is strictly restricted to human users.'
       );
     }
 
-    const trimmedActor = actor.trim();
-    const isHuman = trimmedActor === 'human' || trimmedActor.startsWith('human:');
+    const trimmedActor = actor.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g, '').trim();
+    const isHuman = trimmedActor === 'human' || (trimmedActor.startsWith('human:') && trimmedActor.slice('human:'.length).trim().length > 0);
 
     if (!isHuman) {
       throw new Error(
-        'GUARDRAIL_VIOLATION: Automated actors (agent:*) are strictly forbidden from submitting job applications. Only verified human users may authorize submissions.'
+        'GUARDRAIL_VIOLATION: Automated actors (agent:*) are strictly forbidden from submitting job applications. Application submission is strictly restricted to human users.'
       );
     }
 
@@ -562,6 +587,8 @@ class GuardrailEngine {
 
     if (
       isAgeAttempt ||
+      isAgeClosureReason(reasonText) ||
+      isAgeClosureReason(normType) ||
       AGE_PENALTY_INDICATORS.includes(lowerType) ||
       AGE_PENALTY_REGEX.test(reasonText) ||
       AGE_PENALTY_REGEX.test(normType) ||
@@ -678,6 +705,10 @@ module.exports = {
   DEFAULT_OPERATING_MODE,
   DEFAULT_AUTOMATION_POLICY,
   FILTER_ACTIONS,
+  INVALID_AGE_CLOSURE_REASONS,
+  VALID_OUTCOME_STAGES,
+  canonicalizeEventName,
+  isAgeClosureReason,
   resolveOperatingMode,
   normalizeAutomationPolicy,
   evaluateAutomationPolicy,

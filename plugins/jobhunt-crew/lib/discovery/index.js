@@ -22,8 +22,13 @@ const rateLimiter = require('./rate-limiter');
 const ksaPack = require('./ksa-pack');
 const browserSweeps = require('./browser-sweeps');
 const portalDiscovery = require('./portal-discovery');
+const postingSignals = require('./posting-signals');
+const linkedinImporter = require('./linkedin-importer');
+const employerSeeds = require('./employer-seeds');
+const roleEvaluator = require('./role-evaluator');
 const jobScorer = require('./job-scorer');
 const dedup = require('../guardrails/dedup');
+const { sanitizeUntrustedText, neutralizeUntrustedDelimiters } = require('../guardrails/untrusted-content');
 
 class DiscoveryEngine {
   constructor(options = {}) {
@@ -103,6 +108,8 @@ class DiscoveryEngine {
 
     fs.mkdirSync(dir, { recursive: true });
     const filePath = path.join(dir, 'jd.md');
+    const rawJd = String(job.jdText || job.description || (job.rawPayload && (job.rawPayload.description || job.rawPayload.content)) || '');
+    const cleanJd = neutralizeUntrustedDelimiters(sanitizeUntrustedText(rawJd));
     const lines = [
       `# ${job.title || ''} — ${job.company || ''}`,
       '',
@@ -115,7 +122,7 @@ class DiscoveryEngine {
       '',
       '## Job description',
       '',
-      String(job.description || (job.rawPayload && (job.rawPayload.description || job.rawPayload.content)) || ''),
+      cleanJd,
       ''
     ];
     const content = lines.join('\n');
@@ -143,6 +150,18 @@ module.exports = {
 
   // Safe Portal Discovery, Robots, FX & Public Remote APIs Subsystem
   ...portalDiscovery,
+
+  // Posting Legitimacy, Repost, Work-Auth & Liveness Signals
+  ...postingSignals,
+
+  // Local Zero-Login LinkedIn Importer & CSV Formula Neutralizer
+  ...linkedinImporter,
+
+  // Offline Employer Seed Registry & Shareable Seed Packs
+  ...employerSeeds,
+
+  // Deterministic Sections A–H Role Evaluator
+  ...roleEvaluator,
 
   // Scoring & Triage Subsystem
   ...jobScorer,

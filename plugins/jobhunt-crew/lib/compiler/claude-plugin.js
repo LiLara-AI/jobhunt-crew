@@ -265,6 +265,11 @@ When executing tasks across the crew, route each function to its assigned model 
         name: 'offer-review',
         description: 'Evaluates employment contracts and job offers against Saudi Labor Law, calculating end-of-service benefits, salary splits, GOSI, and non-compete clauses.',
         content: this._buildOfferReviewSkill()
+      },
+      'career-advisor': this._readDiskSkill('career-advisor') || {
+        name: 'career-advisor',
+        description: 'End-to-end deterministic career advisory skill covering A-H role evaluation, ATS readability checks, safe LaTeX CV export, outcome analytics and upskilling, global offer comparison and EN/AR contract red flags, draft-only emails and pitches, and interview prep with debriefs and ICS calendar export.',
+        content: '# Career Advisor\n\nUnified deterministic career advisory workflow across evaluation, ATS checks, LaTeX CV export, analytics, offers, draft-only emails, and interviews.\n'
       }
     };
   }

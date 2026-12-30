@@ -44,7 +44,7 @@ function jdText(cand) {
   return String(html)
     .replace(/&amp;/g, '&') // Greenhouse double-encodes: decode &amp; first
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000);
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100000);
 }
 
 function slugFromCareersUrl(provider, careersUrl) {
@@ -159,6 +159,56 @@ async function runDiscover(subcommand, rawArgs = []) {
       result.saved = { filePath: saved.filePath, totalPortals: saved.count };
     }
     console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (subcommand === 'pick') {
+    const { pickEmployerSeeds, verifyEmployerSeed } = require('../../discovery/employer-seeds');
+    const { mergeDiscoveredPortal } = require('../../discovery/portal-discovery');
+    const limit = flags.limit ? parseInt(flags.limit, 10) : 0;
+    let picked = pickEmployerSeeds({
+      query: flags.query || flags.q,
+      region: flags.region || flags.country,
+      ats: flags.ats || flags.provider,
+      sector: flags.sector,
+      limit: Number.isFinite(limit) && limit > 0 ? limit : undefined
+    });
+
+    if (flags.verify === true) {
+      const checked = [];
+      for (const seed of picked) {
+        checked.push(await verifyEmployerSeed(seed));
+      }
+      picked = checked;
+    }
+
+    const saved = [];
+    if (flags.write === true) {
+      for (const seed of picked) {
+        const res = mergeDiscoveredPortal(targetDir, {
+          url: seed.url,
+          statusCode: seed.httpStatus || null,
+          robotsChecked: false,
+          robotsAllowed: true,
+          ats: { provider: seed.ats, slug: seed.slug, name: seed.name, apiSupported: true },
+          jobs: [],
+          sitemapUrls: []
+        });
+        saved.push({ name: seed.name, ats: seed.ats, slug: seed.slug, filePath: res.filePath });
+      }
+    }
+
+    if (isJson) {
+      console.log(JSON.stringify({ count: picked.length, seeds: picked, ...(flags.write === true ? { saved } : {}) }, null, 2));
+    } else {
+      console.log(`Picked ${picked.length} employer seed(s):`);
+      for (const s of picked) {
+        console.log(`  - ${s.name} [${s.region} | ${s.sector}] -> ${s.ats}:${s.slug} (${s.url})${s.status ? ` [${s.status}]` : ''}`);
+      }
+      if (saved.length > 0) {
+        console.log(`Saved ${saved.length} seed(s) to .crew/discovered-portals.json`);
+      }
+    }
     return 0;
   }
 

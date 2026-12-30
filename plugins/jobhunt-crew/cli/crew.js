@@ -15,6 +15,8 @@ const { VERSION, parseArgs, resolveWorkspace } = require('../lib/cli/shared');
 const { runLedger } = require('../lib/cli/commands/ledger');
 const { runJob } = require('../lib/cli/commands/job');
 const { runDiscover } = require('../lib/cli/commands/discover');
+const { runEvaluate } = require('../lib/cli/commands/evaluate');
+const { runCv, runAnalytics, runInterview, runOfferReview, runPitch } = require('../lib/cli/commands/wave2');
 const { runClaim } = require('../lib/cli/commands/claim');
 const { runHumanizeCv } = require('../lib/cli/commands/humanize');
 const { runJsonResume } = require('../lib/cli/commands/json-resume');
@@ -68,6 +70,27 @@ Commands:
 
   discover boards [--country <ISO2>]
       List global country boards (21 countries) and public remote job APIs
+
+  discover pick [--query <q>] [--region <cc>] [--ats <p>] [--sector <s>] [--limit <n>] [--write] [--verify]
+      Zero-token offline picker over 137 curated public ATS employer seeds
+
+  evaluate [--url <u> | --file <f> | --text <t>] [--company <c>] [--title <t>] [--dossier <d>] [--json] [--out <path>]
+      Produce deterministic Sections A-H role evaluation report (Zero Age Penalty, CONFIRM quarantine)
+
+  cv <ats-check|latex> [--dossier <p>] [--jd <p|text>] [--artifact <p>] [--lang en|ar] [--template <id>] [--out <p>]
+      Run truthfulness-gated ATS readability audit (0-100) or export safe single-column .tex CV
+
+  analytics <patterns|calibrate|upskill|salary-gap|velocity|summary> [--currency <c>] [--out <p>] [--json]
+      Zero-token career intelligence analytics over local outcome events (n<5 abstention)
+
+  interview <plan|debrief|redflags|ics> [--company <c>] [--role <r>] [--start <iso>] [--out <p.ics>] [--json]
+      Verified-story prep plans, locked debriefs, EN/AR employer red flags, and RFC 5545 .ics export
+
+  offer-review (--redflags --file <p> | --file <offers.json>) [--currency <c>] [--floor <n>] [--scripts]
+      Global total-comp comparator (with KSA enrichment), negotiation scripts & EN/AR contract red flags
+
+  pitch --company <c> --role <r> [--need <n>] [--dossier <p>] [--json]
+      Draft-only, claim-verified proactive pitch for unposted roles (never sends)
 
   discover mode [--mode <autopilot-to-gate|tailor-then-approve|discover-then-pick>]
       Display or validate active operating mode (human submit always required)
@@ -340,10 +363,45 @@ async function main() {
 
       case 'discover':
         if (restArgs.length === 0) {
-          console.error('[ERROR] Missing discover subcommand (sweep|smoke|portal|boards|mode)');
+          console.error('[ERROR] Missing discover subcommand (sweep|smoke|portal|boards|pick|mode)');
           process.exit(1);
         }
         process.exit(await runDiscover(restArgs[0], restArgs.slice(1)));
+        break;
+
+      case 'evaluate':
+        process.exit(await runEvaluate(restArgs));
+        break;
+
+      case 'cv':
+        if (restArgs.length === 0) {
+          console.error('[ERROR] Missing cv subcommand (ats-check|latex)');
+          process.exit(1);
+        }
+        process.exit(await runCv(restArgs[0], restArgs.slice(1)));
+        break;
+
+      case 'analytics': {
+        const sub = restArgs[0] && !restArgs[0].startsWith('-') ? restArgs[0] : 'summary';
+        const argsTail = restArgs[0] && !restArgs[0].startsWith('-') ? restArgs.slice(1) : restArgs;
+        process.exit(await runAnalytics(sub, argsTail));
+        break;
+      }
+
+      case 'interview':
+        if (restArgs.length === 0) {
+          console.error('[ERROR] Missing interview subcommand (plan|debrief|redflags|ics)');
+          process.exit(1);
+        }
+        process.exit(await runInterview(restArgs[0], restArgs.slice(1)));
+        break;
+
+      case 'offer-review':
+        process.exit(await runOfferReview(restArgs));
+        break;
+
+      case 'pitch':
+        process.exit(await runPitch(restArgs));
         break;
 
       case 'ui': {
@@ -402,6 +460,12 @@ module.exports = {
   runLedger,
   runJob,
   runDiscover,
+  runEvaluate,
+  runCv,
+  runAnalytics,
+  runInterview,
+  runOfferReview,
+  runPitch,
   runAlerts,
   runRetro,
   runEditorial,

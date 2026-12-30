@@ -10,7 +10,29 @@ const fs = require('fs');
 const path = require('path');
 const { EventLedger, hasReservedId } = require('./ledger');
 const { normalizeJobUrl } = require('../guardrails/dedup');
+const { canonicalizeEventName, VALID_OUTCOME_STAGES } = require('../guardrails/engine');
 const TERMINAL_STATUSES = new Set(['closed', 'submitted']);
+const MAX_SNAPSHOT_JD_LENGTH = 100000;
+const INVISIBLE_STRIP_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g;
+
+function ensureApplicationSlot(state, jobId, timestamp) {
+  if (!state.applications[jobId]) {
+    const jobStatus = state.jobs[jobId] && state.jobs[jobId].status;
+    state.applications[jobId] = {
+      jobId,
+      status: jobStatus || 'unknown',
+      updatedAt: timestamp
+    };
+  }
+  return state.applications[jobId];
+}
+
+function appendUniqueByKey(list, entry, dedupKey) {
+  const arr = Array.isArray(list) ? list : [];
+  if (arr.some(item => item && item._key === dedupKey)) return arr;
+  arr.push({ ...entry, _key: dedupKey });
+  return arr;
+}
 
 /** Shared canonical URL normalization (single implementation in guardrails/dedup). */
 function canonicalizeUrl(rawUrl) {
@@ -37,10 +59,11 @@ function reduceEvents(events, initialState = null) {
   };
 
   for (const e of events) {
-    const eventType = (e.event || e.type || '').toUpperCase().replace(/:/g, '_');
+    const eventType = canonicalizeEventName(e.event || e.type || '');
     const p = e.payload || {};
     const timestamp = e.timestamp || new Date().toISOString();
     const actor = e.actor || 'system';
+    const eventKey = String(e.id !== undefined ? e.id : (e.seq !== undefined ? e.seq : `${eventType}:${timestamp}`));
 
     // An old ledger may hold an event with a reserved id: replay it as a no-op.
     switch (hasReservedId(p) ? '' : eventType) {
@@ -64,9 +87,9 @@ function reduceEvents(events, initialState = null) {
           ...(p.salary !== undefined ? { salary: p.salary } : {}),
           ...(p.remoteStatus !== undefined ? { remoteStatus: p.remoteStatus } : {}),
           ...(p.countryCode !== undefined ? { countryCode: p.countryCode } : {}),
-          // Triage reads the snapshot: without the JD text, nationality wording
-          // and skills in the posting can never affect the score.
-          ...(p.description ? { description: String(p.description).slice(0, 4000) } : {}),
+          // Preserve full JD text (capped generously so trailing visa/sponsorship clauses are never lost).
+          ...(p.description ? { description: String(p.description).slice(0, MAX_SNAPSHOT_JD_LENGTH) } : {}),
+          ...(p.jdText ? { jdText: String(p.jdText).slice(0, MAX_SNAPSHOT_JD_LENGTH) } : {}),
           status: 'discovered',
           discoveredAt: timestamp,
           updatedAt: timestamp,
@@ -86,9 +109,15 @@ function reduceEvents(events, initialState = null) {
       case 'JOB_TRIAGED': {
         const jobId = p.id || p.jobId;
         // Terminal jobs keep their state; a late triage must not reopen them.
+        // Also prevent JOB_TRIAGED from bypassing verification/review gates into 'ready' or 'submitted'.
         if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status)) {
+          const cleanStatus = String(p.status || '').replace(INVISIBLE_STRIP_RE, '').trim().toLowerCase();
           state.jobs[jobId].score = p.score;
-          state.jobs[jobId].status = p.status || (p.score >= 4.0 ? 'shortlisted' : 'parked');
+          if (cleanStatus === 'ready' || cleanStatus === 'submitted' || cleanStatus === 'applied') {
+            state.jobs[jobId].status = p.score >= 4.0 ? 'shortlisted' : 'parked';
+          } else {
+            state.jobs[jobId].status = p.status || (p.score >= 4.0 ? 'shortlisted' : 'parked');
+          }
           state.jobs[jobId].triageNotes = p.rationale || p.notes || null;
           state.jobs[jobId].updatedAt = timestamp;
         }
@@ -316,6 +345,137 @@ function reduceEvents(events, initialState = null) {
           message: p.message,
           updatedAt: timestamp
         };
+        break;
+      }
+
+      // --- Append-only post-submission lifecycle & outcome events ---
+      // Never mark an unsubmitted application as submitted or clear confirmedByHuman.
+      case 'APPLICATION_OUTCOME_RECORDED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const stage = String(p.stage || '').trim().toLowerCase();
+        if (!VALID_OUTCOME_STAGES.has(stage)) break;
+        const at = p.at || timestamp;
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        app.outcomes = appendUniqueByKey(app.outcomes, {
+          stage,
+          reasonCode: p.reasonCode || null,
+          notes: p.notes || '',
+          at
+        }, `outcome:${eventKey}:${stage}`);
+        app.outcomeStage = stage;
+        app.lastOutcomeAt = at;
+        app.updatedAt = timestamp;
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outcomeStage = stage;
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'RECRUITER_REPLIED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const at = p.at || timestamp;
+        const classification = String(p.classification || 'unknown').trim();
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        app.replies = appendUniqueByKey(app.replies, {
+          classification,
+          at,
+          notes: p.notes || ''
+        }, `reply:${eventKey}:${classification}`);
+        app.lastReplyAt = at;
+        app.lastReplyClassification = classification;
+        if (!app.outcomeStage) app.outcomeStage = 'replied';
+        app.updatedAt = timestamp;
+        break;
+      }
+
+      case 'INTERVIEW_SCHEDULED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        const round = p.round !== undefined ? p.round : 1;
+        app.interviews = appendUniqueByKey(app.interviews, {
+          round,
+          scheduledAt: p.scheduledAt || null,
+          interviewerRole: p.interviewerRole || null,
+          recordedAt: timestamp
+        }, `int_sched:${eventKey}:${round}`);
+        app.outcomeStage = 'interview';
+        app.updatedAt = timestamp;
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outcomeStage = 'interview';
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'INTERVIEW_DEBRIEFED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        const round = p.round !== undefined ? p.round : 1;
+        app.debriefs = appendUniqueByKey(app.debriefs, {
+          round,
+          summary: p.summary || '',
+          unansweredQuestions: Array.isArray(p.unansweredQuestions) ? p.unansweredQuestions : [],
+          recordedAt: timestamp
+        }, `int_debrief:${eventKey}:${round}`);
+        app.updatedAt = timestamp;
+        break;
+      }
+
+      case 'OFFER_RECEIVED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const at = p.at || timestamp;
+        const offerRecord = {
+          currency: p.currency ? String(p.currency).trim().toUpperCase() : null,
+          base: p.base !== undefined ? p.base : null,
+          bonus: p.bonus !== undefined ? p.bonus : null,
+          equity: p.equity !== undefined ? p.equity : null,
+          ...(p.period !== undefined ? { period: p.period } : {}),
+          ...(p.signOn !== undefined ? { signOn: p.signOn } : {}),
+          ...(p.vestingYears !== undefined ? { vestingYears: p.vestingYears } : {}),
+          at
+        };
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        app.offersReceived = appendUniqueByKey(app.offersReceived, offerRecord, `offer:${eventKey}`);
+        app.latestOffer = offerRecord;
+        app.outcomeStage = 'offer';
+        app.updatedAt = timestamp;
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outcomeStage = 'offer';
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'APPLICATION_REJECTED': {
+        const jobId = p.jobId || p.id;
+        if (!jobId) break;
+        const at = p.at || timestamp;
+        const stage = p.stage || 'application';
+        const reasonCode = p.reasonCode || null;
+        const app = ensureApplicationSlot(state, jobId, timestamp);
+        app.rejectedAt = at;
+        app.rejectionStage = stage;
+        app.rejectionReasonCode = reasonCode;
+        app.outcomes = appendUniqueByKey(app.outcomes, {
+          stage: 'rejected',
+          subStage: stage,
+          reasonCode,
+          notes: p.notes || '',
+          at
+        }, `rejected:${eventKey}:${stage}`);
+        app.outcomeStage = 'rejected';
+        app.lastOutcomeAt = at;
+        app.updatedAt = timestamp;
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outcomeStage = 'rejected';
+          state.jobs[jobId].updatedAt = timestamp;
+        }
         break;
       }
     }

@@ -2,8 +2,8 @@
 
 **Document**: `docs/capability-checklist.md`  
 **System**: JobHunt Crew — AI Agents Finding Jobs & Tailoring Honest CVs  
-**Version**: 0.4.0
-**Milestone**: v0.4.0 (9th Skill `resume-enhancer`, Reversible Policy, 16 ATS/Feed Providers, JSON Resume CLI/MCP, Bilingual Concepts, Hardened Pre-Fill, Export Cache & Command Center v0.4.0)
+**Version**: 0.5.0
+**Milestone**: v0.5.0 (Wave 1 Discovery/Security + Wave 2 Safe LaTeX `.tex` 6th Format, Truthfulness-Gated ATS Check, Zero-Token Career Intelligence, Global Offer Advisor, Draft-Only Email/Pitch, Interview Suite + RFC 5545 `.ics`, 10th Skill `career-advisor`, Command Center v0.5.0 Insights Tab)
 **Author**: JobHunt Crew Engineering  
 **Specification References**: `ORIGINAL_REQUEST.md` (Requirements R1–R9 & Acceptance Criteria lines 573–608); `PROJECT.md` (Features 1–37)  
 **Verification Date**: October 2026  
