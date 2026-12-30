@@ -607,7 +607,7 @@ test('10th skill career-advisor compiles cleanly and MCP exposes all Wave 2 tool
       assert.ok(mcp.tools.has(toolName), `Missing MCP tool ${toolName}`);
     }
     const init = await mcp.dispatch({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
-    assert.equal(init.result.serverInfo.version, '0.5.0');
+    assert.equal(init.result.serverInfo.version, require('../../package.json').version);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

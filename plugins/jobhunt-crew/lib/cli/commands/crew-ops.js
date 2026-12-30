@@ -127,7 +127,8 @@ async function runBlindReview(rawArgs = []) {
   }
   let dossier;
   try {
-    if (flags.dossier) dossier = loadDossier(targetDir, flags);
+    dossier = loadDossier(targetDir, flags);
+    if (dossier && Object.keys(dossier).length === 0) dossier = undefined;
   } catch (err) {
     console.error(`[ERROR] ${err.message}`);
     return 1;

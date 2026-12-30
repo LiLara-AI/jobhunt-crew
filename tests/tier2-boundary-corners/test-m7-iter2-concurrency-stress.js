@@ -183,6 +183,7 @@ suite.test('1.4 safeMoveFile handles missing destination directory (throws or re
 });
 
 suite.test('1.5 safeMoveFile handles ENOENT during Windows copy fallback gracefully', assert => {
+  if (process.platform !== 'win32') return;
   const ws = createTestWorkspace();
   try {
     const src = path.join(ws.proposalsDir, 'eperm_src.json');

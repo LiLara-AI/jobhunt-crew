@@ -12,8 +12,8 @@ const { reduceEvents } = require('../../lib/ledger/reducer');
 const { GuardrailEngine } = require('../../lib/guardrails/engine');
 const { checkDuplicateRequisition } = require('../../lib/guardrails/dedup');
 
-const TEST_DIR = path.join(__dirname, '..', '..', '.test-challenger-live-' + Date.now());
-fs.mkdirSync(TEST_DIR, { recursive: true });
+const os = require('os');
+const TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-challenger-live-'));
 
 async function runLiveProbes() {
   console.log('======================================================================');

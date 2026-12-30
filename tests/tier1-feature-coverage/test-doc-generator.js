@@ -83,7 +83,7 @@ class ReferenceDocGenerator {
       pPr = '<w:pPr><w:bidi/></w:pPr>';
     }
     return [
-      '<w:document xml:lang="en" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xml:lang="${isArabicRtl ? 'ar' : 'en'}">`,
       '  <w:body>',
       `    <w:p>${pPr}<w:r><w:t>${content}</w:t></w:r></w:p>`,
       '  </w:body>',

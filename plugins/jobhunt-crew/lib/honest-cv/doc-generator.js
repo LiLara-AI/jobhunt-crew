@@ -21,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { pathToFileURL } = require('url');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
 
 const RENDERER_VERSION = 'jhc-renderer-v5';
@@ -519,7 +520,11 @@ function resolveTemplate(nameOrRaw, options = {}) {
  * all three carry the same sections. Only facts present in the dossier are used.
  */
 function buildCvModel(cvData, options = {}) {
-  const d = (cvData && typeof cvData === 'object') ? cvData : {};
+  const { filterVisibleClaims } = require('./dossier');
+  const rawD = (cvData && typeof cvData === 'object') ? cvData : {};
+  const d = Array.isArray(rawD.claims)
+    ? filterVisibleClaims(rawD, { allowAsk: options.allowAsk }).filteredDossier
+    : rawD;
   const c = d.candidate || {};
   const labels = isRtl(options) ? AR_HEADINGS : EN_HEADINGS;
   const str = v => (v === null || v === undefined ? '' : String(v).trim());
@@ -1032,58 +1037,84 @@ function findBrowserExecutable(options = {}) {
 }
 
 /**
- * Prints HTML to PDF via headless browser. Returns Buffer or null (never throws).
+ * Prints HTML to PDF via headless browser using an isolated temporary profile
+ * so running Chrome/Edge windows on Windows never cause singleton-IPC hangs.
+ * Returns Buffer or null (never throws).
  */
-function printHtmlToPdf(html, options = {}) {
+function printHtmlToPdf(html, browserOrOptions = {}, maybeOptions = null) {
+  const options = typeof browserOrOptions === 'string'
+    ? { ...(maybeOptions || {}), browserPath: browserOrOptions }
+    : (browserOrOptions || {});
+  if (process.env.CREW_NO_BROWSER_PDF === '1') return null;
   const browser = options.browser === false ? null : (options.browserPath || findBrowserExecutable(options));
   if (!browser) return null;
-  const tmpDir = options.tmpDir || os.tmpdir();
+  const baseTmp = options.tmpDir || os.tmpdir();
+  let workDir = null;
+  let profileDir = null;
   const stamp = `crew-pdf-${process.pid}-${Date.now()}`;
-  const htmlPath = path.join(tmpDir, `${stamp}.html`);
-  const pdfPath = options.outPath ? path.resolve(options.outPath) : path.join(tmpDir, `${stamp}.pdf`);
+  let pdfPath = options.outPath ? path.resolve(options.outPath) : null;
   try {
+    workDir = fs.mkdtempSync(path.join(baseTmp, 'crew-pdf-'));
+    profileDir = path.join(workDir, 'profile');
+    fs.mkdirSync(profileDir, { recursive: true });
+    const htmlPath = path.join(workDir, `${stamp}.html`);
+    if (!pdfPath) pdfPath = path.join(workDir, `${stamp}.pdf`);
     fs.writeFileSync(htmlPath, html, 'utf8');
     execFileSync(browser, [
-      '--headless=new', '--disable-gpu', '--no-sandbox',
-      '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`,
-      `file:///${htmlPath.replace(/\\/g, '/')}`
-    ], { timeout: options.timeoutMs || 60000, stdio: 'pipe' });
+      '--headless=new',
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--no-pdf-header-footer',
+      `--print-to-pdf=${pdfPath}`,
+      pathToFileURL(htmlPath).href
+    ], { timeout: options.timeoutMs || 30000, stdio: ['ignore', 'ignore', 'pipe'] });
     const buf = fs.readFileSync(pdfPath);
     return buf.length > 0 ? buf : null;
   } catch (err) {
     if (!options.quiet) console.warn(`[DocGenerator] Headless-browser PDF failed (${err.message}); falling back to built-in PDF writer.`);
     return null;
   } finally {
-    try { fs.unlinkSync(htmlPath); } catch (_) {}
-    if (!options.outPath) { try { fs.unlinkSync(pdfPath); } catch (_) {} }
+    if (workDir) {
+      try { fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch (_) {}
+    }
   }
 }
 
 function lookupPath(obj, dotted) {
   let cur = obj;
   for (const key of String(dotted).split('.')) {
-    if (cur === null || cur === undefined) return '';
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return '';
+    if (cur === null || cur === undefined || !Object.prototype.hasOwnProperty.call(cur, key)) return '';
     cur = cur[key];
   }
   if (Array.isArray(cur)) return cur.join(', ');
   return cur === null || cur === undefined ? '' : String(cur);
 }
 
-/** Renders {{dotted.path}} and {{#each list}}...{{/each}} blocks. */
-function renderTemplate(template, data = {}) {
+/** Renders {{dotted.path}} and {{#each list}}...{{/each}} blocks with HTML escaping and safe function replacers. */
+function renderTemplate(template, data = {}, options = {}) {
+  const esc = options.escape === false ? (v => String(v)) : escapeHtml;
   let out = String(template || '');
   out = out.replace(/\{\{#each\s+([\w.]+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, listPath, block) => {
     let list = data;
-    for (const key of listPath.split('.')) list = list ? list[key] : undefined;
+    for (const key of listPath.split('.')) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') return '';
+      list = (list && Object.prototype.hasOwnProperty.call(list, key)) ? list[key] : undefined;
+    }
     if (!Array.isArray(list)) return '';
     return list.map(item => block
-      .replace(/\{\{this\}\}/g, String(item))
+      .replace(/\{\{this\}\}/g, () => esc(item))
       .replace(/\{\{([\w.]+)\}\}/g, (m, p) => {
         const v = lookupPath(item, p);
-        return v !== '' ? v : lookupPath(data, p);
+        return esc(v !== '' ? v : lookupPath(data, p));
       })).join('');
   });
-  return out.replace(/\{\{([\w.]+)\}\}/g, (_, p) => lookupPath(data, p));
+  return out.replace(/\{\{([\w.]+)\}\}/g, (_, p) => esc(lookupPath(data, p)));
 }
 
 function escapeHtml(str) {
@@ -1152,9 +1183,15 @@ function renderCvHtml(cvData, options = {}) {
 /** Template data: the raw dossier plus `cv` (escaped, pre-rendered sections) for {{cv.html}} shells. */
 function cvTemplateData(cvData, options = {}) {
   const rtl = isRtl(options);
-  const model = buildCvModel(cvData, { rtl });
+  const { filterVisibleClaims } = require('./dossier');
+  const raw = (cvData && typeof cvData === 'object') ? cvData : { content: cvData };
+  const safeClaims = Array.isArray(raw.claims)
+    ? filterVisibleClaims(raw, { allowAsk: options.allowAsk }).visible.filter(c => c && (c.status === 'VERIFIED' || !c.status) && c.pendingConfirmation !== true)
+    : undefined;
+  const model = buildCvModel(raw, { rtl, allowAsk: options.allowAsk });
   return {
-    ...((cvData && typeof cvData === 'object') ? cvData : { content: cvData }),
+    ...raw,
+    ...(safeClaims !== undefined ? { claims: safeClaims } : {}),
     cv: { html: blocksToHtml(cvBlocks(model, { rtl }), { rtl }), name: escapeHtml(model.name), lang: rtl ? 'ar' : (options.lang || 'en'), dir: rtl ? 'rtl' : 'ltr' }
   };
 }
@@ -1229,11 +1266,11 @@ function decodeEntitiesSinglePass(str) {
   return String(str || '').replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (m, code) => {
     if (code.startsWith('#x') || code.startsWith('#X')) {
       const cp = parseInt(code.slice(2), 16);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : m;
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
     }
     if (code.startsWith('#')) {
       const cp = parseInt(code.slice(1), 10);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : m;
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
     }
     return ENTITY_MAP[code] !== undefined ? ENTITY_MAP[code] : m;
   });
@@ -1402,7 +1439,8 @@ function parseToUnicodeCMap(cmapText) {
       if (end - start <= 1024) {
         for (let code = start; code <= end; code++) {
           const key = code.toString(16).toUpperCase().padStart(keyWidth, '0');
-          map.set(key, String.fromCodePoint(dstStart + (code - start)));
+          const cp = dstStart + (code - start);
+          if (cp >= 0 && cp <= 0x10ffff) map.set(key, String.fromCodePoint(cp));
         }
       }
     }

@@ -107,9 +107,10 @@ class MultiVacancyStrategist {
       ? targetVacancies[0].title
       : (currentTitle || (targetVacancies[0] ? targetVacancies[0].title : ''));
 
-    // 2. Select bridging core claim IDs from candidate dossier (verified claims only, never invented IDs)
-    const coreClaimIds = (Array.isArray(dossier.claims) ? dossier.claims : [])
-      .filter(c => c && (c.status === 'VERIFIED' || !c.status))
+    // 2. Select bridging core claim IDs from candidate dossier (verified + visible claims only)
+    const { filterVisibleClaims } = require('./dossier');
+    const coreClaimIds = filterVisibleClaims(dossier, { allowAsk: candidateProfile.allowAsk }).visible
+      .filter(c => c && (c.status === 'VERIFIED' || !c.status) && c.pendingConfirmation !== true)
       .slice(0, 6)
       .map(c => c.id);
 

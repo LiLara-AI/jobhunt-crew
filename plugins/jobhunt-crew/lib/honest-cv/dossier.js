@@ -93,6 +93,11 @@ class CareerDossier {
         // Only VERIFIED (or a legacy claim with no status at all) is verified;
         // any other value ("pending", "DRAFT", ...) stays gated as CONFIRM.
         status: (c.status == null || c.status === 'VERIFIED') ? 'VERIFIED' : 'CONFIRM',
+        // Preserve per-claim outbound visibility verbatim (public | ask | hidden); unknown values stay unknown so filterVisibleClaims fails closed.
+        visibility: (function () {
+          if (c.visibility === undefined || c.visibility === null || String(c.visibility).trim() === '') return 'public';
+          return String(c.visibility).trim().toLowerCase();
+        })(),
         ...(c.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
         evidence: c.evidence ? String(c.evidence) : null,
         clarificationPrompt: c.clarificationPrompt ? String(c.clarificationPrompt) : null,
@@ -323,7 +328,10 @@ class CareerDossier {
       if (value) scrubbedSummary = scrubbedSummary.replace(new RegExp(esc(value), 'gi'), label);
     }
 
-    const scrubbedClaims = this.claims.map(c => {
+    // Only include verified, non-pending, visible (public or explicitly allowed ask) claims in blind review.
+    const visibleForReview = filterVisibleClaims({ claims: this.claims }).visible
+      .filter(c => c.status === 'VERIFIED' && c.pendingConfirmation !== true);
+    const scrubbedClaims = visibleForReview.map(c => {
       // Remove tag brackets if present in text
       let text = c.text.replace(/\[(?:CLM|C|ALX|MV)-\d+\]/gi, '').trim();
       if (this.candidate.name) {
@@ -338,13 +346,15 @@ class CareerDossier {
       };
     });
 
+    const confirmedEmployers = this.employers.filter(e => e && e.pendingConfirmation !== true && (!e.status || String(e.status).toUpperCase() === 'VERIFIED'));
+    const confirmedDegrees = this.degrees.filter(d => d && d.pendingConfirmation !== true && (!d.status || String(d.status).toUpperCase() === 'VERIFIED'));
     return {
       candidate: {
         currentTitle: this.candidate.currentTitle,
         location: this.candidate.location,
         summary: scrubbedSummary
       },
-      employers: this.employers.map(e => ({
+      employers: confirmedEmployers.map(e => ({
         name: e.name,
         location: e.location,
         startYear: e.startYear,
@@ -353,7 +363,7 @@ class CareerDossier {
         title: e.title
       })),
       claims: scrubbedClaims,
-      degrees: this.degrees.map(d => ({
+      degrees: confirmedDegrees.map(d => ({
         degree: d.degree,
         institution: d.institution,
         year: d.year
@@ -892,6 +902,42 @@ class CareerDossier {
   }
 }
 
+/**
+ * Enforces per-claim visibility (`public` | `ask` | `hidden`) at outbound chokepoints.
+ * - `hidden`: strictly excluded from all outbound CVs, letters, JSON Resume, Answer Bank, and exports.
+ * - `ask`: excluded unless explicitly authorized via `allowAsk: ['C-xx']`.
+ * - `public` (or unset legacy claims in non-strict mode): allowed.
+ */
+function filterVisibleClaims(dossier, options = {}) {
+  const claims = Array.isArray(dossier && dossier.claims) ? dossier.claims : [];
+  const allowAsk = new Set((Array.isArray(options.allowAsk) ? options.allowAsk : []).map(id => String(id).replace(/^\[|\]$/g, '').trim()));
+  const strictUnset = options.strictUnset === true;
+  const visible = [];
+  const blocked = [];
+  for (const c of claims) {
+    if (!c || typeof c !== 'object') continue;
+    const id = String(c.id || '').replace(/^\[|\]$/g, '').trim();
+    const rawVis = c.visibility !== undefined && c.visibility !== null ? String(c.visibility).toLowerCase().trim() : '';
+    const vis = rawVis || (strictUnset ? 'ask' : 'public');
+    if (vis === 'hidden') {
+      blocked.push({ id, reason: 'visibility_hidden' });
+      continue;
+    }
+    if (vis === 'ask' && !allowAsk.has(id)) {
+      blocked.push({ id, reason: 'visibility_ask_consent_required' });
+      continue;
+    }
+    if (vis !== 'public' && vis !== 'ask') {
+      // Unknown visibility ALWAYS fails closed (never unlocked by allowAsk).
+      blocked.push({ id, reason: 'visibility_unknown_blocked' });
+      continue;
+    }
+    visible.push(c);
+  }
+  return { visible, blocked, filteredDossier: { ...(dossier || {}), claims: visible } };
+}
+
 module.exports = {
-  CareerDossier
+  CareerDossier,
+  filterVisibleClaims
 };

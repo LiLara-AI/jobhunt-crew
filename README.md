@@ -11,8 +11,12 @@ JobHunt Crew is a local, multi-agent job-search crew that finds roles, tailors h
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-16a34a"></a>
   <img alt="Node 18+" src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=node.js&logoColor=white">
   <img alt="zero dependencies" src="https://img.shields.io/badge/dependencies-0-0ea5e9">
-  <img alt="922 checks passing" src="https://img.shields.io/badge/tests-922%20passing-16a34a">
+  <img alt="automated checks passing" src="https://img.shields.io/badge/tests-passing%20(unit%20%2B%20e2e)-16a34a">
   <img alt="local first" src="https://img.shields.io/badge/data-100%25%20local-7c3aed">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center">
@@ -25,13 +29,13 @@ JobHunt Crew is a local, multi-agent job-search crew that finds roles, tailors h
 
 | Feature | What you get |
 |---|---|
-| 🔎 **Finds jobs** | Sweeps 16 direct ATS/feed providers (11 ATS APIs + 5 public remote APIs: `arbeitnow`, `remotive`, `remoteok`, `jobicy`, `himalayas`) across 21 ISO-2 countries. Safe `portal-discovery.js` adds SSRF guards, linear `robots.txt` compliance, 17 ATS detectors, and linear JSON-LD/RSS/Atom/Sitemap parsing. Old postings are never auto-dropped. |
+| 🔎 **Finds jobs** | Sweeps 20 direct ATS/feed providers (14 ATS APIs incl. Pinpoint, Personio & Rippling + 6 public remote APIs incl. WeWorkRemotely & Arbeitnow) across 21 ISO-2 countries, plus persistent `.crew/portal-health.json` with half-open recovery. Old postings are never auto-dropped. |
 | 📊 **Scores them** | Rates every role 0–5 with company-tier seniority calibration (`mega`/`enterprise`/`mid`/`startup`), cross-currency FX salary alignment, explainable `whyMatch[]`/`gaps[]`/`actionableTip`, and non-penalizing freshness tie-breaks (`>= 0`). |
 | ✍️ **Tailors honest CVs** | Exports across 6 single-column ATS/RTL templates (`harvard-classic`, `jake-engineering`, `executive-modern`, `minimal-clean`, `board-brief`, `arabic-rtl`; plus `auto`) and 6 formats (`.docx`, `.pdf`, `.html`, `.tex`, JSON Resume v1.0.0, `.txt`). Every claim is tagged `[C-01]`, `[C-02]`, … |
 | 🧪 **Verifies every claim & voice** | Deterministic AST checker blocks invented numbers, wrong employers, and unconfirmed facts; `VoiceHumanizer` (`humanize-cv`) audits 27 EN + 14 AR AI-writing patterns with fail-closed rewrite invariance. |
 | 🙈 **Blind review** | A recruiter and a hiring-manager persona review the draft without seeing who you are. |
 | 📦 **Apply pack** | Screening answers, allowlist-first pre-fill (`type: text|select` on HTTPS allowlisted ATS hosts only), and a clear status stopping at `ready-to-submit`. |
-| 👤 **You stay in charge** | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) all enforce human-only Submit. Command Center v0.5.0 runs locally with Insights & Intelligence, Setup & Policy, reversible Unhide flow, offline export, and mobile-ready layout. |
+| 👤 **You stay in charge** | 3 operating modes (`autopilot-to-gate`, `tailor-then-approve` [default], `discover-then-pick`) all enforce human-only Submit. Command Center v0.6.0 runs locally with Insights & Intelligence, Setup & Policy, claim visibility gating (`public`/`ask`/`hidden`), privacy-scrubbed offline export (`--include-drafts` opt-in), and mobile-ready layout. |
 | 🧠 **Career intelligence & prep** | Zero-token analytics (`patterns`, advisory `calibrate`, `velocity`, `salary-gap`, `upskill`), truthful ATS check (`crew cv ats-check`), global offer comparator + EN/AR contract red flags, draft-only emails/pitches, and full interview suite (verified-story plans, locked debriefs, EN/AR red flags, RFC 5545 `.ics`). |
 
 <p align="center">
@@ -312,22 +316,32 @@ Once installed, the workflow is the same everywhere. **Apps with skills** (Cowor
 | 🤝 Outreach and follow-ups | `contacto` | *"Draft a short note to the hiring manager for this role"* |
 | 🎤 Interview prep | `interview-prep` | *"Run a mock interview for this role"* |
 | 💼 Offer review | `offer-review` | *"Review this offer: 25,000 SAR total, Riyadh"* |
+| 🧭 Career intelligence & advisor | `career-advisor` | *"Analyze my pipeline conversion, salary gaps, and upskill priorities"* |
 
 In Claude Code you can also type the skill directly, for example `/jobhunt-crew:honest-cv`.
 
 ### Handy commands (any terminal)
 
 ```bash
+node <plugin>/bin/crew.js demo                                 # offline synthetic demo (<5s, zero PII)
 node <plugin>/bin/crew.js doctor --workspace <workspace>       # health check
-node <plugin>/bin/crew.js discover boards                      # 21 countries + 5 public APIs
+node <plugin>/bin/crew.js discover boards                      # 21 countries + public remote APIs
 node <plugin>/bin/crew.js discover portal --url <https://...>  # safe SSRF + robots.txt portal scan
 node <plugin>/bin/crew.js discover mode                        # inspect/validate 3 operating modes
+node <plugin>/bin/crew.js liveness --all                       # SSRF-safe posting liveness checks
+node <plugin>/bin/crew.js health                               # per-board portal health & recovery
+node <plugin>/bin/crew.js jd-diff --id <jobId> --file jd.txt   # immutable JD snapshot & diff radar
+node <plugin>/bin/crew.js reply --text "<email>"               # rejection-first reply & scam parser
+node <plugin>/bin/crew.js answers list                         # verified screening answer bank
+node <plugin>/bin/crew.js privacy scrub --file note.txt        # best-effort outbound PII scrubber
+node <plugin>/bin/crew.js multi-vacancy --company "Acme"       # multi-role company strategy
+node <plugin>/bin/crew.js linkedin --alert alert.txt           # zero-login LinkedIn alert/CSV parser
 node <plugin>/bin/crew.js humanize-cv --draft <path>           # 27 EN + 14 AR voice check
 node <plugin>/bin/crew.js json-resume export --out resume.json # verified-only JSON Resume v1.0.0
 node <plugin>/bin/crew.js json-resume import --file in.json    # quarantine imports as [CONFIRM]
 node <plugin>/bin/crew.js list-templates                       # 6 single-column ATS/RTL templates
-node <plugin>/bin/crew.js ui --workspace <workspace>           # open Command Center v0.4.0
-node <plugin>/bin/crew.js export --workspace <workspace>       # one-file offline dashboard
+node <plugin>/bin/crew.js ui --workspace <workspace>           # open Command Center v0.6.0
+node <plugin>/bin/crew.js export --workspace <workspace>       # scrubbed offline dashboard (--include-drafts opt-in)
 node <plugin>/bin/crew.js tool list                            # every crew_* tool and its arguments
 node <plugin>/bin/crew.js tool crew_get_snapshot --workspace <workspace>
 ```
@@ -414,9 +428,9 @@ A companion edition for the Gemini desktop app reads `.crew/snapshot.json`, watc
 
 ```bash
 git clone https://github.com/LiLara-AI/jobhunt-crew.git && cd jobhunt-crew
-npm test                     # end-to-end suite (922 checks)
-npm run test:unit            # unit tests
-npm run test:all             # + clean-room, zero-PII, forbidden-token, packaging gates
+npm test                     # end-to-end suite
+npm run test:unit            # unit tests (includes committed bundle parity)
+npm run test:all             # lint + clean-room + zero-PII + forbidden + package + unit + e2e
 ```
 
 The marketplace installs from `plugins/jobhunt-crew/`, a committed build of this repo for Claude. After changing skills, agents, or engine code, rebuild and commit it (a test fails if it drifts):

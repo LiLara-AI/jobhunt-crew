@@ -78,6 +78,12 @@ suite.test('Requests with invalid Bearer token are rejected with HTTP 401 Unauth
 });
 
 suite.test('Authorized human decisions record successfully and exactly once', async assert => {
+  await server.ledger.appendEvent({
+    event: 'JOB_DISCOVERED',
+    actor: 'agent:recon',
+    payload: { id: 'job_42', title: 'Staff Engineer', company: 'Acme', url: 'https://example.com/jobs/42' }
+  });
+
   const decisionTypes = [
     { type: 'shortlist', payload: { jobId: 'job_42' } },
     { type: 'park', payload: { jobId: 'job_42', reason: 'timing' } },
@@ -87,6 +93,19 @@ suite.test('Authorized human decisions record successfully and exactly once', as
   ];
 
   for (const dt of decisionTypes) {
+    if (dt.type === 'mark_submitted') {
+      await server.ledger.appendEvent({
+        event: 'PACKAGE_MARKED_READY',
+        actor: 'system',
+        payload: {
+          jobId: 'job_42',
+          claimVerification: { passed: true, violations: [] },
+          reviewPanel: { verdict: 'APPROVE' }
+        }
+      });
+      await server._getSnapshotState(true);
+    }
+
     const payload = JSON.stringify({
       id: `dec_${dt.type}`,
       type: dt.type,

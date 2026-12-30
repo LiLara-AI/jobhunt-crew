@@ -299,7 +299,7 @@ class ApplyPackGenerator {
    * Generates screening answers respecting the candidate's salary policy.
    * Every statement comes from the dossier; nothing is assumed about the candidate's field.
    */
-  static generateScreeningAnswers(dossier, jobRecord = {}) {
+  static generateScreeningAnswers(dossier, jobRecord = {}, options = {}) {
     const candidate = dossier.candidate || {};
     const floor = candidate.salaryFloor || { currency: 'SAR', minimumBase: 0, disclosurePolicy: 'mandatory_only' };
     const currency = floor.currency || 'SAR';
@@ -317,7 +317,8 @@ class ApplyPackGenerator {
       salaryAnswer = `${minBase} ${currency} / month base minimum.`;
     }
 
-    const claim = (Array.isArray(dossier.claims) ? dossier.claims : [])
+    const { filterVisibleClaims } = require('./dossier');
+    const claim = filterVisibleClaims(dossier, { allowAsk: options.allowAsk }).visible
       .find(c => c && c.text && c.status === 'VERIFIED' && c.pendingConfirmation !== true);
     const summaryConfirmed = Boolean(
       candidate.summary &&
@@ -607,9 +608,12 @@ class ApplyPackGenerator {
     const reviewVerdict = app && app.review
       ? { verdict: app.review.verdict, overallScore: app.review.score }
       : null;
-    // A "ready" status is trusted as the submit gate trusts it; it does not prove a recorded check.
-    const ready = Boolean((app && app.status === 'ready') || (job && job.status === 'ready'));
-    return { verification, reviewVerdict, ready };
+    // A "ready" status is trusted as the submit gate trusts it only if draftHash (when present) matches.
+    const currentHash = app && app.draft && app.draft.draftHash ? app.draft.draftHash : null;
+    const verHashMismatch = Boolean(currentHash && verification && verification.draftHash && verification.draftHash !== currentHash);
+    const revHashMismatch = Boolean(currentHash && app && app.review && app.review.draftHash && app.review.draftHash !== currentHash);
+    const ready = !verHashMismatch && !revHashMismatch && Boolean((app && app.status === 'ready') || (job && job.status === 'ready'));
+    return { verification, reviewVerdict, ready, verHashMismatch, revHashMismatch };
   }
 
   /**
@@ -619,9 +623,12 @@ class ApplyPackGenerator {
    * status, which the submit gate also accepts.
    */
   static submissionBlockers(recorded) {
-    const { verification, reviewVerdict, ready } = recorded || {};
+    const { verification, reviewVerdict, ready, verHashMismatch, revHashMismatch } = recorded || {};
     if (verification && verification.passed !== true) {
       throw new Error('GUARDRAIL_VIOLATION: Claim verification FAILED for this job. Fix the draft, re-run crew_verify_draft with job_id until it passes, then build the pack.');
+    }
+    if (verHashMismatch || revHashMismatch) {
+      return ['Recorded verification/review hash does not match the current draft: re-run crew_verify_draft and crew_blind_review.'];
     }
     // Same rule as the submit gate: a job marked ready needs nothing more.
     if (ready) return [];
@@ -665,6 +672,7 @@ class ApplyPackGenerator {
     const fmtScore = (v) => (typeof v === 'number' && Number.isFinite(v) ? v + ' / 5.0' : 'n/a');
 
     lines.push(`# Stage 7 Apply Pack: ${company} — ${roleTitle}`);
+    if (packData.jobId) lines.push(`<!-- jobId: ${String(packData.jobId).replace(/[\r\n<>-]/g, '_')} -->`);
     lines.push('');
     const blockers = Array.isArray(packData.blockers) ? [...packData.blockers] : [];
     if (screeningFailed) {
@@ -789,8 +797,21 @@ class ApplyPackGenerator {
   static writeApplyPack(workspaceDir, company, roleTitle, packData = {}) {
     // Unicode-aware so non-Latin (e.g. Arabic) names do not collapse to underscores and collide.
     const toSlug = (s) => String(s).replace(/[^\p{L}\p{N}]/gu, '_');
-    const slug = `${toSlug(company)}_${toSlug(roleTitle)}`;
-    const appDir = path.join(workspaceDir, 'applications', slug);
+    const baseSlug = `${toSlug(company)}_${toSlug(roleTitle)}`;
+    let slug = baseSlug;
+    let appDir = path.join(workspaceDir, 'applications', slug);
+    const jobId = packData.jobId ? String(packData.jobId).trim() : '';
+    if (jobId && fs.existsSync(path.join(appDir, 'apply-pack.md'))) {
+      try {
+        const existing = fs.readFileSync(path.join(appDir, 'apply-pack.md'), 'utf8');
+        const sanitizedJobId = String(jobId).replace(/[\r\n<>-]/g, '_');
+        if (existing.includes('<!-- jobId:') && !existing.includes(`<!-- jobId: ${sanitizedJobId} -->`)) {
+          const suffix = String(jobId).replace(/[^A-Za-z0-9_-]/g, '').slice(-8) || 'alt';
+          slug = `${baseSlug}_${suffix}`;
+          appDir = path.join(workspaceDir, 'applications', slug);
+        }
+      } catch (_) {}
+    }
 
     if (!fs.existsSync(appDir)) {
       fs.mkdirSync(appDir, { recursive: true });
@@ -829,6 +850,7 @@ class ApplyPackGenerator {
       company,
       roleTitle,
       jobUrl: packData.jobUrl || '',
+      jobId: jobId || '',
       matchScore: packData.matchScore,
       artifacts,
       artifactNotes,

@@ -973,7 +973,21 @@ const TECH_CATALOG = [
   { name: 'graphql', regex: /\bgraphql\b/i },
   { name: 'salesforce', regex: /\bsalesforce(?:\s+crm)?\b/i },
   { name: 'jenkins', regex: /\bjenkins\b/i },
-  { name: 'circleci', regex: /\bcircleci\b/i }
+  { name: 'circleci', regex: /\bcircleci\b/i },
+
+  // --- Cloud, Containers, Data & Enterprise Tools ---
+  { name: 'kubernetes', regex: /\b(?:kubernetes|k8s)\b/i },
+  { name: 'docker', regex: /\bdocker\b/i },
+  { name: 'aws', regex: /\b(?:aws|amazon\s+web\s+services)\b/i },
+  { name: 'azure', regex: /\b(?:microsoft\s+)?azure\b/i },
+  { name: 'gcp', regex: /\b(?:gcp|google\s+cloud(?:\s+platform)?)\b/i },
+  { name: 'react', regex: /\breact\.?js\b|\b(?:using|with|in)\s+react\b|\breact\s+(?:apps?|components?|hooks?|frontend|ui|native|developer|engineer|ecosystem)\b/i },
+  { name: 'postgresql', regex: /\b(?:postgresql|postgres)\b/i },
+  { name: 'sap', regex: /\bsap\b/i },
+  { name: 'tableau', regex: /\btableau\b/i },
+  { name: 'power bi', regex: /\bpower\s*bi\b/i },
+  { name: 'zendesk', regex: /\bzendesk\b/i },
+  { name: 'excel', regex: /\b(?:microsoft|ms)\s+excel\b|\b(?:using|with|in)\s+excel\b|\bexcel\s+(?:dashboards?|spreadsheets?|models?|pivots?|macros?|formulas?|sheets?|workbooks?)\b/i }
 ];
 
 const CREDENTIAL_CATALOG = [
@@ -1024,9 +1038,62 @@ class ClaimVerifier {
 
     const employers = (dossier.employers || []).filter(isConfirmedRecord);
     const claims = dossier.claims || [];
-    // Only confirmed claims may support a draft; unconfirmed ones are gated below.
-    const confirmedClaims = claims.filter(isConfirmedClaim);
+    const { filterVisibleClaims } = require('./dossier');
+    const visCheck = filterVisibleClaims(dossier, { allowAsk: options.allowAsk });
+    const visibleIdSet = new Set(visCheck.visible.map(c => String(c.id || '').replace(/^\[|\]$/g, '').trim()).filter(Boolean));
+    const blockedByVisMap = new Map(visCheck.blocked.map(b => [b.id, b.reason]));
+    // Only confirmed AND visible claims may support a draft; hidden/unconsented-ask/unconfirmed ones are gated below.
+    const confirmedClaims = claims.filter(c => {
+      if (!isConfirmedClaim(c)) return false;
+      const cid = String(c.id || '').replace(/^\[|\]$/g, '').trim();
+      return cid ? visibleIdSet.has(cid) : (String(c.visibility || 'public').trim().toLowerCase() === 'public');
+    });
     const unconfirmedClaims = claims.filter(c => !isConfirmedClaim(c));
+    // Reject drafts that explicitly request hidden or unconsented ask claims via claimIds, options.claimIds, or inline [C-xx] tags.
+    const requestedIds = new Set(
+      [...(Array.isArray(options.claimIds) ? options.claimIds : []), ...(Array.isArray(claimIds) ? claimIds : [])]
+        .map(id => String(id || '').replace(/^\[|\]$/g, '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const tagRe = /\[\s*([A-Za-z][A-Za-z0-9_-]*-\d+)\s*\]/gi;
+    let tagMatch;
+    while ((tagMatch = tagRe.exec(String(rawText || ''))) !== null) {
+      requestedIds.add(tagMatch[1].trim().toUpperCase());
+    }
+    const blockedByVisUpper = new Map([...blockedByVisMap.entries()].map(([k, v]) => [String(k).toUpperCase(), { id: k, reason: v }]));
+    for (const rid of requestedIds) {
+      if (blockedByVisUpper.has(rid)) {
+        const hit = blockedByVisUpper.get(rid);
+        violations.push({
+          code: VIOLATION_CODES.UNVERIFIED_CLAIM,
+          details: `Claim [${hit.id}] is blocked by visibility policy (${hit.reason}) and cannot be used in outbound drafts.`,
+          sentenceIndex: 0,
+          sentence: `[${hit.id}]`
+        });
+      }
+    }
+    // Reject explicit [CONFIRM] markers or verbatim restatement of hidden/unconsented-ask claim text.
+    if (/\[CONFIRM\]/i.test(String(rawText || ''))) {
+      violations.push({
+        code: VIOLATION_CODES.UNVERIFIED_CLAIM,
+        details: 'Draft contains unresolved [CONFIRM] marker and cannot pass claim verification.',
+        sentenceIndex: 0,
+        sentence: rawText
+      });
+    }
+    const normRawLow = String(rawText || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    for (const b of visCheck.blocked) {
+      const bc = claims.find(c => c && String(c.id || '').replace(/^\[|\]$/g, '').trim() === b.id);
+      const bText = bc ? String(bc.text || bc.statement || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.,;:!?؟،]+$/g, '').trim() : '';
+      if (bText.length >= 6 && normRawLow.includes(bText)) {
+        violations.push({
+          code: VIOLATION_CODES.UNVERIFIED_CLAIM,
+          details: `Draft restates visibility-blocked claim [${b.id}] (${b.reason}).`,
+          sentenceIndex: 0,
+          sentence: rawText
+        });
+      }
+    }
 
     // Extract verified baselines from claims
     for (const clm of confirmedClaims) {
@@ -1096,6 +1163,13 @@ class ClaimVerifier {
         // Do not authorize a tool whose only mention in the claim text is negated
         if (negatedClaimTools.has(norm)) continue;
         candidateTools.add(norm);
+        // Normalize known camelCase brand phrases (e.g. "PowerBI" -> "Power BI") without splitting "JavaScript" into "Java Script".
+        const aliasText = t.replace(/\bPowerBI\b/gi, 'Power BI');
+        for (const tech of TECH_CATALOG) {
+          if (techMatchesText(tech, t) || (aliasText !== t && techMatchesText(tech, aliasText))) {
+            if (!negatedClaimTools.has(tech.name)) candidateTools.add(tech.name);
+          }
+        }
         if (norm === 'go') candidateTools.add('golang');
         if (norm === 'golang') candidateTools.add('go');
         if (norm === 'kubernetes') candidateTools.add('k8s');
@@ -1131,6 +1205,12 @@ class ClaimVerifier {
         const norm = t.toLowerCase().trim();
         if (negatedClaimTools.has(norm)) continue;
         candidateTools.add(norm);
+        const aliasTech = t.replace(/\bPowerBI\b/gi, 'Power BI');
+        for (const tech of TECH_CATALOG) {
+          if (techMatchesText(tech, t) || (aliasTech !== t && techMatchesText(tech, aliasTech))) {
+            if (!negatedClaimTools.has(tech.name)) candidateTools.add(tech.name);
+          }
+        }
       }
       for (const posTool of positiveClaimTools) {
         candidateTools.add(posTool);
@@ -1186,6 +1266,12 @@ class ClaimVerifier {
           if (/\[CONFIRM\]/i.test(s)) return;
           const norm = s.toLowerCase().trim();
           candidateTools.add(norm);
+          const aliasSkill = s.replace(/\bPowerBI\b/gi, 'Power BI');
+          for (const tech of TECH_CATALOG) {
+            if (techMatchesText(tech, s) || (aliasSkill !== s && techMatchesText(tech, aliasSkill))) {
+              candidateTools.add(tech.name);
+            }
+          }
           if (norm === 'go') candidateTools.add('golang');
           if (norm === 'golang') candidateTools.add('go');
           if (norm === 'kubernetes') candidateTools.add('k8s');
@@ -2227,10 +2313,101 @@ class ClaimVerifier {
    * @param {string} [options.targetCompany] Company of the vacancy the draft is written for
    */
   static verifyDraft(dossier, draftText, options = {}) {
-    const rawLines = draftText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const rawText = typeof draftText === 'string' ? draftText : '';
+    const rawLines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const violations = [];
     const sentenceResults = [];
     const claimIds = options.claimIds || [];
+
+    // Fail closed on empty / whitespace-only drafts (A4).
+    if (rawLines.length === 0) {
+      violations.push({
+        code: VIOLATION_CODES.UNVERIFIED_CLAIM,
+        details: 'Draft is empty or whitespace-only — cannot verify an empty document.',
+        sentenceIndex: 0,
+        sentence: ''
+      });
+      return {
+        passed: false,
+        timestamp: new Date().toISOString(),
+        dossier: {
+          candidate: dossier && dossier.candidate ? dossier.candidate.name : 'Unknown',
+          verifiedClaimsCount: Array.isArray(dossier && dossier.claims) ? dossier.claims.filter(c => isConfirmedClaim(c)).length : 0,
+          employersCount: Array.isArray(dossier && dossier.employers) ? dossier.employers.length : 0
+        },
+        summary: {
+          totalSentences: 0,
+          cleanSentences: 0,
+          violatedSentences: 0,
+          totalViolations: violations.length,
+          violationCodes: [VIOLATION_CODES.UNVERIFIED_CLAIM]
+        },
+        violations
+      };
+    }
+
+    // Build normalized corpus of ONLY confirmed, visible claims for clearance, language & award checks.
+    const { filterVisibleClaims: filterVisOuter } = require('./dossier');
+    const visOuter = filterVisOuter(dossier, { allowAsk: options.allowAsk });
+    const visOuterIds = new Set(visOuter.visible.map(c => String(c.id || '').replace(/^\[|\]$/g, '').trim()).filter(Boolean));
+    const verifiedCorpus = [
+      ...(Array.isArray(dossier.claims) ? dossier.claims.filter(c => {
+        if (!isConfirmedClaim(c)) return false;
+        const cid = String(c.id || '').replace(/^\[|\]$/g, '').trim();
+        return cid ? visOuterIds.has(cid) : (String(c.visibility || 'public').trim().toLowerCase() === 'public');
+      }).map(c => `${c.statement || ''} ${c.text || ''} ${(c.metrics || []).join(' ')} ${(c.skills || []).join(' ')}`) : []),
+      ...(Array.isArray(dossier.certifications) ? dossier.certifications.map(c => typeof c === 'string' ? c : `${c.name || ''} ${c.title || ''}`) : []),
+      ...(Array.isArray(dossier.languages) ? dossier.languages.map(l => typeof l === 'string' ? l : `${l.language || l.name || ''} ${l.fluency || ''}`) : []),
+      ...(Array.isArray(dossier.awards) ? dossier.awards.map(a => typeof a === 'string' ? a : `${a.title || a.name || ''}`) : []),
+      ...(Array.isArray(dossier.clearances) ? dossier.clearances.map(c => typeof c === 'string' ? c : `${c.name || c.level || ''}`) : [])
+    ].join(' \n ').toLowerCase();
+
+    const SENSITIVE_ASSERTION_CHECKS = [
+      {
+        label: 'security clearance',
+        code: VIOLATION_CODES.UNVERIFIED_CERTIFICATION || VIOLATION_CODES.UNVERIFIED_CLAIM,
+        re: /\b(?:active\s+)?(?:top[\s-]secret|ts\/sci|secret|confidential|nato\s+secret|sc|dv)\s+(?:security\s+)?clearance\b|(?:تصريح\s+أمني|موافقة\s+أمنية)/gi
+      },
+      {
+        label: 'award/honor',
+        code: VIOLATION_CODES.UNVERIFIED_AWARD || VIOLATION_CODES.UNVERIFIED_CLAIM,
+        re: /\b(?:awarded|named|honored\s+as|winner\s+of|recipient\s+of)\s+(?:the\s+)?[A-Za-z][A-Za-z0-9'&-]+(?:\s+[A-Za-z0-9'&-]+){0,6}\s+(?:of\s+the\s+year|award|prize|medal|fellowship)\b/gi
+      }
+    ];
+    for (const check of SENSITIVE_ASSERTION_CHECKS) {
+      check.re.lastIndex = 0;
+      let m;
+      while ((m = check.re.exec(rawText)) !== null) {
+        const matched = m[0].trim();
+        const keyToken = matched.toLowerCase().replace(/^(?:active|awarded|named|honored as|winner of|recipient of|the)\s+/i, '').trim();
+        if (!verifiedCorpus.includes(keyToken)) {
+          violations.push({
+            code: check.code,
+            details: `Unverified ${check.label} claim: "${matched}" is not backed by any verified dossier claim.`,
+            sentenceIndex: 0,
+            sentence: matched
+          });
+        }
+      }
+    }
+    // Check explicit language fluency assertions (e.g., "Fluent in German and Japanese")
+    const langRe = /\b(?:fluent\s+in|native\s+(?:speaker\s+of|in)|bilingual\s+in|proficient\s+in)\s+([A-Za-z]+(?:\s*(?:,|and|&)\s*[A-Za-z]+)*)/gi;
+    let lm;
+    while ((lm = langRe.exec(rawText)) !== null) {
+      const langs = lm[1].split(/\s*(?:,|and|&)\s*/i).map(s => s.trim()).filter(Boolean);
+      const KNOWN_LANGS = new Set(['english', 'arabic', 'french', 'german', 'spanish', 'japanese', 'mandarin', 'chinese', 'korean', 'russian', 'hindi', 'urdu', 'turkish', 'italian', 'portuguese', 'dutch', 'polish', 'swedish', 'persian', 'farsi', 'hebrew']);
+      for (const lang of langs) {
+        const low = lang.toLowerCase();
+        if (KNOWN_LANGS.has(low) && !verifiedCorpus.includes(low)) {
+          violations.push({
+            code: VIOLATION_CODES.UNVERIFIED_CLAIM,
+            details: `Unverified language fluency claim: "${lang}" is not backed by any verified dossier claim or language entry.`,
+            sentenceIndex: 0,
+            sentence: lm[0]
+          });
+        }
+      }
+    }
 
     // Every claim the draft is declared to be built on must be confirmed
     // (reported once for the draft, not once per sentence).
@@ -2263,7 +2440,7 @@ class ClaimVerifier {
         }
         sentenceIndex++;
         const res = ClaimVerifier.verifySentence({ draftText: sentence, claimIds: effectiveClaimIds }, dossier,
-          { targetCompany: options.targetCompany, citationsChecked: true });
+          { targetCompany: options.targetCompany, citationsChecked: true, allowAsk: options.allowAsk, claimIds: effectiveClaimIds });
         if (!res.passed) {
           for (const v of res.violations) {
             violations.push({
