@@ -20,12 +20,15 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventLedger } = require('../ledger/ledger');
 const { replayLedger, reduceEvents } = require('../ledger/reducer');
-const { GuardrailEngine, OPERATING_MODES, resolveOperatingMode } = require('../guardrails/engine');
+const { GuardrailEngine, OPERATING_MODES, resolveOperatingMode, DEFAULT_AUTOMATION_POLICY, normalizeAutomationPolicy, evaluateAutomationPolicy, normalizeCountryCode } = require('../guardrails/engine');
 const { CareerDossier } = require('../honest-cv/dossier');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
 const { DocGenerator, listCvTemplates } = require('../honest-cv/doc-generator');
 const { exportDashboard, computeGlobalCoverage, loadDossierForWorkspace, publicDossierView } = require('./exporter');
+const { readWorkspaceSettings, writeFileAtomicWithRetry, withSyncFileLock, getSettingsLockPath } = require('../utils/workspace-settings');
 const { VERSION } = require('../cli/shared');
+
+const TERMINAL_JOB_STATUSES = new Set(['closed', 'submitted', 'excluded', 'rejected']);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -90,32 +93,45 @@ class CommandCenterServer {
   }
 
   /**
-   * Extracts and validates the session token from headers, query params, or cookies.
+   * Returns authentication method if valid, or null when unauthenticated.
    */
-  _authenticate(req, parsedUrl) {
+  _authenticateMethod(req, parsedUrl) {
     // 1. X-Session-Token header
     const xToken = req.headers['x-session-token'];
-    if (xToken && this._timingSafeMatch(xToken, this.token)) return true;
+    if (xToken && this._timingSafeMatch(xToken, this.token)) return 'header';
 
     // 2. Authorization: Bearer <token> header
     const auth = req.headers['authorization'];
     if (auth && typeof auth === 'string' && auth.startsWith('Bearer ')) {
       const bearerToken = auth.slice(7).trim();
-      if (this._timingSafeMatch(bearerToken, this.token)) return true;
+      if (this._timingSafeMatch(bearerToken, this.token)) return 'header';
     }
 
     // 3. Query parameter ?token=<token>
     const queryToken = parsedUrl.searchParams.get('token');
-    if (queryToken && this._timingSafeMatch(queryToken, this.token)) return true;
+    if (queryToken && this._timingSafeMatch(queryToken, this.token)) return 'query';
 
     // 4. Session Cookie crew_session=<token>
     const cookieHeader = req.headers['cookie'];
     if (cookieHeader) {
       const match = cookieHeader.match(/(?:^|;\s*)crew_session=([^;]+)/);
-      if (match && this._timingSafeMatch(match[1], this.token)) return true;
+      if (match && this._timingSafeMatch(match[1], this.token)) return 'cookie';
     }
 
-    return false;
+    return null;
+  }
+
+  _authenticate(req, parsedUrl) {
+    return this._authenticateMethod(req, parsedUrl) !== null;
+  }
+
+  _isAllowedLoopbackOrigin(originHeader) {
+    if (!originHeader) return true;
+    const allowed = new Set([
+      `http://127.0.0.1:${this.port}`,
+      `http://localhost:${this.port}`
+    ]);
+    return allowed.has(String(originHeader).trim().toLowerCase());
   }
 
   /**
@@ -239,8 +255,8 @@ class CommandCenterServer {
     const pathname = parsedUrl.pathname;
 
     // 3. Session Authentication Gate
-    const isAuthenticated = this._authenticate(req, parsedUrl);
-    if (!isAuthenticated) {
+    const authMethod = this._authenticateMethod(req, parsedUrl);
+    if (!authMethod) {
       res.writeHead(401, {
         'Content-Type': 'application/json; charset=utf-8',
         'WWW-Authenticate': 'Bearer realm="JobHunt Crew Command Center"',
@@ -252,6 +268,25 @@ class CommandCenterServer {
         message: 'Missing or invalid session token. Provide X-Session-Token header, Bearer token, or ?token= query parameter.'
       }));
       return;
+    }
+
+    // 3b. Cross-port loopback CSRF protection on mutating requests
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
+      const originHeader = req.headers['origin'];
+      if (originHeader && !this._isAllowedLoopbackOrigin(originHeader)) {
+        return this._sendJson(res, 403, {
+          error: 'Forbidden: Cross-origin loopback CSRF blocked',
+          message: `Origin "${originHeader}" does not match server origin.`
+        });
+      }
+      if (authMethod === 'cookie') {
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+        if (!contentType.startsWith('application/json')) {
+          return this._sendJson(res, 403, {
+            error: 'Forbidden: Cookie-authenticated mutations require application/json Content-Type'
+          });
+        }
+      }
     }
 
     // If query token is used on root, set session cookie for browser asset loading
@@ -398,9 +433,50 @@ class CommandCenterServer {
     }
 
     // 2. Roles, Packs, Outreach, Exclusions from Snapshot
+    const settings = this._readSettings();
+    const hiddenByRules = [];
+    const flaggedRoles = [];
+    const unhiddenActive = [];
+    const unhiddenSet = new Set(settings.unhiddenIds || []);
     const jobs = Object.values(state.jobs || {});
     for (const job of jobs) {
-      if (job.status === 'shortlisted') {
+      const statusLow = String(job.status || '').toLowerCase();
+      const isTerminal = TERMINAL_JOB_STATUSES.has(statusLow);
+      const policyResult = isTerminal
+        ? { hidden: false, flagged: false, reasons: [], overriddenByUser: false }
+        : evaluateAutomationPolicy(job, settings.automationPolicy, {
+            score: job.score,
+            unhiddenIds: settings.unhiddenIds
+          });
+      if (!isTerminal && unhiddenSet.has(String(job.id))) {
+        unhiddenActive.push({
+          jobId: job.id,
+          title: job.title,
+          company: job.company,
+          location: job.location
+        });
+      }
+      if (policyResult.hidden) {
+        hiddenByRules.push({
+          jobId: job.id,
+          title: job.title,
+          company: job.company,
+          location: job.location,
+          reasons: policyResult.reasons,
+          reversible: true
+        });
+      }
+      if (policyResult.flagged) {
+        flaggedRoles.push({
+          jobId: job.id,
+          title: job.title,
+          company: job.company,
+          location: job.location,
+          flagged: true,
+          flagReasons: policyResult.reasons
+        });
+      }
+      if (job.status === 'shortlisted' && !policyResult.hidden) {
         shortlistedRoles.push({
           jobId: job.id,
           title: job.title,
@@ -408,7 +484,9 @@ class CommandCenterServer {
           location: job.location,
           score: job.score,
           url: job.canonicalUrl || job.url,
-          channel: job.channel
+          channel: job.channel,
+          flagged: Boolean(policyResult.flagged),
+          flagReasons: policyResult.flagged ? policyResult.reasons : []
         });
       } else if (job.status === 'excluded' || (job.status === 'closed' && job.closedReason === 'not_interested')) {
         excludedRoles.push({
@@ -457,14 +535,20 @@ class CommandCenterServer {
         shortlistedRoles: shortlistedRoles.length,
         readyPacks: readyPacks.length,
         outreachPending: outreachPending.length,
-        excludedRoles: excludedRoles.length
+        excludedRoles: excludedRoles.length,
+        hiddenByRules: hiddenByRules.length,
+        flaggedRoles: flaggedRoles.length,
+        unhiddenActive: unhiddenActive.length
       },
       decisions: {
         unconfirmedClaims,
         shortlistedRoles,
         readyPacks,
         outreachPending,
-        excludedRoles
+        excludedRoles,
+        hiddenByRules,
+        flaggedRoles,
+        unhiddenActive
       }
     });
   }
@@ -677,13 +761,32 @@ class CommandCenterServer {
     const offset = Math.max(parseInt(parsedUrl.searchParams.get('offset'), 10) || 0, 0);
 
     const paginated = jobs.slice(offset, offset + limit);
+    const settings = this._readSettings();
+    const unhiddenSet = new Set(settings.unhiddenIds || []);
+    const enriched = paginated.map(job => {
+      const statusLow = String(job.status || '').toLowerCase();
+      if (TERMINAL_JOB_STATUSES.has(statusLow)) {
+        return { ...job, flagged: false, flagReasons: [], hiddenByPolicy: false, overriddenByUser: false };
+      }
+      const res = evaluateAutomationPolicy(job, settings.automationPolicy, {
+        score: job.score,
+        unhiddenIds: settings.unhiddenIds
+      });
+      return {
+        ...job,
+        flagged: Boolean(res.flagged),
+        flagReasons: res.flagged ? res.reasons : [],
+        hiddenByPolicy: Boolean(res.hidden),
+        overriddenByUser: unhiddenSet.has(String(job.id))
+      };
+    });
 
     this._sendJson(res, 200, {
       total,
       filtered,
       limit,
       offset,
-      jobs: paginated
+      jobs: enriched
     });
   }
 
@@ -717,26 +820,48 @@ class CommandCenterServer {
     });
   }
 
+  _readRawSettings() {
+    return readWorkspaceSettings(this.workspaceDir).settings;
+  }
+
+  _writeRawSettings(obj) {
+    writeFileAtomicWithRetry(this.settingsPath, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+  }
+
   _readSettings() {
-    let saved = {};
-    if (fs.existsSync(this.settingsPath)) {
-      try {
-        saved = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) || {};
-      } catch (_) {
-        saved = {};
-      }
-    }
+    const saved = this._readRawSettings();
     let active;
     try {
       active = resolveOperatingMode(saved.operatingMode);
     } catch (_) {
       active = resolveOperatingMode(undefined);
     }
+    const templates = listCvTemplates().map(t => ({ id: t.id, label: t.label || t.id, rtl: Boolean(t.rtl) }));
+    const validTplIds = new Set(['auto', ...templates.map(t => t.id)]);
+    const preferredCvTemplate = (typeof saved.preferredCvTemplate === 'string' && validTplIds.has(saved.preferredCvTemplate))
+      ? saved.preferredCvTemplate
+      : 'auto';
+    const automationPolicy = normalizeAutomationPolicy(saved.automationPolicy || DEFAULT_AUTOMATION_POLICY);
+    const targetCountries = Array.isArray(saved.targetCountries)
+      ? saved.targetCountries.map(x => String(x || '').trim().toUpperCase()).filter(Boolean)
+      : [];
+    const workModes = Array.isArray(saved.workModes)
+      ? saved.workModes.map(x => String(x || '').trim().toLowerCase()).filter(m => ['remote', 'hybrid', 'onsite'].includes(m))
+      : [];
+    const unhiddenIds = Array.isArray(saved.unhiddenIds)
+      ? [...new Set(saved.unhiddenIds.map(x => String(x || '').trim()).filter(Boolean))]
+      : [];
+
     return {
       operatingMode: active.id,
+      preferredCvTemplate,
+      automationPolicy,
+      targetCountries,
+      workModes,
+      unhiddenIds,
       active,
       availableModes: Object.values(OPERATING_MODES),
-      templates: listCvTemplates().map(t => ({ id: t.id, label: t.label || t.id, rtl: Boolean(t.rtl) })),
+      templates,
       formats: ['html', 'docx', 'pdf', 'txt']
     };
   }
@@ -758,15 +883,106 @@ class CommandCenterServer {
     } catch (_) {
       return this._sendJson(res, 400, { error: 'Malformed JSON payload' });
     }
-    let active;
-    try {
-      active = resolveOperatingMode(body && body.operatingMode !== undefined ? body.operatingMode : body.mode);
-    } catch (err) {
-      return this._sendJson(res, 400, { error: 'Guardrail Violation', message: err.message });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return this._sendJson(res, 400, { error: 'Settings payload must be a JSON object' });
     }
-    fs.mkdirSync(this.crewDir, { recursive: true });
-    fs.writeFileSync(this.settingsPath, JSON.stringify({ operatingMode: active.id, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
-    return this._sendJson(res, 200, this._readSettings());
+
+    let result;
+    try {
+      result = withSyncFileLock(getSettingsLockPath(this.workspaceDir), () => {
+        const readRes = readWorkspaceSettings(this.workspaceDir);
+        if (readRes.corrupt) {
+          const err = new Error(readRes.error);
+          err.statusCode = 409;
+          throw err;
+        }
+        const current = readRes.settings || {};
+        const next = { ...current };
+
+        if (body.operatingMode !== undefined || body.mode !== undefined) {
+          let active;
+          try {
+            active = resolveOperatingMode(body.operatingMode !== undefined ? body.operatingMode : body.mode);
+          } catch (err) {
+            err.statusCode = 400;
+            err.isGuardrail = true;
+            throw err;
+          }
+          next.operatingMode = active.id;
+        }
+
+        if (body.preferredCvTemplate !== undefined) {
+          const validTplIds = new Set(['auto', ...listCvTemplates().map(t => t.id)]);
+          const requested = String(body.preferredCvTemplate || 'auto').trim();
+          if (!validTplIds.has(requested)) {
+            const err = new Error(`Unsupported preferredCvTemplate "${requested}"`);
+            err.statusCode = 400;
+            throw err;
+          }
+          next.preferredCvTemplate = requested;
+        }
+
+        let policyDraft = { ...(current.automationPolicy || DEFAULT_AUTOMATION_POLICY) };
+        if (body.automationPolicy !== undefined) {
+          if (!body.automationPolicy || typeof body.automationPolicy !== 'object' || Array.isArray(body.automationPolicy)) {
+            const err = new Error('automationPolicy must be an object');
+            err.statusCode = 400;
+            throw err;
+          }
+          policyDraft = { ...policyDraft, ...body.automationPolicy };
+        }
+
+        // Single source of truth: keep targetCountries/workModes synced with automationPolicy
+        if (body.targetCountries !== undefined) {
+          if (!Array.isArray(body.targetCountries)) {
+            const err = new Error('targetCountries must be an array of ISO-2 codes');
+            err.statusCode = 400;
+            throw err;
+          }
+          const cleanedCountries = [...new Set(body.targetCountries.map(x => normalizeCountryCode(String(x || ''))).filter(x => /^[A-Z]{2}$/.test(x)))];
+          next.targetCountries = cleanedCountries;
+          policyDraft.countries = cleanedCountries;
+        } else if (body.automationPolicy && body.automationPolicy.countries !== undefined) {
+          next.targetCountries = normalizeAutomationPolicy(policyDraft).countries;
+        }
+
+        if (body.workModes !== undefined) {
+          if (!Array.isArray(body.workModes)) {
+            const err = new Error('workModes must be an array');
+            err.statusCode = 400;
+            throw err;
+          }
+          const cleanedModes = [...new Set(body.workModes.map(x => String(x || '').trim().toLowerCase()).filter(m => ['remote', 'hybrid', 'onsite'].includes(m)))];
+          next.workModes = cleanedModes;
+          policyDraft.workModes = cleanedModes;
+        } else if (body.automationPolicy && body.automationPolicy.workModes !== undefined) {
+          next.workModes = normalizeAutomationPolicy(policyDraft).workModes;
+        }
+
+        next.automationPolicy = normalizeAutomationPolicy(policyDraft);
+
+        const existingUnhidden = new Set(Array.isArray(current.unhiddenIds) ? current.unhiddenIds.map(String) : []);
+        if (body.unhideJobId !== undefined && String(body.unhideJobId).trim()) {
+          existingUnhidden.add(String(body.unhideJobId).trim());
+          next.unhiddenIds = [...existingUnhidden];
+        }
+        if (body.rehideJobId !== undefined && String(body.rehideJobId).trim()) {
+          existingUnhidden.delete(String(body.rehideJobId).trim());
+          next.unhiddenIds = [...existingUnhidden];
+        }
+
+        next.updatedAt = new Date().toISOString();
+        this._writeRawSettings(next);
+        return this._readSettings();
+      });
+    } catch (err) {
+      const code = err.statusCode || 500;
+      return this._sendJson(res, code, {
+        error: err.isGuardrail ? 'Guardrail Violation' : (code === 409 ? 'Corrupt Settings Preserved' : err.message),
+        message: err.message
+      });
+    }
+    return this._sendJson(res, 200, result);
   }
 
   async _handlePostHumanize(req, res) {
@@ -817,10 +1033,14 @@ class CommandCenterServer {
       return this._sendJson(res, 400, { error: `Unsupported preview format "${format}"` });
     }
     const validTemplates = new Set(['auto', ...listCvTemplates().map(t => t.id)]);
-    const template = String(body.template || 'auto');
-    if (!validTemplates.has(template)) {
-      return this._sendJson(res, 400, { error: `Unsupported CV template "${template}"` });
+    const savedSettings = this._readSettings();
+    const rawRequested = String(body.template || 'auto');
+    if (!validTemplates.has(rawRequested)) {
+      return this._sendJson(res, 400, { error: `Unsupported CV template "${rawRequested}"` });
     }
+    const template = (rawRequested === 'auto' && savedSettings.preferredCvTemplate && savedSettings.preferredCvTemplate !== 'auto')
+      ? savedSettings.preferredCvTemplate
+      : rawRequested;
     const dossier = loadDossierForWorkspace(this.workspaceDir);
     if (!dossier) {
       return this._sendJson(res, 404, { error: 'No dossier.json loaded in workspace for preview.' });

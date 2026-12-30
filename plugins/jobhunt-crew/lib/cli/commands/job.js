@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { GuardrailEngine } = require('../../guardrails/engine');
+const { readWorkspaceSettings } = require('../../utils/workspace-settings');
 const { normalizeJobUrl, checkDuplicateRequisition, generateRequisitionKey } = require('../../guardrails/dedup');
 const { parseArgs, resolveWorkspace } = require('../shared');
 const { runLedger } = require('./ledger');
@@ -43,6 +44,11 @@ function loadTriageProfile(targetDir) {
   const list = v => (Array.isArray(v) ? v.map(x => String(x == null ? '' : x).trim()).filter(Boolean) : []);
 
   const dossier = readJson('dossier.json');
+  const wsSettingsResult = readWorkspaceSettings(targetDir);
+  if (wsSettingsResult.corrupt) {
+    console.warn(`[WARN] ${wsSettingsResult.error}; triage will use default policy.`);
+  }
+  const wsSettings = wsSettingsResult.settings || {};
   const src = { ...(dossier.preferences || {}), ...readJson('search-config.json') };
   const locations = src.targetLocations || {}; // search-config: {countries, cities}; dossier: plain array
   const knockouts = src.knockouts || {};
@@ -55,7 +61,9 @@ function loadTriageProfile(targetDir) {
     excludedCompanies: [...list(src.excludedCompanies), ...list(knockouts.excludedCompanies)],
     excludedIndustries: [...list(src.excludedIndustries), ...list(knockouts.excludedIndustries), ...list(knockouts.excludedSubIndustries)],
     targetSeniority: String(src.targetSeniority || knockouts.seniorityFloor || ''),
-    candidateStatus: src.candidateStatus || (dossier.candidate && dossier.candidate.workAuthorization) || ''
+    candidateStatus: src.candidateStatus || (dossier.candidate && dossier.candidate.workAuthorization) || '',
+    automationPolicy: wsSettings.automationPolicy || undefined,
+    unhiddenIds: Array.isArray(wsSettings.unhiddenIds) ? wsSettings.unhiddenIds : []
   };
   const skills = [...new Set(Object.values(dossier.skills || {}).flatMap(list))];
   return { preferences, skills };

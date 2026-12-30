@@ -16,10 +16,14 @@
  */
 
 const zlib = require('zlib');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
+
+const RENDERER_VERSION = 'jhc-renderer-v4';
 
 // ============================================================================
 // 1. IN-MEMORY PKZIP 2.0 ARCHIVER (MiniZipBuilder)
@@ -521,33 +525,62 @@ function buildCvModel(cvData, options = {}) {
   const str = v => (v === null || v === undefined ? '' : String(v).trim());
   const join = (parts, sep) => parts.map(str).filter(Boolean).join(sep);
   const list = v => (Array.isArray(v) ? v : []);
-  // Unverified ([CONFIRM]) claims never reach a rendered CV.
-  const claims = list(d.claims).filter(cl => cl && str(cl.text) && (!cl.status || cl.status === 'VERIFIED'));
+  const isUnconfirmedEntry = (entry) => {
+    if (!entry || typeof entry !== 'object') return false;
+    if (entry.pendingConfirmation === true) return true;
+    if (entry.status === undefined || entry.status === null) return false;
+    return String(entry.status).trim().toUpperCase() !== 'VERIFIED';
+  };
+  const isCandidateFieldBlocked = (fieldVal, statusKey, extraKey) => {
+    if (c.pendingConfirmation === true) return true;
+    if (c[statusKey] !== undefined && String(c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return true;
+    if (extraKey && c[extraKey] !== undefined && String(c[extraKey]).trim().toUpperCase() !== 'VERIFIED') return true;
+    return /\[CONFIRM\]/i.test(str(fieldVal));
+  };
+  // Unverified ([CONFIRM]) claims, employers, degrees, certs, skills, summary & label never reach a rendered CV.
+  const claims = list(d.claims).filter(cl => cl && str(cl.text) && cl.pendingConfirmation !== true && (!cl.status || cl.status === 'VERIFIED'));
+  const allEmployers = list(d.employers).filter(Boolean);
+  const allEmployerIds = new Set(allEmployers.map(e => e.id).filter(Boolean));
   const endOf = e => ((e.isCurrent || !e.endYear) ? Infinity : Number(e.endYear));
   const byEndThenStart = (a, b) => {
     const ea = endOf(a), eb = endOf(b);
     return ea === eb ? (Number(b.startYear) || 0) - (Number(a.startYear) || 0) : (eb > ea ? 1 : -1);
   };
-  const employers = list(d.employers).filter(Boolean).slice().sort(byEndThenStart);
+  const employers = allEmployers.filter(e => !isUnconfirmedEntry(e)).slice().sort(byEndThenStart);
   const experience = employers.map(e => ({
     heading: join([e.title, e.name], ' | '),
     meta: join([e.location, join([e.startYear, e.isCurrent ? labels.present : e.endYear], ' - ')], ' | '),
     bullets: claims.filter(cl => cl.employerId === e.id).map(cl => str(cl.text))
   }));
   const employerIds = new Set(employers.map(e => e.id));
-  const loose = claims.filter(cl => !employerIds.has(cl.employerId)).map(cl => str(cl.text));
+  const loose = claims.filter(cl => !employerIds.has(cl.employerId) && !allEmployerIds.has(cl.employerId)).map(cl => str(cl.text));
   if (loose.length) experience.push({ heading: '', meta: '', bullets: loose });
   const dated = (a, b, year) => join([join([a, b], ', '), str(year) ? `(${str(year)})` : ''], ' ');
   const content = typeof cvData === 'string' ? cvData : str(d.content);
+  const skillsBlocked = (
+    d.skillsPendingConfirmation === true ||
+    (d.skillsStatus !== undefined && String(d.skillsStatus).trim().toUpperCase() !== 'VERIFIED')
+  );
+  const rawSkillItems = skillsBlocked
+    ? []
+    : (Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat());
+  const verifiedSkills = rawSkillItems
+    .filter(item => {
+      if (item === null || item === undefined) return false;
+      if (typeof item === 'object') return !isUnconfirmedEntry(item) && Boolean(item.name);
+      return !/\[CONFIRM\]/i.test(str(item));
+    })
+    .map(item => str(typeof item === 'object' ? item.name : item))
+    .filter(Boolean);
   return {
     name: str(c.name),
-    title: str(c.currentTitle),
+    title: isCandidateFieldBlocked(c.currentTitle, 'labelStatus', 'titleStatus') ? '' : str(c.currentTitle),
     contact: join([c.phone, c.email, c.location, c.linkedin || c.linkedIn || c.linkedinUrl], ' | '),
-    summary: str(c.summary),
+    summary: isCandidateFieldBlocked(c.summary, 'summaryStatus') ? '' : str(c.summary),
     experience,
-    education: list(d.degrees).filter(Boolean).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
-    certifications: list(d.certifications).filter(Boolean).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
-    skills: [...new Set((Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat()).map(str).filter(Boolean))],
+    education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !/\[CONFIRM\]/i.test(str(g.degree))).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
+    certifications: list(d.certifications).filter(g => g && !isUnconfirmedEntry(g) && !/\[CONFIRM\]/i.test(str(g.name))).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
+    skills: [...new Set(verifiedSkills)],
     body: content.split('\n').map(l => l.trim()).filter(Boolean)
   };
 }
@@ -657,9 +690,10 @@ function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
       return { rtl: rtl || opts.spec.direction === 'rtl', spec: opts.spec, pageSize: opts.pageSize || opts.spec.defaultPageSize || 'A4' };
     }
     const resolveInput = (dossier && typeof dossier === 'object' && !opts.dossier) ? { ...opts, dossier } : opts;
-    const resolved = opts.template
-      ? resolveTemplate(opts.template, resolveInput)
-      : { kind: 'builtin', id: rtl ? 'arabic-rtl' : 'executive-modern', spec: CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'] };
+    const requestedTpl = opts.template || 'auto';
+    const resolved = requestedTpl === 'auto'
+      ? resolvePreferredCvTemplate(dossier || opts.dossier || {}, 'auto', resolveInput)
+      : resolveTemplate(requestedTpl, resolveInput);
     const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
     const finalRtl = rtl || (resolved.kind === 'builtin' && spec.direction === 'rtl');
     return { rtl: finalRtl, spec, pageSize: opts.pageSize || spec.defaultPageSize || 'A4' };
@@ -1082,7 +1116,10 @@ function blocksToHtml(blocks, options = {}) {
 function renderCvHtml(cvData, options = {}) {
   const resolved = options.templateSpec
     ? { kind: 'builtin', id: options.templateSpec.id, spec: options.templateSpec }
-    : resolveTemplate(options.template, { ...options, dossier: cvData });
+    : resolvePreferredCvTemplate(cvData, options.template || 'auto', { ...options, dossier: cvData });
+  if (resolved.kind === 'raw') {
+    return renderTemplate(resolved.html, cvTemplateData(cvData, options));
+  }
   const rtl = isRtl(options) || (resolved.kind === 'builtin' && resolved.spec.direction === 'rtl');
   const model = buildCvModel(cvData, { rtl });
   const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
@@ -1619,14 +1656,11 @@ class DocGenerator {
   }
 
   static generateCvHtml(cvData, options = {}) {
-    if (options.template) {
-      const resolved = resolveTemplate(options.template, { ...options, dossier: cvData });
-      if (resolved.kind === 'raw') {
-        return renderTemplate(resolved.html, cvTemplateData(cvData, options));
-      }
-      return renderCvHtml(cvData, { ...options, templateSpec: resolved.spec });
+    const resolved = resolvePreferredCvTemplate(cvData, options.template || 'auto', { ...options, dossier: cvData });
+    if (resolved.kind === 'raw') {
+      return renderTemplate(resolved.html, cvTemplateData(cvData, options));
     }
-    return renderCvHtml(cvData, options);
+    return renderCvHtml(cvData, { ...options, templateSpec: resolved.spec });
   }
 
   static generatePlainTextAts(cvData, options = {}) {
@@ -1682,6 +1716,298 @@ class DocGenerator {
   static buildDocxXml(content, isArabicRtl = false) {
     return buildDocxXml(content, isArabicRtl);
   }
+
+  static resolvePreferredCvTemplate(profile, requested = 'auto', options = {}) {
+    return resolvePreferredCvTemplate(profile, requested, options);
+  }
+
+  static allocateImmutablePath(filePath) {
+    return allocateImmutablePath(filePath);
+  }
+
+  static computeFileSha256(filePath) {
+    return computeFileSha256(filePath);
+  }
+
+  static computeExportDigest(payload) {
+    return computeExportDigest(payload);
+  }
+
+  static exportDocumentsWithCache(options) {
+    return exportDocumentsWithCache(options);
+  }
+}
+
+DocGenerator.RENDERER_VERSION = RENDERER_VERSION;
+
+/**
+ * Resolves the effective CV template honoring explicit non-auto requests,
+ * then `profile.preferredCvTemplate` (if valid), then `resolveTemplate('auto')`.
+ */
+function resolvePreferredCvTemplate(profile = {}, requested = 'auto', options = {}) {
+  const reqStr = requested === undefined || requested === null ? '' : String(requested).trim();
+  const reqLow = reqStr.toLowerCase();
+  if (reqStr && reqLow !== 'auto') {
+    return resolveTemplate(reqStr, { ...options, dossier: profile });
+  }
+  const preferred = profile && typeof profile === 'object'
+    ? (profile.preferredCvTemplate || (profile.candidate && profile.candidate.preferredCvTemplate) || '')
+    : '';
+  if (preferred && String(preferred).trim() && String(preferred).trim().toLowerCase() !== 'auto') {
+    try {
+      return resolveTemplate(String(preferred).trim(), { ...options, dossier: profile });
+    } catch (_) {
+      // Fall through cleanly to auto if profile preference is unrecognized
+    }
+  }
+  return resolveTemplate('auto', { ...options, dossier: profile });
+}
+
+/**
+ * Allocates an immutable output path. If `filePath` already exists, increments
+ * an exact `-v<N>` suffix (`base-v2.ext`, `base-v3.ext`, ...) without overwriting.
+ */
+function allocateImmutablePath(filePath) {
+  const resolved = path.resolve(filePath);
+  if (!fs.existsSync(resolved)) return resolved;
+  const dir = path.dirname(resolved);
+  const ext = path.extname(resolved);
+  const stem = path.basename(resolved, ext);
+  const m = stem.match(/^(.*)-v(\d+)$/);
+  const base = m ? m[1] : stem;
+  let version = m ? parseInt(m[2], 10) + 1 : 2;
+  let candidate;
+  do {
+    candidate = path.join(dir, `${base}-v${version}${ext}`);
+    version++;
+  } while (fs.existsSync(candidate));
+  return candidate;
+}
+
+function computeFileSha256(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+const WINDOWS_RESERVED_NAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:\s*(?:\..*)?)$/i;
+
+function sanitizeBaseName(baseName) {
+  if (typeof baseName !== 'string' || !baseName.trim()) {
+    throw new Error('INVALID_BASENAME: baseName must be a non-empty filename segment.');
+  }
+  const trimmed = baseName.trim();
+  if (
+    trimmed.includes('\0') ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    trimmed.includes(':') ||
+    trimmed.includes('..') ||
+    trimmed.startsWith('.') ||
+    WINDOWS_RESERVED_NAME_RE.test(trimmed)
+  ) {
+    throw new Error(`INVALID_BASENAME: Unsafe baseName "${baseName}".`);
+  }
+  if (path.basename(trimmed) !== trimmed) {
+    throw new Error(`INVALID_BASENAME: baseName must not contain path separators ("${baseName}").`);
+  }
+  return trimmed;
+}
+
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') {
+    return value === undefined ? 'null' : JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return '[' + value.map(item => (item === undefined ? 'null' : stableStringify(item))).join(',') + ']';
+  }
+  const keys = Object.keys(value)
+    .filter(k => value[k] !== undefined)
+    .sort();
+  return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
+}
+
+function computeExportDigest(payload = {}) {
+  const normalized = {
+    rendererVersion: RENDERER_VERSION,
+    ...payload
+  };
+  return crypto.createHash('sha256').update(stableStringify(normalized), 'utf8').digest('hex');
+}
+
+function isContainedWithExt(rootDir, targetPath, expectedExt) {
+  const realRoot = fs.existsSync(rootDir) ? fs.realpathSync(rootDir) : path.resolve(rootDir);
+  if (!fs.existsSync(targetPath)) return false;
+  const realTarget = fs.realpathSync(targetPath);
+  const rel = process.platform === 'win32'
+    ? path.relative(realRoot.toLowerCase(), realTarget.toLowerCase())
+    : path.relative(realRoot, realTarget);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return path.extname(realTarget).toLowerCase() === `.${expectedExt.toLowerCase()}`;
+}
+
+function writeImmutableExclusive(baseFilePath, buffer) {
+  const resolved = path.resolve(baseFilePath);
+  const dir = path.dirname(resolved);
+  const ext = path.extname(resolved);
+  const stem = path.basename(resolved, ext);
+  const m = stem.match(/^(.*)-v(\d+)$/);
+  const base = m ? m[1] : stem;
+  let version = m ? parseInt(m[2], 10) : 1;
+
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const candidate = version === 1 && !m
+      ? path.join(dir, `${base}${ext}`)
+      : path.join(dir, `${base}-v${version}${ext}`);
+    try {
+      fs.writeFileSync(candidate, buffer, { flag: 'wx' });
+      return candidate;
+    } catch (err) {
+      if (err && err.code === 'EEXIST') {
+        version = (version === 1 && !m) ? 2 : version + 1;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error(`EXPORT_ALLOCATION_FAILED: Unable to allocate immutable path for "${baseFilePath}".`);
+}
+
+/**
+ * Exports requested CV formats with content-hashed manifest caching, immutable
+ * versioned file allocation (`-v2`, `-v3`, ...), and per-artifact SHA-256 hashes.
+ * Returns only the matched requested artifacts for the current digest.
+ */
+function exportDocumentsWithCache(options = {}) {
+  const {
+    dossier = {},
+    outDir,
+    baseName = 'CV',
+    formats = ['docx', 'html', 'txt'],
+    template = 'auto',
+    language = undefined,
+    pageSize = undefined,
+    quiet = true
+  } = options;
+
+  if (!outDir) throw new Error('outDir is required for exportDocumentsWithCache');
+  const safeBaseName = sanitizeBaseName(baseName);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const resolvedTpl = resolvePreferredCvTemplate(dossier, template, { language, pageSize });
+  const effectiveTemplate = resolvedTpl.id;
+  const templateContentHash = resolvedTpl.kind === 'raw'
+    ? crypto.createHash('sha256').update(String(resolvedTpl.html || ''), 'utf8').digest('hex')
+    : null;
+  const reqFormats = [...new Set((Array.isArray(formats) ? formats : [formats]).map(f => String(f || '').toLowerCase().replace(/^\./, '')).filter(Boolean))];
+  const supportedFormats = new Set(['docx', 'pdf', 'html', 'txt']);
+  for (const fmt of reqFormats) {
+    if (!supportedFormats.has(fmt)) {
+      throw new Error(`Unsupported export format "${fmt}"`);
+    }
+  }
+
+  const manifestPath = path.join(outDir, '.export-cache.json');
+  const lockPath = path.join(outDir, '.export-cache.lock');
+  const digest = computeExportDigest({
+    dossier,
+    baseName: safeBaseName,
+    template: effectiveTemplate,
+    ...(templateContentHash ? { templateContentHash } : {}),
+    language: language || null,
+    pageSize: pageSize || null,
+    formats: reqFormats.slice().sort()
+  });
+
+  return withSyncFileLock(lockPath, () => {
+    let manifest = { rendererVersion: RENDERER_VERSION, entries: {} };
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        if (parsed && parsed.rendererVersion === RENDERER_VERSION && parsed.entries && typeof parsed.entries === 'object') {
+          manifest = parsed;
+        }
+      } catch (_) {}
+    }
+
+    const cachedEntry = manifest.entries[digest];
+    if (cachedEntry && cachedEntry.artifacts) {
+      let allPresent = true;
+      const verifiedArtifacts = {};
+      for (const fmt of reqFormats) {
+        const info = cachedEntry.artifacts[fmt];
+        if (!info || !info.path || !isContainedWithExt(outDir, info.path, fmt)) {
+          allPresent = false;
+          break;
+        }
+        const actualHash = computeFileSha256(info.path);
+        if (actualHash !== info.sha256) {
+          allPresent = false;
+          break;
+        }
+        verifiedArtifacts[fmt] = { ...info, cacheHit: true };
+      }
+      if (allPresent) {
+        return {
+          rendererVersion: RENDERER_VERSION,
+          digest,
+          template: effectiveTemplate,
+          cacheHit: true,
+          artifacts: verifiedArtifacts
+        };
+      }
+    }
+
+    const docTemplateArg = resolvedTpl.kind === 'raw' ? resolvedTpl.html : effectiveTemplate;
+    const docOpts = {
+      template: docTemplateArg,
+      ...(language ? { language } : {}),
+      ...(pageSize ? { pageSize } : {}),
+      quiet
+    };
+
+    const artifacts = {};
+    for (const fmt of reqFormats) {
+      let buf;
+      if (fmt === 'docx') {
+        buf = DocGenerator.generateCvDocx(dossier, docOpts);
+      } else if (fmt === 'pdf') {
+        buf = DocGenerator.generateCvPdf(dossier, docOpts);
+      } else if (fmt === 'html') {
+        buf = Buffer.from(DocGenerator.generateCvHtml(dossier, docOpts), 'utf8');
+      } else {
+        buf = Buffer.from(DocGenerator.generatePlainTextAts(dossier, docOpts), 'utf8');
+      }
+      const targetPath = writeImmutableExclusive(path.join(outDir, `${safeBaseName}.${fmt}`), buf);
+      artifacts[fmt] = {
+        path: targetPath,
+        fileName: path.basename(targetPath),
+        bytes: buf.length,
+        sha256: computeFileSha256(targetPath),
+        cacheHit: false
+      };
+    }
+
+    manifest.rendererVersion = RENDERER_VERSION;
+    manifest.entries[digest] = {
+      createdAt: new Date().toISOString(),
+      baseName: safeBaseName,
+      template: effectiveTemplate,
+      artifacts: Object.fromEntries(Object.entries(artifacts).map(([k, v]) => [k, {
+        path: v.path,
+        fileName: v.fileName,
+        bytes: v.bytes,
+        sha256: v.sha256
+      }]))
+    };
+    writeFileAtomicWithRetry(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+
+    return {
+      rendererVersion: RENDERER_VERSION,
+      digest,
+      template: effectiveTemplate,
+      cacheHit: false,
+      artifacts
+    };
+  });
 }
 
 module.exports = {
@@ -1689,11 +2015,17 @@ module.exports = {
   MiniZipBuilder,
   DocxGenerator,
   PdfGenerator,
+  RENDERER_VERSION,
   CV_TEMPLATES,
   TEMPLATE_ALIASES,
   listCvTemplates,
   resolveTemplate,
+  resolvePreferredCvTemplate,
   recommendTemplate,
+  allocateImmutablePath,
+  computeFileSha256,
+  computeExportDigest,
+  exportDocumentsWithCache,
   renderPlainTextAts,
   inspectAtsTextLayer,
   normalizePdfTextLinear,

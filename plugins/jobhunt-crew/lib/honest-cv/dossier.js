@@ -33,6 +33,12 @@ class CareerDossier {
       noticePeriodDays: typeof cand.noticePeriodDays === 'number' ? cand.noticePeriodDays : 30,
       currentTitle: cand.currentTitle || '',
       summary: cand.summary || '',
+      ...(cand.labelStatus ? { labelStatus: String(cand.labelStatus) } : {}),
+      ...(cand.titleStatus ? { titleStatus: String(cand.titleStatus) } : {}),
+      ...(cand.summaryStatus ? { summaryStatus: String(cand.summaryStatus) } : {}),
+      ...(cand.skillsStatus ? { skillsStatus: String(cand.skillsStatus) } : {}),
+      ...(cand.skillsPendingConfirmation === true ? { skillsPendingConfirmation: true } : {}),
+      ...(cand.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
       salaryFloor: cand.salaryFloor ? {
         currency: cand.salaryFloor.currency || 'SAR',
         minimumBase: typeof cand.salaryFloor.minimumBase === 'number' ? cand.salaryFloor.minimumBase : 0,
@@ -45,6 +51,9 @@ class CareerDossier {
         disclosurePolicy: 'mandatory_only'
       }
     };
+    if (raw.pendingFacts && typeof raw.pendingFacts === 'object') {
+      this.pendingFacts = raw.pendingFacts;
+    }
 
     // 2. Employers
     const parseNullableYear = (val) => {
@@ -59,7 +68,12 @@ class CareerDossier {
       startYear: parseNullableYear(e.startYear),
       endYear: e.isCurrent ? null : parseNullableYear(e.endYear),
       isCurrent: Boolean(e.isCurrent),
-      title: String(e.title || '')
+      title: String(e.title || ''),
+      ...(e.startDate ? { startDate: String(e.startDate) } : {}),
+      ...(e.endDate ? { endDate: String(e.endDate) } : {}),
+      ...(e.endDateUnknown === true ? { endDateUnknown: true } : {}),
+      ...(e.status ? { status: String(e.status) } : {}),
+      ...(e.pendingConfirmation === true ? { pendingConfirmation: true } : {})
     })) : [];
 
     // 3. Claims (Strictly bound to employerId)
@@ -79,6 +93,7 @@ class CareerDossier {
         // Only VERIFIED (or a legacy claim with no status at all) is verified;
         // any other value ("pending", "DRAFT", ...) stays gated as CONFIRM.
         status: (c.status == null || c.status === 'VERIFIED') ? 'VERIFIED' : 'CONFIRM',
+        ...(c.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
         evidence: c.evidence ? String(c.evidence) : null,
         clarificationPrompt: c.clarificationPrompt ? String(c.clarificationPrompt) : null,
         updatedAt: c.updatedAt || new Date().toISOString()
@@ -90,13 +105,21 @@ class CareerDossier {
       degree: String(d.degree || ''),
       institution: String(d.institution || ''),
       year: parseNullableYear(d.year),
-      thesis: d.thesis ? String(d.thesis) : undefined
+      ...(parseNullableYear(d.startYear) !== null ? { startYear: parseNullableYear(d.startYear) } : {}),
+      ...(d.startDate ? { startDate: String(d.startDate) } : {}),
+      ...(d.endDate ? { endDate: String(d.endDate) } : {}),
+      thesis: d.thesis ? String(d.thesis) : undefined,
+      ...(d.status ? { status: String(d.status) } : {}),
+      ...(d.pendingConfirmation === true ? { pendingConfirmation: true } : {})
     })) : [];
 
     this.certifications = Array.isArray(raw.certifications) ? raw.certifications.map(crt => ({
       name: String(crt.name || ''),
       issuer: String(crt.issuer || ''),
-      year: parseNullableYear(crt.year)
+      year: parseNullableYear(crt.year),
+      ...(crt.date ? { date: String(crt.date) } : {}),
+      ...(crt.status ? { status: String(crt.status) } : {}),
+      ...(crt.pendingConfirmation === true ? { pendingConfirmation: true } : {})
     })) : [];
 
     // 5. Skills Taxonomy
@@ -108,6 +131,8 @@ class CareerDossier {
       databases: Array.isArray(sk.databases) ? sk.databases.map(String) : [],
       architecturalDomains: Array.isArray(sk.architecturalDomains) ? sk.architecturalDomains.map(String) : []
     };
+    if (raw.skillsStatus) this.skillsStatus = String(raw.skillsStatus);
+    if (raw.skillsPendingConfirmation === true) this.skillsPendingConfirmation = true;
 
     // 6. Preferences
     const pref = raw.preferences || {};
@@ -356,6 +381,9 @@ class CareerDossier {
       degrees: this.degrees,
       certifications: this.certifications,
       skills: this.skills,
+      ...(this.skillsStatus ? { skillsStatus: this.skillsStatus } : {}),
+      ...(this.skillsPendingConfirmation === true ? { skillsPendingConfirmation: true } : {}),
+      ...(this.pendingFacts ? { pendingFacts: this.pendingFacts } : {}),
       preferences: this.preferences,
       claimVerificationAppendix: this.claimVerificationAppendix
     };

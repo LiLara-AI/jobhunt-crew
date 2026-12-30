@@ -21,6 +21,13 @@ const { RecruiteeAdapter } = require('./recruitee');
 const { TeamtailorAdapter } = require('./teamtailor');
 const { BreezyAdapter } = require('./breezy');
 const { BambooHrAdapter } = require('./bamboohr');
+const {
+  ArbeitnowAdapter,
+  RemotiveAdapter,
+  RemoteOkAdapter,
+  JobicyAdapter,
+  HimalayasAdapter
+} = require('./public-feeds');
 
 const ATS_REGISTRY = {
   greenhouse: GreenhouseAdapter,
@@ -35,8 +42,29 @@ const ATS_REGISTRY = {
   teamtailor: TeamtailorAdapter,
   breezy: BreezyAdapter,
   breezyhr: BreezyAdapter,
-  bamboohr: BambooHrAdapter
+  bamboohr: BambooHrAdapter,
+  arbeitnow: ArbeitnowAdapter,
+  remotive: RemotiveAdapter,
+  remoteok: RemoteOkAdapter,
+  jobicy: JobicyAdapter,
+  himalayas: HimalayasAdapter
 };
+
+const SAFE_TARGET_OPTION_KEYS = Object.freeze([
+  'slug', 'query', 'tag', 'country', 'limit', 'page', 'board',
+  'company', 'tenant', 'organization', 'site', 'dc', 'region', 'host', 'timeoutMs'
+]);
+
+function pickSafeTargetOptions(target) {
+  if (!target || typeof target !== 'object') return {};
+  const safe = {};
+  for (const key of SAFE_TARGET_OPTION_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(target, key) && target[key] !== undefined) {
+      safe[key] = target[key];
+    }
+  }
+  return safe;
+}
 
 /**
  * Fetches all active vacancies from an ATS board.
@@ -55,17 +83,19 @@ async function fetchAtsBoard(provider, target, options = {}) {
   }
 
   const adapter = new AdapterClass(options);
+  const safeTarget = pickSafeTargetOptions(target);
+  const mergedOptions = { ...options, ...safeTarget };
 
   if (normProvider === 'workday') {
-    const tenant = typeof target === 'string' ? target : (target.tenant || target.slug || target.company);
-    const site = typeof target === 'object' && target.site ? target.site : (options.site || 'External_Career_Site');
+    const tenant = typeof target === 'string' ? target : (safeTarget.tenant || safeTarget.slug || safeTarget.company);
+    const site = safeTarget.site || options.site || 'External_Career_Site';
     return failIfUnreachable(adapter, normProvider, tenant,
-      await adapter.fetchBoard(tenant, site, { ...options, ...(typeof target === 'object' ? target : {}) }));
+      await adapter.fetchBoard(tenant, site, mergedOptions));
   }
 
-  const slug = typeof target === 'string' ? target : (target.slug || target.board || target.organization || target.company || target.tenant);
+  const slug = typeof target === 'string' ? target : (safeTarget.slug || safeTarget.board || safeTarget.organization || safeTarget.company || safeTarget.tenant);
   return failIfUnreachable(adapter, normProvider, slug,
-    await adapter.fetchBoard(slug, { ...options, ...(typeof target === 'object' ? target : {}) }));
+    await adapter.fetchBoard(slug, mergedOptions));
 }
 
 // A board that answers 404/403/timeout must not look like an empty board:
@@ -134,6 +164,26 @@ class AtsParser {
   static parseBambooHr(data, slug = 'company', options = {}) {
     return BambooHrAdapter.parseJobs(data, slug, options);
   }
+
+  static parseArbeitnow(data, slug = 'arbeitnow', options = {}) {
+    return ArbeitnowAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseRemotive(data, slug = 'remotive', options = {}) {
+    return RemotiveAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseRemoteOk(data, slug = 'remoteok', options = {}) {
+    return RemoteOkAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseJobicy(data, slug = 'jobicy', options = {}) {
+    return JobicyAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseHimalayas(data, slug = 'himalayas', options = {}) {
+    return HimalayasAdapter.parseJobs(data, slug, options);
+  }
 }
 
 module.exports = {
@@ -150,6 +200,11 @@ module.exports = {
   TeamtailorAdapter,
   BreezyAdapter,
   BambooHrAdapter,
+  ArbeitnowAdapter,
+  RemotiveAdapter,
+  RemoteOkAdapter,
+  JobicyAdapter,
+  HimalayasAdapter,
   fetchAtsBoard,
   fetchAtsJobs: fetchAtsBoard,
   AtsParser
