@@ -368,8 +368,8 @@ function evaluateAutomationPolicy(vacancy = {}, policy = {}, options = {}) {
     }
   };
 
-  // 1. Posting age rule (strictly off by default; unknown/invalid/future ages never hide)
-  // Compute dynamically from strict postedAt/postedDate before falling back to postedAgeDays.
+  // 1. Posting age rule (strictly off by default; unknown/invalid/future ages never hide;
+  // only opt-in reversible UI filter — never mutates scores, statuses, or ledger closure).
   if (effective.age !== 'off' && effective.maxPostingAgeDays !== null) {
     let ageDays = null;
     const rawDate = vacancy.postedAt !== undefined ? vacancy.postedAt : vacancy.postedDate;

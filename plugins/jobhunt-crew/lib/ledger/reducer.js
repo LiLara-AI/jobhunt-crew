@@ -15,6 +15,21 @@ const TERMINAL_STATUSES = new Set(['closed', 'submitted']);
 const MAX_SNAPSHOT_JD_LENGTH = 100000;
 const INVISIBLE_STRIP_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u0000-\u001F\u007F]/g;
 
+const ALLOWED_TRIAGE_STATUSES = new Set([
+  'new', 'discovered', 'triaged', 'shortlisted', 'pass', 'marginal', 'parked', 'hold', 'low_fit', 'skip', 'reviewed'
+]);
+
+// Also map legacy/triage verdicts cleanly so the queue displays PASS/marginal consistently.
+function normalizeTriageStatus(raw, score) {
+  const clean = String(raw || '').replace(INVISIBLE_STRIP_RE, '').trim().toLowerCase();
+  if (!clean) return score >= 4.0 ? 'shortlisted' : 'parked';
+  if (clean === 'pass') return 'shortlisted';
+  if (clean === 'marginal') return 'parked';
+  if (ALLOWED_TRIAGE_STATUSES.has(clean)) return clean;
+  // Never allow JOB_TRIAGED to bypass closure evidence, submission, or readiness gates.
+  return score >= 4.0 ? 'shortlisted' : 'parked';
+}
+
 function ensureApplicationSlot(state, jobId, timestamp) {
   if (!state.applications[jobId]) {
     const jobStatus = state.jobs[jobId] && state.jobs[jobId].status;
@@ -108,16 +123,11 @@ function reduceEvents(events, initialState = null) {
 
       case 'JOB_TRIAGED': {
         const jobId = p.id || p.jobId;
-        // Terminal jobs keep their state; a late triage must not reopen them.
-        // Also prevent JOB_TRIAGED from bypassing verification/review gates into 'ready' or 'submitted'.
-        if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status)) {
-          const cleanStatus = String(p.status || '').replace(INVISIBLE_STRIP_RE, '').trim().toLowerCase();
+        // Terminal/excluded/ready jobs keep their state; a late triage must not reopen or demote them.
+        const protectedStatuses = new Set(['closed', 'submitted', 'excluded', 'selected', 'preparing', 'ready']);
+        if (state.jobs[jobId] && !protectedStatuses.has(state.jobs[jobId].status)) {
           state.jobs[jobId].score = p.score;
-          if (cleanStatus === 'ready' || cleanStatus === 'submitted' || cleanStatus === 'applied') {
-            state.jobs[jobId].status = p.score >= 4.0 ? 'shortlisted' : 'parked';
-          } else {
-            state.jobs[jobId].status = p.status || (p.score >= 4.0 ? 'shortlisted' : 'parked');
-          }
+          state.jobs[jobId].status = normalizeTriageStatus(p.status, Number(p.score || 0));
           state.jobs[jobId].triageNotes = p.rationale || p.notes || null;
           state.jobs[jobId].updatedAt = timestamp;
         }
@@ -133,7 +143,7 @@ function reduceEvents(events, initialState = null) {
           actor,
           timestamp
         });
-        if (state.jobs[jobId]) {
+        if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status) && state.jobs[jobId].status !== 'excluded') {
           state.jobs[jobId].status = 'selected';
           state.jobs[jobId].updatedAt = timestamp;
         }
@@ -150,7 +160,7 @@ function reduceEvents(events, initialState = null) {
           actor,
           timestamp
         });
-        if (state.jobs[jobId]) {
+        if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status) && state.jobs[jobId].status !== 'excluded') {
           if (decType === 'apply') {
             state.jobs[jobId].status = 'selected';
           } else if (decType === 'shortlist_confirm') {
@@ -163,20 +173,36 @@ function reduceEvents(events, initialState = null) {
 
       case 'DRAFT_GENERATED': {
         const jobId = p.jobId;
-        state.applications[jobId] = {
-          jobId,
-          status: 'drafted',
-          draft: {
-            cvText: p.cvText,
-            clText: p.clText,
-            claimsUsed: p.claimsUsed || [],
-            generatedAt: timestamp
-          },
-          updatedAt: timestamp
+        const prevApp = state.applications[jobId];
+        const wasSubmitted = prevApp && (prevApp.status === 'submitted' || prevApp.confirmedByHuman === true);
+        const draftRecord = {
+          cvText: p.cvText,
+          clText: p.clText,
+          claimsUsed: p.claimsUsed || [],
+          draftHash: p.draftHash || null,
+          generatedAt: timestamp
         };
-        if (state.jobs[jobId]) {
-          state.jobs[jobId].status = 'preparing';
-          state.jobs[jobId].updatedAt = timestamp;
+        if (wasSubmitted) {
+          // Preserve submitted lifecycle history; store re-draft as a revision.
+          if (!Array.isArray(prevApp.revisions)) prevApp.revisions = [];
+          prevApp.revisions.push(draftRecord);
+          prevApp.updatedAt = timestamp;
+        } else {
+          state.applications[jobId] = {
+            ...(prevApp || {}),
+            jobId,
+            status: 'drafted',
+            draft: draftRecord,
+            // New draft invalidates prior verification/review/prefill/ready state.
+            verification: null,
+            review: null,
+            prefill: null,
+            updatedAt: timestamp
+          };
+          if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status) && state.jobs[jobId].status !== 'excluded') {
+            state.jobs[jobId].status = 'preparing';
+            state.jobs[jobId].updatedAt = timestamp;
+          }
         }
         break;
       }
@@ -186,12 +212,29 @@ function reduceEvents(events, initialState = null) {
         if (!state.applications[jobId]) {
           state.applications[jobId] = { jobId, status: 'verifying', updatedAt: timestamp };
         }
+        // Preserve immutable verification evidence once an application has been submitted.
+        if (state.applications[jobId].status === 'submitted' || state.applications[jobId].confirmedByHuman === true) break;
+        const violations = Array.isArray(p.violations) ? p.violations : [];
+        const hasValidNumericCount = typeof p.violationsCount === 'number' && Number.isInteger(p.violationsCount) && p.violationsCount >= 0;
+        const declaredCount = hasValidNumericCount ? p.violationsCount : violations.length;
+        const countInvalid = p.violationsCount !== undefined && !hasValidNumericCount;
+        const safeCount = Math.max(declaredCount, violations.length);
+        const passed = p.passed === true && !countInvalid && safeCount === 0 && violations.length === 0;
         state.applications[jobId].verification = {
-          passed: p.passed === true,
-          violationsCount: p.violationsCount || 0,
-          violations: p.violations || [],
+          passed,
+          violationsCount: safeCount,
+          violations: Array.isArray(p.violations) ? p.violations : [],
+          draftHash: p.draftHash || null,
           verifiedAt: timestamp
         };
+        // Adverse verification invalidates prior readiness (unless already submitted).
+        if (!passed && state.applications[jobId].status === 'ready') {
+          state.applications[jobId].status = 'drafted';
+          if (state.jobs[jobId] && state.jobs[jobId].status === 'ready') {
+            state.jobs[jobId].status = 'preparing';
+            state.jobs[jobId].updatedAt = timestamp;
+          }
+        }
         state.applications[jobId].updatedAt = timestamp;
         break;
       }
@@ -201,27 +244,44 @@ function reduceEvents(events, initialState = null) {
         if (!state.applications[jobId]) {
           state.applications[jobId] = { jobId, status: 'reviewed', updatedAt: timestamp };
         }
+        // Preserve immutable review evidence once an application has been submitted.
+        if (state.applications[jobId].status === 'submitted' || state.applications[jobId].confirmedByHuman === true) break;
+        const approved = p.verdict === 'APPROVE';
         state.applications[jobId].review = {
           verdict: p.verdict,
           score: p.score,
           recruiterFeedback: p.recruiterFeedback,
           hiringManagerFeedback: p.hiringManagerFeedback,
+          draftHash: p.draftHash || null,
           reviewedAt: timestamp
         };
+        // Adverse review invalidates prior readiness (unless already submitted).
+        if (!approved && state.applications[jobId].status === 'ready') {
+          state.applications[jobId].status = 'drafted';
+          if (state.jobs[jobId] && state.jobs[jobId].status === 'ready') {
+            state.jobs[jobId].status = 'preparing';
+            state.jobs[jobId].updatedAt = timestamp;
+          }
+        }
         state.applications[jobId].updatedAt = timestamp;
         break;
       }
 
       case 'PACKAGE_MARKED_READY': {
         const jobId = p.jobId;
-        if (state.jobs[jobId]) {
-          state.jobs[jobId].status = 'ready';
-          state.jobs[jobId].updatedAt = timestamp;
+        const job = state.jobs[jobId];
+        const app = state.applications[jobId];
+        // Never regress terminal or excluded states back to ready.
+        if (job && (TERMINAL_STATUSES.has(job.status) || job.status === 'excluded')) break;
+        if (app && (app.status === 'submitted' || app.confirmedByHuman === true)) break;
+        if (job) {
+          job.status = 'ready';
+          job.updatedAt = timestamp;
         }
-        if (state.applications[jobId]) {
-          state.applications[jobId].status = 'ready';
-          state.applications[jobId].applyPackPath = p.applyPackUrl || p.applyPackPath;
-          state.applications[jobId].updatedAt = timestamp;
+        if (app) {
+          app.status = 'ready';
+          app.applyPackPath = p.applyPackUrl || p.applyPackPath;
+          app.updatedAt = timestamp;
         }
         break;
       }
@@ -244,14 +304,14 @@ function reduceEvents(events, initialState = null) {
       case 'APPLICATION_SUBMITTED':
       case 'JOB_SUBMITTED': {
         const jobId = p.jobId || p.id;
-        if (state.jobs[jobId]) {
+        if (state.jobs[jobId] && state.jobs[jobId].status !== 'submitted') {
           state.jobs[jobId].status = 'submitted';
-          state.jobs[jobId].submittedAt = timestamp;
+          state.jobs[jobId].submittedAt = state.jobs[jobId].submittedAt || timestamp;
           state.jobs[jobId].updatedAt = timestamp;
         }
-        if (state.applications[jobId]) {
+        if (state.applications[jobId] && !state.applications[jobId].confirmedByHuman) {
           state.applications[jobId].status = 'submitted';
-          state.applications[jobId].submittedAt = timestamp;
+          state.applications[jobId].submittedAt = state.applications[jobId].submittedAt || timestamp;
           state.applications[jobId].confirmedByHuman = true;
           state.applications[jobId].updatedAt = timestamp;
         }
@@ -266,6 +326,68 @@ function reduceEvents(events, initialState = null) {
           state.jobs[jobId].closureEvidence = p.evidence || { type: p.evidenceType, proof: p.proof };
           state.jobs[jobId].closedAt = timestamp;
           state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'JOB_PARKED': {
+        const jobId = p.id || p.jobId;
+        if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status) && state.jobs[jobId].status !== 'excluded') {
+          state.jobs[jobId].status = 'parked';
+          state.jobs[jobId].parkReason = p.reason || null;
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'JOB_EXCLUDED': {
+        const jobId = p.id || p.jobId;
+        if (state.jobs[jobId] && !TERMINAL_STATUSES.has(state.jobs[jobId].status)) {
+          if (state.jobs[jobId].status !== 'excluded') {
+            state.jobs[jobId].previousStatus = state.jobs[jobId].status;
+          }
+          state.jobs[jobId].status = 'excluded';
+          state.jobs[jobId].excludedReason = p.reason || 'not_interested';
+          state.jobs[jobId].excludedAt = timestamp;
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'EXCLUSION_RESTORED': {
+        const jobId = p.id || p.jobId;
+        const job = state.jobs[jobId];
+        const isLegacyNotInterested = job && job.status === 'closed' && job.closedReason === 'not_interested' && !job.closureEvidence;
+        if (job && (job.status === 'excluded' || isLegacyNotInterested)) {
+          // Never restore straight to 'ready' (re-verify readiness explicitly) and never touch JOB_CLOSED evidence.
+          const prev = job.previousStatus;
+          job.status = (prev && prev !== 'excluded' && prev !== 'closed' && prev !== 'submitted' && prev !== 'ready') ? prev : 'shortlisted';
+          delete job.previousStatus;
+          delete job.excludedReason;
+          delete job.excludedAt;
+          if (isLegacyNotInterested) {
+            delete job.closedReason;
+            delete job.closedAt;
+          }
+          job.updatedAt = timestamp;
+        }
+        break;
+      }
+
+      case 'OUTREACH_APPROVED': {
+        const jobId = p.id || p.jobId;
+        if (state.applications[jobId]) {
+          state.applications[jobId].outreachApproved = true;
+          state.applications[jobId].outreachApprovedAt = timestamp;
+          state.applications[jobId].updatedAt = timestamp;
+        }
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outreachApproved = true;
+          state.jobs[jobId].updatedAt = timestamp;
+        }
+        if (state.outreach[jobId]) {
+          state.outreach[jobId].approved = true;
+          state.outreach[jobId].approvedAt = timestamp;
         }
         break;
       }
@@ -300,8 +422,17 @@ function reduceEvents(events, initialState = null) {
           persona: p.persona,
           text: p.text,
           channel: p.channel || 'linkedin',
+          approved: false,
           draftedAt: timestamp
         };
+        // Redrafting outreach invalidates any prior human approval on the job/app.
+        if (state.applications[jobId]) {
+          state.applications[jobId].outreachApproved = false;
+          delete state.applications[jobId].outreachApprovedAt;
+        }
+        if (state.jobs[jobId]) {
+          state.jobs[jobId].outreachApproved = false;
+        }
         break;
       }
 
@@ -378,15 +509,25 @@ function reduceEvents(events, initialState = null) {
         if (!jobId) break;
         const at = p.at || timestamp;
         const classification = String(p.classification || 'unknown').trim();
+        const proposedStage = p.stage ? String(p.stage).trim().toLowerCase() : null;
         const app = ensureApplicationSlot(state, jobId, timestamp);
         app.replies = appendUniqueByKey(app.replies, {
           classification,
+          stage: proposedStage,
           at,
-          notes: p.notes || ''
+          notes: p.notes || p.summary || ''
         }, `reply:${eventKey}:${classification}`);
         app.lastReplyAt = at;
         app.lastReplyClassification = classification;
-        if (!app.outcomeStage) app.outcomeStage = 'replied';
+        if (proposedStage && VALID_OUTCOME_STAGES.has(proposedStage)) {
+          app.outcomeStage = proposedStage;
+          if (state.jobs[jobId]) {
+            state.jobs[jobId].outcomeStage = proposedStage;
+            state.jobs[jobId].updatedAt = timestamp;
+          }
+        } else if (!app.outcomeStage) {
+          app.outcomeStage = 'replied';
+        }
         app.updatedAt = timestamp;
         break;
       }
@@ -512,7 +653,7 @@ function writeSnapshotAtomically(snapshotPath, state) {
 }
 
 /**
- * Replays ledger events and updates the materialized snapshot.
+ * Replays ledger events and updates the materialized snapshot safely under lock.
  */
 async function replayLedger(options = {}) {
   const workspaceDir = options.workspaceDir || process.cwd();
@@ -520,31 +661,38 @@ async function replayLedger(options = {}) {
   const snapshotPath = options.snapshotPath || path.join(workspaceDir, '.crew', 'snapshot.json');
   const rebuild = options.rebuild !== false;
 
-  const ledger = new EventLedger({ ledgerPath });
-  const events = ledger.readEvents();
+  const execute = () => {
+    const ledger = new EventLedger({ ledgerPath });
+    const events = ledger.readEvents();
 
-  if (rebuild || !fs.existsSync(snapshotPath)) {
-    const newState = reduceEvents(events);
-    writeSnapshotAtomically(snapshotPath, newState);
-    return newState;
-  } else {
-    let existingState;
-    try {
-      const existingContent = fs.readFileSync(snapshotPath, 'utf8');
-      existingState = JSON.parse(existingContent);
-    } catch (_) {
+    if (rebuild || !fs.existsSync(snapshotPath)) {
       const newState = reduceEvents(events);
       writeSnapshotAtomically(snapshotPath, newState);
       return newState;
+    } else {
+      let existingState;
+      try {
+        const existingContent = fs.readFileSync(snapshotPath, 'utf8');
+        existingState = JSON.parse(existingContent);
+      } catch (_) {
+        const newState = reduceEvents(events);
+        writeSnapshotAtomically(snapshotPath, newState);
+        return newState;
+      }
+
+      const newEvents = events.filter(e => (e.id !== undefined ? e.id : e.seq) > (existingState.lastEventId || 0));
+      if (newEvents.length === 0) return existingState;
+
+      const updatedState = reduceEvents(newEvents, existingState);
+      writeSnapshotAtomically(snapshotPath, updatedState);
+      return updatedState;
     }
+  };
 
-    const newEvents = events.filter(e => (e.id !== undefined ? e.id : e.seq) > (existingState.lastEventId || 0));
-    if (newEvents.length === 0) return existingState;
-
-    const updatedState = reduceEvents(newEvents, existingState);
-    writeSnapshotAtomically(snapshotPath, updatedState);
-    return updatedState;
-  }
+  if (options.lockHeld) return execute();
+  const { withLock } = require('./lock');
+  const lockPath = options.lockPath || path.join(path.dirname(ledgerPath), 'ledger.lock');
+  return await withLock(async () => execute(), { lockPath, leaseMs: 30000, timeoutMs: 10000 });
 }
 
 module.exports = {

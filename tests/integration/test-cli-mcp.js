@@ -57,7 +57,7 @@ suite.test('CLI job triage assigns score and updates status', assert => {
 
   const updatedSnap = JSON.parse(fs.readFileSync(path.join(tmpDir, '.crew', 'snapshot.json'), 'utf8'));
   assert.equal(updatedSnap.jobs[jobId].score, 4.8);
-  assert.equal(updatedSnap.jobs[jobId].status, 'PASS');
+  assert.equal(updatedSnap.jobs[jobId].status, 'shortlisted');
 });
 
 suite.test('CLI job close enforces evidence guardrail and blocks age penalty', assert => {
@@ -213,8 +213,10 @@ suite.test('Native stdio MCP Server implements JSON-RPC 2.0 lifecycle and expose
   const docText = JSON.parse(docRes.result.content[0].text);
   assert.equal(docText.status, 'PASS');
 
-  // 4. crew_verify_draft
+  // 4. crew_verify_draft (dossier staged inside workspace to respect MCP containment boundary)
   const morganPath = path.join(__dirname, '..', 'fixtures', 'dossiers', 'morgan-vance.json');
+  const wsMorganPath = path.join(tmpDir, 'morgan-vance.json');
+  fs.copyFileSync(morganPath, wsMorganPath);
   sendRequest({
     jsonrpc: '2.0',
     id: 4,
@@ -223,7 +225,7 @@ suite.test('Native stdio MCP Server implements JSON-RPC 2.0 lifecycle and expose
       name: 'crew_verify_draft',
       arguments: {
         draft_path: 'Reduced core event-processing p99 latency from 180ms to 42ms through Kafka topic repartitioning.',
-        dossier_path: morganPath
+        dossier_path: wsMorganPath
       }
     }
   });

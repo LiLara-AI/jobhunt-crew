@@ -17,8 +17,8 @@ const { EventLedger } = require('../../lib/ledger/ledger');
 const { GuardrailEngine } = require('../../lib/guardrails/engine');
 const { checkDuplicateRequisition } = require('../../lib/guardrails/dedup');
 
-const TEST_DIR = path.join(__dirname, '..', '..', '.test-challenger-m2-iter4-' + Date.now());
-fs.mkdirSync(TEST_DIR, { recursive: true });
+const os = require('os');
+const TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-challenger-m2-iter4-'));
 
 const crewBin = path.join(__dirname, '..', '..', 'bin', 'crew.js');
 

@@ -99,9 +99,12 @@ suite.test('Authentication variations: 200 on all 4 valid channels', async asser
   });
   assert.equal(resHeader.statusCode, 200, 'X-Session-Token auth must succeed');
 
-  // 3. Query parameter ?token=<token>
-  const resQuery = await makeRequest(`${baseUrl}/api/health?token=${TEST_TOKEN}`);
-  assert.equal(resQuery.statusCode, 200, 'Query param auth must succeed');
+  // 3. Query parameter ?token=<token> accepted ONLY on / (sets HttpOnly cookie), rejected on /api/*
+  const resQueryRoot = await makeRequest(`${baseUrl}/?token=${TEST_TOKEN}`);
+  assert.equal(resQueryRoot.statusCode, 200, 'Query param auth must succeed on /');
+  assert.ok(String(resQueryRoot.headers['set-cookie'] || '').includes(`crew_session=${TEST_TOKEN}`), 'Root query auth must set session cookie');
+  const resQueryApi = await makeRequest(`${baseUrl}/api/health?token=${TEST_TOKEN}`);
+  assert.equal(resQueryApi.statusCode, 401, 'Query param auth must be rejected on /api/*');
 
   // 4. Session Cookie crew_session=<token>
   const resCookie = await makeRequest(`${baseUrl}/api/health`, {

@@ -29,6 +29,8 @@ const { runCompanion } = require('../lib/cli/commands/companion');
 const { runContact } = require('../lib/cli/commands/contact');
 const { runTool } = require('../lib/cli/commands/tool');
 const { runInit, runDoctor, runAlerts, runRetro, runMcp, runUi, runExport } = require('../lib/cli/commands/ops');
+const { runDemo } = require('../lib/cli/commands/demo');
+const { runReply, runLiveness, runMultiVacancy, runLinkedIn, runAnswers, runHealth, runJdDiff, runPrivacy } = require('../lib/cli/commands/v060');
 
 function showHelp() {
   console.log(`JobHunt Crew CLI (v${VERSION})
@@ -205,6 +207,33 @@ Commands:
 
   tool list | tool <name> [--args <json> | --args-file <path>] [--workspace <dir>]
       Run any crew_* MCP tool from the shell (for hosts without the MCP server)
+
+  demo [--dir <path>] [--json]
+      Run an offline synthetic end-to-end demo in a temporary workspace (<5s)
+
+  reply (--text <msg> | --file <path>) [--subject <s>] [--from <sender>] [--apply]
+      Classify recruiter reply (rejection-first + scam check) and propose stage change
+
+  liveness (--url <u> | --job-id <id> | --all)
+      Check posting liveness with SSRF-safe requests (unknown never closes; age never closes)
+
+  multi-vacancy --company <name> [--dossier <p>]
+      Evaluate multiple roles at one employer and recommend apply/skip strategy
+
+  linkedin (--alert <email.txt> | --connections <csv>)
+      Parse LinkedIn job-alert emails or Connections CSV locally (zero login)
+
+  answers <list|add|remove|match|unanswered> [options]
+      Manage claim-verified, sensitivity-gated reusable screening answers
+
+  health
+      Inspect persistent per-board portal health, streaks, and half-open recovery
+
+  jd-diff --id <jobId> [--text <t> | --file <f>] [--history]
+      Capture immutable JD revisions and compute offline diffs
+
+  privacy <status|scrub> [options]
+      Inspect .pii-denylist rules or run best-effort outbound PII scrubbing
 
   help
       Show this help message
@@ -435,6 +464,42 @@ async function main() {
         process.exitCode = await runTool(restArgs);
         break;
 
+      case 'demo':
+        process.exitCode = await runDemo(restArgs);
+        break;
+
+      case 'reply':
+        process.exitCode = await runReply(restArgs);
+        break;
+
+      case 'liveness':
+        process.exitCode = await runLiveness(restArgs);
+        break;
+
+      case 'multi-vacancy':
+        process.exitCode = await runMultiVacancy(restArgs);
+        break;
+
+      case 'linkedin':
+        process.exitCode = await runLinkedIn(restArgs);
+        break;
+
+      case 'answers':
+        process.exitCode = await runAnswers(restArgs[0] || 'list', restArgs.slice(1));
+        break;
+
+      case 'health':
+        process.exitCode = await runHealth(restArgs);
+        break;
+
+      case 'jd-diff':
+        process.exitCode = await runJdDiff(restArgs);
+        break;
+
+      case 'privacy':
+        process.exitCode = await runPrivacy(restArgs[0] || 'status', restArgs.slice(1));
+        break;
+
       default:
         console.error(`Unknown command: ${command}`);
         showHelp();
@@ -488,5 +553,14 @@ module.exports = {
   runExport,
   runCompanion,
   runContact,
-  runTool
+  runTool,
+  runDemo,
+  runReply,
+  runLiveness,
+  runMultiVacancy,
+  runLinkedIn,
+  runAnswers,
+  runHealth,
+  runJdDiff,
+  runPrivacy
 };

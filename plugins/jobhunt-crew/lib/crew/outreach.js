@@ -61,8 +61,9 @@ class OutreachGenerator {
     // explicit non-VERIFIED status (CONFIRM, PROPOSED, ...) is never used.
     // Status-less legacy fixture claims follow CareerDossier normalization,
     // which treats anything other than CONFIRM as VERIFIED.
-    const claims = Array.isArray(dossier.claims) ? dossier.claims : [];
-    const isVerifiedClaim = c => Boolean(c) && (c.status === 'VERIFIED' || c.status === undefined || c.status === null);
+    const { filterVisibleClaims } = require('../honest-cv/dossier');
+    const claims = filterVisibleClaims(dossier, { allowAsk: options.allowAsk }).visible;
+    const isVerifiedClaim = c => Boolean(c) && (c.status === 'VERIFIED' || c.status === undefined || c.status === null) && c.pendingConfirmation !== true;
     const claimMatches = (c, wanted) => c && (c.id === wanted || c.claimId === wanted || c.tag === wanted || `[${c.id}]` === wanted);
 
     let claim = null;

@@ -21,12 +21,16 @@ const { RecruiteeAdapter } = require('./recruitee');
 const { TeamtailorAdapter } = require('./teamtailor');
 const { BreezyAdapter } = require('./breezy');
 const { BambooHrAdapter } = require('./bamboohr');
+const { PinpointAdapter } = require('./pinpoint');
+const { PersonioAdapter } = require('./personio');
+const { RipplingAdapter } = require('./rippling');
 const {
   ArbeitnowAdapter,
   RemotiveAdapter,
   RemoteOkAdapter,
   JobicyAdapter,
-  HimalayasAdapter
+  HimalayasAdapter,
+  WeWorkRemotelyAdapter
 } = require('./public-feeds');
 
 const ATS_REGISTRY = {
@@ -43,11 +47,15 @@ const ATS_REGISTRY = {
   breezy: BreezyAdapter,
   breezyhr: BreezyAdapter,
   bamboohr: BambooHrAdapter,
+  pinpoint: PinpointAdapter,
+  personio: PersonioAdapter,
+  rippling: RipplingAdapter,
   arbeitnow: ArbeitnowAdapter,
   remotive: RemotiveAdapter,
   remoteok: RemoteOkAdapter,
   jobicy: JobicyAdapter,
-  himalayas: HimalayasAdapter
+  himalayas: HimalayasAdapter,
+  weworkremotely: WeWorkRemotelyAdapter
 };
 
 const SAFE_TARGET_OPTION_KEYS = Object.freeze([
@@ -184,6 +192,22 @@ class AtsParser {
   static parseHimalayas(data, slug = 'himalayas', options = {}) {
     return HimalayasAdapter.parseJobs(data, slug, options);
   }
+
+  static parsePinpoint(data, slug = 'company', options = {}) {
+    return PinpointAdapter.parseJobs(data, slug, options);
+  }
+
+  static parsePersonio(data, slug = 'company', options = {}) {
+    return PersonioAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseRippling(data, slug = 'company', options = {}) {
+    return RipplingAdapter.parseJobs(data, slug, options);
+  }
+
+  static parseWeWorkRemotely(data, slug = 'weworkremotely', options = {}) {
+    return WeWorkRemotelyAdapter.parseJobs(data, slug, options);
+  }
 }
 
 module.exports = {
@@ -200,11 +224,15 @@ module.exports = {
   TeamtailorAdapter,
   BreezyAdapter,
   BambooHrAdapter,
+  PinpointAdapter,
+  PersonioAdapter,
+  RipplingAdapter,
   ArbeitnowAdapter,
   RemotiveAdapter,
   RemoteOkAdapter,
   JobicyAdapter,
   HimalayasAdapter,
+  WeWorkRemotelyAdapter,
   fetchAtsBoard,
   fetchAtsJobs: fetchAtsBoard,
   AtsParser

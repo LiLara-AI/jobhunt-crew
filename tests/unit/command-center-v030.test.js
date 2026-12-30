@@ -328,7 +328,7 @@ test('Command Center v0.3.0 assets include required containers, 5 ATS filters, X
   const appJs = fs.readFileSync(path.join(repoRoot, 'lib/command-center/public/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(repoRoot, 'lib/command-center/public/styles.css'), 'utf8');
 
-  assert.ok(html.includes('v0.5.0</span>'));
+  assert.ok(html.includes(`v${require('../../package.json').version}</span>`));;
   for (const id of ['funnel-container', 'profile-sync-container', 'offline-banner', 'operating-mode-select', 'global-coverage-container']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id}`);
   }

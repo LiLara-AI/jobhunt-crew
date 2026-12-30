@@ -611,12 +611,121 @@ class HimalayasAdapter extends PublicFeedAdapter {
   }
 }
 
+class WeWorkRemotelyAdapter extends PublicFeedAdapter {
+  constructor(options = {}) {
+    super('weworkremotely', 'https://weworkremotely.com/remote-jobs.rss', options);
+  }
+
+  static parseJobs(xmlOrData, _slug = 'weworkremotely', options = {}) {
+    if (xmlOrData && typeof xmlOrData === 'object' && Array.isArray(xmlOrData.jobs)) {
+      return xmlOrData.jobs.filter(Boolean).map((item, idx) => ({
+        id: `weworkremotely-${item.id || idx}`,
+        requisitionId: String(item.id || idx),
+        title: String(item.title || '').trim(),
+        company: String(item.company || options.company || '').trim(),
+        url: sanitizeHttpUrl(item.url || item.link),
+        location: String(item.region || item.location || 'Remote').trim(),
+        remoteStatus: 'remote',
+        department: item.category || null,
+        compensation: null,
+        postedAt: coerceEpochOrIso(item.pubDate || item.postedAt),
+        description: stripTagsLinear(item.description || ''),
+        untrustedWarnings: detectPromptInjection(String(item.description || '')).findings,
+        rawPayload: item,
+        source: 'weworkremotely'
+      })).filter(hasTitleOrUrl);
+    }
+
+    // Strictly linear O(N) RSS <item> extraction (zero regex backtracking).
+    const src = String(xmlOrData || '');
+    const items = [];
+    let cursor = 0;
+    const tagVal = (block, tag) => {
+      const open = `<${tag}`;
+      const close = `</${tag}>`;
+      const s = block.indexOf(open);
+      if (s === -1) return '';
+      const gt = block.indexOf('>', s + open.length);
+      if (gt === -1) return '';
+      const e = block.indexOf(close, gt + 1);
+      if (e === -1) return '';
+      let v = block.slice(gt + 1, e).trim();
+      if (v.startsWith('<![CDATA[') && v.endsWith(']]>')) v = v.slice(9, -3);
+      return decodeHtmlEntities(v).trim();
+    };
+    while (cursor < src.length) {
+      const s = src.indexOf('<item>', cursor);
+      if (s === -1) break;
+      const e = src.indexOf('</item>', s + 6);
+      if (e === -1) break;
+      const block = src.slice(s + 6, e);
+      cursor = e + 7;
+      const rawTitle = tagVal(block, 'title');
+      const colon = rawTitle.indexOf(':');
+      const company = colon > 0 ? rawTitle.slice(0, colon).trim() : (options.company || '');
+      const title = colon > 0 ? rawTitle.slice(colon + 1).trim() : rawTitle;
+      const link = sanitizeHttpUrl(tagVal(block, 'link'));
+      const region = tagVal(block, 'region') || 'Remote';
+      const category = tagVal(block, 'category') || null;
+      const pubDate = tagVal(block, 'pubDate');
+      const guid = tagVal(block, 'guid') || stableFallbackId('weworkremotely', link, company, title);
+      const rawDesc = tagVal(block, 'description');
+      items.push({
+        id: `weworkremotely-${String(guid).replace(/[^A-Za-z0-9_-]/g, '').slice(-20) || items.length}`,
+        requisitionId: String(guid).slice(-40),
+        title,
+        company,
+        url: link,
+        location: region,
+        remoteStatus: 'remote',
+        department: category,
+        compensation: null,
+        postedAt: coerceEpochOrIso(pubDate),
+        description: stripTagsLinear(rawDesc),
+        untrustedWarnings: detectPromptInjection(rawDesc).findings,
+        rawPayload: { title: rawTitle, link, region, category, pubDate },
+        source: 'weworkremotely'
+      });
+    }
+    return items.filter(hasTitleOrUrl);
+  }
+
+  async fetchBoard(slug = 'weworkremotely', options = {}) {
+    const endpoint = this._baseUrl || this.defaultBaseUrl;
+    const safeUrl = buildFeedUrl(endpoint, null, null, this._allowLocal);
+    const timeoutMs = Number.isFinite(Number(options.timeoutMs)) && Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 10000;
+    if (this.rateLimiter && typeof this.rateLimiter.acquire === 'function') {
+      await this.rateLimiter.acquire(safeUrl);
+    }
+    let res;
+    if (this._allowLocal) {
+      res = await this.request(safeUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/rss+xml,application/xml,text/xml' },
+        timeoutMs
+      });
+    } else {
+      res = await safeFetchPublicUrl(safeUrl, {
+        accept: 'application/rss+xml,application/xml,text/xml',
+        timeoutMs
+      });
+    }
+    if (!res || res.statusCode < 200 || res.statusCode >= 300) {
+      this.lastFailure = { statusCode: res ? res.statusCode : 0, error: `HTTP ${res ? res.statusCode : 'ERR'}` };
+      return [];
+    }
+    const body = res.body !== undefined ? res.body : (res.rawText !== undefined ? res.rawText : '');
+    return WeWorkRemotelyAdapter.parseJobs(body, slug, options);
+  }
+}
+
 module.exports = {
   ArbeitnowAdapter,
   RemotiveAdapter,
   RemoteOkAdapter,
   JobicyAdapter,
   HimalayasAdapter,
+  WeWorkRemotelyAdapter,
   stripTagsLinear,
   decodeHtmlEntities,
   coerceEpochOrIso

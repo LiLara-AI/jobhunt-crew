@@ -129,7 +129,7 @@ test('v0.4.0 includes 9th skill resume-enhancer and valid 512x512 PNG icon', asy
     const built = await compiler.build();
     assert.ok(built.skillsCount >= 9);
     const manifest = JSON.parse(fs.readFileSync(built.manifestPath, 'utf8'));
-    assert.ok(/^0\.(?:4|5)\.0$/.test(manifest.version));
+    assert.ok(/^0\.(?:4|5|6)\.0$/.test(manifest.version));
     assert.equal(manifest.icon, '.claude-plugin/icon.png');
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', '.claude-plugin', 'icon.png')));
   } finally {
@@ -243,7 +243,7 @@ test('JSON Resume export excludes unconfirmed claims, rejects drafts, and import
 
 test('all 5 public remote API adapters register in ATS_REGISTRY (16 direct providers) and persist portals atomically', () => {
   const uniqueAdapters = new Set(Object.values(ATS_REGISTRY));
-  assert.equal(uniqueAdapters.size, 16, 'Expected 16 unique direct providers in ATS_REGISTRY');
+  assert.equal(uniqueAdapters.size, 20, 'Expected 20 unique direct providers in ATS_REGISTRY');
 
   for (const [key, cls] of [
     ['arbeitnow', ArbeitnowAdapter],
@@ -421,7 +421,7 @@ test('exportDocumentsWithCache uses jhc-renderer-v4, immutable -v2 paths, SHA-25
 
 test('Command Center v0.4.0 persists Setup & Policy settings and supports reversible Unhide flow', async () => {
   const html = fs.readFileSync(path.join(repoRoot, 'lib', 'command-center', 'public', 'index.html'), 'utf8');
-  assert.match(html, /v0\.(?:4|5)\.0<\/span>/);
+  assert.match(html, /v0\.(?:4|5|6)\.0<\/span>/);
   assert.ok(html.includes('id="tab-setup-policy"'));
   assert.ok(html.includes('id="hidden-by-rules-section"'));
   assert.ok(html.includes('id="setup-policy-container"'));

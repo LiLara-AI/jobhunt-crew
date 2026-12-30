@@ -542,6 +542,18 @@ async function verifyPostingLiveness(url, options = {}) {
   const code = Number(res.statusCode || 0);
   const finalUrl = res.finalUrl || url;
 
+  // Check login redirect BEFORE HTTP 404/410 so a login wall returning 404 never falsely closes a live posting.
+  if (LOGIN_REDIRECT_HINT_RE.test(finalUrl) && !LOGIN_REDIRECT_HINT_RE.test(url)) {
+    return {
+      status: 'unknown',
+      live: null,
+      httpStatus: code || null,
+      reason: 'login_redirect',
+      evidence: `Redirected to authentication page (${finalUrl})`,
+      checkedAt
+    };
+  }
+
   if (code === 404 || code === 410) {
     return {
       status: 'closed',
@@ -560,17 +572,6 @@ async function verifyPostingLiveness(url, options = {}) {
       httpStatus: code || null,
       reason: code === 403 ? 'http_403_blocked' : (code === 429 ? 'http_429_rate_limited' : 'inconclusive_http_status'),
       evidence: `HTTP ${code || 'unknown'} — cannot verify closure reliably`,
-      checkedAt
-    };
-  }
-
-  if (LOGIN_REDIRECT_HINT_RE.test(finalUrl) && !LOGIN_REDIRECT_HINT_RE.test(url)) {
-    return {
-      status: 'unknown',
-      live: null,
-      httpStatus: code,
-      reason: 'login_redirect',
-      evidence: `Redirected to authentication page (${finalUrl})`,
       checkedAt
     };
   }

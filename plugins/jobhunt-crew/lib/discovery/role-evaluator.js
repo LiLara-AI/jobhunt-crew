@@ -141,7 +141,9 @@ function getVerifiedClaims(dossier) {
   return claims.filter(c => {
     if (!c || typeof c !== 'object' || !c.id) return false;
     if (c.pendingConfirmation === true) return false;
-    if (c.status !== undefined && c.status !== null && String(c.status).trim().toUpperCase() !== 'VERIFIED') return false;
+    if (String(c.status || '').trim().toUpperCase() !== 'VERIFIED') return false;
+    const vis = String(c.visibility || 'public').trim().toLowerCase();
+    if (vis !== 'public') return false;
     const text = String(c.text || c.statement || c.summary || '');
     if (/\[CONFIRM\]/i.test(text)) return false;
     return true;
@@ -153,7 +155,7 @@ function getQuarantinedClaims(dossier) {
   return claims.filter(c => {
     if (!c || typeof c !== 'object') return false;
     if (c.pendingConfirmation === true) return true;
-    if (c.status !== undefined && c.status !== null && String(c.status).trim().toUpperCase() !== 'VERIFIED') return true;
+    if (String(c.status || '').trim().toUpperCase() !== 'VERIFIED') return true;
     const text = String(c.text || c.statement || c.summary || '');
     return /\[CONFIRM\]/i.test(text);
   });

@@ -80,9 +80,13 @@ function plainDossier(dossier) {
   return dossier || {};
 }
 
-/** Exports dossier data as a JSON Resume v1.0.0 document preserving date precision. */
-function dossierToJsonResume(dossier) {
-  const d = plainDossier(dossier);
+/** Exports dossier data as a JSON Resume v1.0.0 document preserving date precision and visibility gating. */
+function dossierToJsonResume(dossier, options = {}) {
+  const { filterVisibleClaims } = require('./dossier');
+  const rawD = plainDossier(dossier);
+  const d = Array.isArray(rawD.claims)
+    ? filterVisibleClaims(rawD, { allowAsk: options.allowAsk }).filteredDossier
+    : rawD;
   const c = d.candidate || {};
   const resume = {
     $schema: 'https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json',
@@ -95,7 +99,7 @@ function dossierToJsonResume(dossier) {
       location: { address: c.location || '' },
       profiles: []
     },
-    work: (d.employers || []).map(emp => {
+    work: (d.employers || []).filter(emp => emp && (!emp.status || String(emp.status).toUpperCase() === 'VERIFIED') && emp.pendingConfirmation !== true).map(emp => {
       const startDate = normalizeIsoDate(emp.startDate) || yearToDate(emp.startYear);
       const endDate = emp.isCurrent
         ? undefined
@@ -106,10 +110,10 @@ function dossierToJsonResume(dossier) {
         location: emp.location || '',
         ...(startDate ? { startDate } : {}),
         ...(endDate ? { endDate } : {}),
-        highlights: (d.claims || []).filter(cl => cl.employerId === emp.id).map(cl => cl.text)
+        highlights: (d.claims || []).filter(cl => cl && cl.employerId === emp.id && (cl.status === 'VERIFIED' || !cl.status) && cl.pendingConfirmation !== true).map(cl => cl.text)
       };
     }),
-    education: (d.degrees || []).map(deg => {
+    education: (d.degrees || []).filter(deg => deg && (!deg.status || String(deg.status).toUpperCase() === 'VERIFIED') && deg.pendingConfirmation !== true).map(deg => {
       // Never fabricate an education startDate from a graduation year.
       const startDate = normalizeIsoDate(deg.startDate);
       const endDate = normalizeIsoDate(deg.endDate) || yearToDate(deg.year);
@@ -122,7 +126,7 @@ function dossierToJsonResume(dossier) {
       };
     }),
     skills: [],
-    certificates: (d.certifications || []).map(cert => {
+    certificates: (d.certifications || []).filter(cert => cert && (!cert.status || String(cert.status).toUpperCase() === 'VERIFIED') && cert.pendingConfirmation !== true).map(cert => {
       const date = normalizeIsoDate(cert.date) || yearToDate(cert.year);
       return {
         name: cert.name || '',

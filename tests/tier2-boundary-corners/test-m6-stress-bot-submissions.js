@@ -51,8 +51,8 @@ function makeRawRequest({ port, path: reqPath, method, headers = {}, body = null
 
 async function run() {
   console.log('[STRESS-HARNESS] Starting M6 Bot Submission Concurrency Challenge...');
-  const tempWorkspace = path.join(__dirname, '..', '..', '.tmp-stress-' + crypto.randomBytes(6).toString('hex'));
-  fs.mkdirSync(tempWorkspace, { recursive: true });
+  const os = require('os');
+  const tempWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tmp-stress-'));
 
   const ledger = new EventLedger({ workspaceDir: tempWorkspace });
   
@@ -77,6 +77,30 @@ async function run() {
       reviewPanel: { verdict: 'APPROVE' }
     }
   });
+
+  // Seed 25 distinct ready jobs for concurrent valid human submissions (duplicate submits are blocked with 409)
+  for (let i = 0; i < 25; i++) {
+    const jid = `job_stress_human_${i}`;
+    await ledger.appendEvent({
+      event: 'JOB_DISCOVERED',
+      actor: 'system',
+      payload: {
+        id: jid,
+        title: `Stress Role ${i}`,
+        company: 'HighTech Industries',
+        url: `https://example.com/jobs/stress-human-${i}`
+      }
+    });
+    await ledger.appendEvent({
+      event: 'PACKAGE_MARKED_READY',
+      actor: 'system',
+      payload: {
+        jobId: jid,
+        claimVerification: { passed: true, violations: [] },
+        reviewPanel: { verdict: 'APPROVE' }
+      }
+    });
+  }
 
   const server = new CommandCenterServer({
     workspaceDir: tempWorkspace,
@@ -160,7 +184,7 @@ async function run() {
     for (let i = 0; i < 25; i++) {
       const payload = {
         type: 'SUBMIT',
-        jobId: 'job_stress_target_001',
+        jobId: `job_stress_human_${i}`,
         actor: 'human:bob',
         token: `human-auth-token-${i}`
       };

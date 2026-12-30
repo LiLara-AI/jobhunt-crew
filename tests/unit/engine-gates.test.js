@@ -144,6 +144,16 @@ test('a job marked ready needs no further checks, and an unrecorded verdict is l
   try {
     const unrecorded = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE', overallScore: 4.8 } });
     assert.match(fs.readFileSync(unrecorded.filePath, 'utf8'), /Blind review: APPROVE \(not recorded\)/);
+    // Forging PACKAGE_MARKED_READY without a tracked, verified & approved application is blocked.
+    await assert.rejects(
+      server.callTool('crew_record_event', {
+        type: 'PACKAGE_MARKED_READY',
+        payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] }, reviewPanel: { verdict: 'APPROVE' } }
+      }),
+      /existing tracked application/
+    );
+    await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' });
+    await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'APPROVE', overall_score: 4.8 });
     await server.callTool('crew_record_event', {
       type: 'PACKAGE_MARKED_READY',
       payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] }, reviewPanel: { verdict: 'APPROVE' } }

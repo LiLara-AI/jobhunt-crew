@@ -88,9 +88,11 @@ Every `crew_*` tool can be called in one of two ways:
    (PowerShell, cmd). `node "<plugin root>/bin/crew.js" tool list` prints every
    tool and its arguments.
 
-Lifecycle commands have no MCP tool and use the CLI directly: `init`,
-`doctor`, `ledger replay`, `ledger append`, `claim verify`, `humanize-cv`,
-`list-templates`, `discover portal|boards|mode`, `export`, `ui`.
+Lifecycle/interactive commands without a direct MCP tool use the CLI directly: `init`,
+`ledger replay`, `ledger append`, `ui`, `demo`. Most operations (`doctor`, `claim verify`,
+`humanize-cv`, `list-templates`, `discover portal|boards|mode`, `export`, `reply`, `liveness`,
+`multi-vacancy`, `linkedin`, `answers`, `health`, `jd-diff`, `privacy`) have CLI entrypoints
+and matching MCP tools where registered.
 
 Host setup (Claude Cowork and Code, Claude Desktop, Codex, Kimi, ChatGPT) is in
 the README section "Install on your app".

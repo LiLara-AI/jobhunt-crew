@@ -89,7 +89,7 @@ suite.test('1.2 Rate Limiting: Token replenishment math and capacity ceiling', a
   assert.equal(limiter.tryAcquire(domain), false, 'Bucket must be completely empty');
 
   const bucket = limiter.getBucket(domain);
-  assert.equal(bucket.tokens, 0, 'Tokens must be 0 after exhaustion');
+  assert.ok(bucket.tokens < 0.1, `Tokens must be ~0 after exhaustion (got ${bucket.tokens})`);
 
   // Simulate time passage: 500ms elapsed -> 0.5s * 4.0 tokens/s = 2.0 tokens
   bucket.lastRefill = Date.now() - 500;

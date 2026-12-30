@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { ClaimVerifier } = require('../../honest-cv/verify-claims');
 const { parseArgs, resolveWorkspace } = require('../shared');
+const { writeFileAtomicWithRetry } = require('../../utils/workspace-settings');
 
 /**
  * Marks dossier claims as confirmed by the candidate. Intake stores every
@@ -27,6 +28,7 @@ function confirmClaimsInFile(dossierFile, ids, evidence) {
     if (!claim) { out.unknown.push(id); continue; }
     if (claim.status === 'VERIFIED') { out.alreadyVerified.push(id); continue; }
     claim.status = 'VERIFIED';
+    delete claim.pendingConfirmation;
     claim.evidence = evidence || 'Confirmed by candidate';
     claim.clarificationPrompt = null;
     claim.updatedAt = now;
@@ -35,14 +37,20 @@ function confirmClaimsInFile(dossierFile, ids, evidence) {
     out.confirmed.push(id);
   }
   out.remaining = claims.filter(c => c.status && c.status !== 'VERIFIED').length;
-  if (out.confirmed.length > 0) fs.writeFileSync(dossierFile, JSON.stringify(dossier, null, 2));
+  if (out.confirmed.length > 0) writeFileAtomicWithRetry(dossierFile, JSON.stringify(dossier, null, 2));
   return out;
 }
 
 function findDossierFile(workspace, explicit) {
-  if (explicit) return path.resolve(workspace, String(explicit));
-  const inCrew = path.join(workspace, '.crew', 'dossier.json');
-  return fs.existsSync(inCrew) ? inCrew : path.join(workspace, 'dossier.json');
+  const root = path.resolve(workspace);
+  if (explicit) {
+    const { ensureContainedPath } = require('./json-resume');
+    return ensureContainedPath(root, String(explicit), { allowCrewDir: true, forWrite: false, allowedExtensions: ['.json'] });
+  }
+  const inCrew = path.join(root, '.crew', 'dossier.json');
+  const inRoot = path.join(root, 'dossier.json');
+  if (fs.existsSync(inCrew)) return inCrew;
+  return inRoot;
 }
 
 async function runClaim(subcommand, rawArgs = []) {
@@ -97,7 +105,12 @@ async function runClaim(subcommand, rawArgs = []) {
   }
   if (fs.existsSync(draftFile)) {
     try {
-      draftText = fs.readFileSync(draftFile, 'utf8');
+      const buf = fs.readFileSync(draftFile);
+      if (buf.includes(0) || (buf.length >= 4 && ((buf[0] === 0x50 && buf[1] === 0x4b) || buf.slice(0, 5).toString('latin1') === '%PDF-'))) {
+        console.error(`[ERROR] Binary draft file (${path.basename(draftFile)}) cannot be verified as raw UTF-8 text. Convert to .txt/.md first.`);
+        return 1;
+      }
+      draftText = buf.toString('utf8');
     } catch (err) {
       console.error(`[ERROR] Failed to read draft file at ${draftPath}: ${err.message}`);
       return 1;

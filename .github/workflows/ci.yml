@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['22', '24']
+    env:
+      CI: 'true'
+      CREW_NO_BROWSER_PDF: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax lint
+        run: npm run lint
+
+      - name: Unit tests (includes committed bundle parity)
+        run: npm run test:unit
+
+      - name: End-to-end suite
+        run: npm test
+
+      - name: Forbidden legacy tokens check
+        run: npm run test:forbidden
+
+      - name: Reproducible package verification
+        run: npm run package:verify
+
+      - name: Offline demo smoke
+        run: node bin/crew.js demo --json
