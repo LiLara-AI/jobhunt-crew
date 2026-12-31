@@ -53,16 +53,18 @@ test('HTTP transport requires the token and answers JSON-RPC', async () => {
   }
 });
 
-test('apply pack reports NOT RUN instead of inventing a passed verification', () => {
-  const md = ApplyPackGenerator.compileApplyPackMarkdown({ company: 'Acme', roleTitle: 'Engineer', claimsUsed: [] });
-  assert.match(md, /Claim verification: NOT RUN · Blind review: NOT RUN/);
-  assert.doesNotMatch(md, /Verifier Status\*\*: `PASSED|APPROVE`|4\.8/);
-  const ok = ApplyPackGenerator.compileApplyPackMarkdown({
-    company: 'Acme', roleTitle: 'Engineer', matchScore: 0,
-    ...ApplyPackGenerator.checksFromApplication({ verification: { passed: true }, review: { verdict: 'APPROVE', score: 4.1 } })
-  });
-  assert.match(ok, /Claim verification: PASSED · Blind review: APPROVE/);
-  assert.match(ok, /Triage Match Score\*\*: 0 \/ 5\.0/);
+test('the notes for the user carry no internal state', () => {
+  const ws = tmp();
+  try {
+    const dossier = { candidate: { name: 'Sam Lee' }, employers: [{ id: 'e1', name: 'Harbor Cafe', title: 'Barista', startDate: '2022-01', isCurrent: true }], claims: [{ id: 'C-01', employerId: 'e1', text: 'Trained 4 new baristas.', status: 'VERIFIED' }] };
+    const pack = ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Shift Lead', { dossier, notes: { emphasis: ['Training [C-01]'], gaps: [], questions: ['Why do you want to lead?'] } });
+    const md = fs.readFileSync(pack.files['notes.md'], 'utf8');
+    assert.match(md, /## What this CV puts first\n- Training\n/);
+    assert.match(md, /Why do you want to lead\?/);
+    assert.doesNotMatch(md, /NOT RUN|PASSED|APPROVE|blocked|hash|\[C-/i);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
 });
 
 test('crew_verify_draft records its verdict for a job and rejects a missing draft file', async () => {

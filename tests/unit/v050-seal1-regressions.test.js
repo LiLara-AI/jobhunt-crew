@@ -456,7 +456,7 @@ test('Seal #1 E3: draftProactivePitch happy path with evidencedNeed + numeric Li
   });
   assert.equal(pitch.blocked, false, `Expected happy-path pitch not blocked: ${pitch.reason}`);
   assert.ok(pitch.body.includes('omar-alharbi-839201'));
-  assert.ok(pitch.body.includes('Selected verified outcomes:'));
+  assert.ok(pitch.body.includes('Reduced payment API latency by 45%'));
   assert.ok(!/\[C-\d+\]/.test(pitch.body));
 
   const badCred = draftApplicationEmail({

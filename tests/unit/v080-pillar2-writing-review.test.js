@@ -34,7 +34,7 @@ const DOSSIER = {
     summary: 'Generic base summary from dossier.'
   },
   employers: [
-    { id: 'emp1', name: 'Apex Cloud', title: 'Staff Engineer', location: 'Riyadh, SA', startYear: 2022, isCurrent: true, status: 'VERIFIED' },
+    { id: 'emp1', name: 'Apex Cloud', title: 'Staff Engineer', location: 'Riyadh, SA', startDate: '2022-01', isCurrent: true, status: 'VERIFIED' },
     { id: 'emp2', name: 'Desert Labs', title: 'Software Engineer', location: 'Jeddah, SA', startYear: 2019, endYear: 2022, status: 'VERIFIED' }
   ],
   claims: [
@@ -45,18 +45,13 @@ const DOSSIER = {
   skills: { cloud: ['Kubernetes', 'AWS'], data: ['Redis', 'PostgreSQL'] }
 };
 
-test('P2-1: TailoredCvDocument drives apply-pack artifacts, replaces stale files, and refuses empty claims dump', () => {
+test('P2-1: TailoredCvDocument drives apply-pack artifacts, replaces older files, and falls back to a plain CV', () => {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'jhc-p21-'));
   try {
-    // Empty claimsUsed + no tailored draft NEVER dumps full dossier
-    const emptyPack = ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Staff Engineer', {
-      dossier: DOSSIER,
-      claimsUsed: [],
-      verification: { passed: true, violations: [] },
-      reviewVerdict: { verdict: 'APPROVE', overallScore: 4.5 }
-    });
-    assert.equal(emptyPack.artifacts.cvDocx, undefined);
-    assert.ok(emptyPack.artifactNotes.some(n => /never dumps the entire dossier/i.test(n)));
+    // Without a draft the plain CV is delivered and labelled as not tailored
+    const plain = ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Staff Engineer', { dossier: DOSSIER });
+    assert.ok(plain.files['CV.docx']);
+    assert.ok(plain.messages.some(n => /not tailored/i.test(n)));
 
     // Revision 1 with sentinel tailored bullet
     const doc1 = {
@@ -79,31 +74,20 @@ test('P2-1: TailoredCvDocument drives apply-pack artifacts, replaces stale files
 
     const pack1 = ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Staff Engineer', {
       dossier: DOSSIER,
-      tailoredCv: doc1,
-      includeHtml: true,
-      includeTxt: true,
-      includeJson: true,
-      verification: { passed: true, violations: [] },
-      reviewVerdict: { verdict: 'APPROVE', overallScore: 4.5 }
+      tailoredCv: doc1
     });
-    const docxText1 = extractDocxOoxmlText(fs.readFileSync(path.join(pack1.dir, pack1.artifacts.cvDocx)));
+    const docxText1 = extractDocxOoxmlText(fs.readFileSync(pack1.files['CV.docx']));
     assert.match(docxText1, /Senior Backend Engineer — Redis Payment API/);
     assert.doesNotMatch(docxText1, /Unused unrelated claim/);
     assert.doesNotMatch(docxText1, /\[C-01\]/, 'Claim tags must be stripped in rendered artifacts');
-    const manifest1 = JSON.parse(fs.readFileSync(path.join(pack1.dir, '.pack-manifest.json'), 'utf8'));
-    assert.equal(manifest1.revisionHash, pack1.revisionHash);
 
     // Revision 2 replaces stale artifacts automatically
     const doc2 = { ...doc1, candidate: { ...doc1.candidate, headline: 'Staff Engineer — Kubernetes Cloud' } };
     const pack2 = ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Staff Engineer', {
       dossier: DOSSIER,
-      tailoredCv: doc2,
-      includeHtml: true,
-      verification: { passed: true, violations: [] },
-      reviewVerdict: { verdict: 'APPROVE', overallScore: 4.5 }
+      tailoredCv: doc2
     });
-    assert.notEqual(pack2.revisionHash, pack1.revisionHash);
-    const docxText2 = extractDocxOoxmlText(fs.readFileSync(path.join(pack2.dir, pack2.artifacts.cvDocx)));
+    const docxText2 = extractDocxOoxmlText(fs.readFileSync(pack2.files['CV.docx']));
     assert.match(docxText2, /Staff Engineer — Kubernetes Cloud/);
     assert.doesNotMatch(docxText2, /Senior Backend Engineer — Redis Payment API/);
   } finally {
@@ -111,7 +95,7 @@ test('P2-1: TailoredCvDocument drives apply-pack artifacts, replaces stale files
   }
 });
 
-test('P2-2: Deterministic per-bullet grounding blocks scope inflation, unknown tags, [CONFIRM], and unrelated valid [C-xx]', () => {
+test('P2-2: Deterministic per-bullet grounding warns on ownership, blocks invented awards, figures and [CONFIRM], and needs no tags', () => {
   const validDraft = parseDraftTextToCvDocument([
     'Alex Rivera',
     'Staff Engineer',
@@ -131,8 +115,8 @@ test('P2-2: Deterministic per-bullet grounding blocks scope inflation, unknown t
     '- Led migration of legacy batch jobs to Kubernetes [C-02].'
   ].join('\n'), DOSSIER);
   const inflatedRes = verifyTailoredCvDocument(inflated, DOSSIER);
-  assert.equal(inflatedRes.passed, false);
-  assert.ok(inflatedRes.violations.some(v => v.code === 'SCOPE_VERB_INFLATION'));
+  assert.equal(inflatedRes.passed, true, 'ownership is advice, with the user\'s own words');
+  assert.ok(inflatedRes.warnings.some(w => w.kind === 'ownership' && /Assisted with migration/.test(w.yours)));
 
   // Unrelated invented sentence hiding behind valid [C-01]
   const unrelated = parseDraftTextToCvDocument([
@@ -152,7 +136,7 @@ test('P2-2: Deterministic per-bullet grounding blocks scope inflation, unknown t
   ].join('\n'), DOSSIER);
   assert.equal(verifyTailoredCvDocument(confirmDraft, DOSSIER).passed, false);
 
-  // Unknown claim tag blocks
+  // Tags are bookkeeping: the fact is what counts
   const unknownTag = parseDraftTextToCvDocument([
     'Alex Rivera',
     'Experience',
@@ -160,8 +144,7 @@ test('P2-2: Deterministic per-bullet grounding blocks scope inflation, unknown t
     '- Reduced payment API latency by 45% [C-99].'
   ].join('\n'), DOSSIER);
   const unkRes = verifyTailoredCvDocument(unknownTag, DOSSIER);
-  assert.equal(unkRes.passed, false);
-  assert.ok(unkRes.violations.some(v => v.code === 'UNVERIFIED_TAG'));
+  assert.equal(unkRes.passed, true);
 });
 
 test('P2-3/P2-4: Role-family playbooks, craft lint, JD-aware 40/60 blind review & quote validation', () => {

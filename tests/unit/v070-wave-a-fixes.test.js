@@ -29,7 +29,6 @@ const { loadDenylistEntries, scrubOutboundText } = require('../../lib/operationa
 const { analyzeSalaryGap } = require('../../lib/operational/career-intelligence');
 const { CompanionBridge } = require('../../lib/companion/bridge');
 const { CommandCenterServer } = require('../../lib/command-center/server');
-const { ApplyPackGenerator } = require('../../lib/honest-cv/apply-pack');
 const { ATS_DETECTORS, detectAtsProvider } = require('../../lib/discovery/portal-discovery');
 const { runLedger } = require('../../lib/cli/commands/ledger');
 
@@ -50,14 +49,14 @@ function httpReq(url, opts = {}) {
   });
 }
 
-test('B1: shared readiness gate fails closed on missing/mismatched draftHash & blocks CLI alias/forgery', async () => {
+test('B1: readiness stops only on a false fact & blocks CLI alias/forgery', async () => {
   const cv = 'Built Redis cache reducing latency by 40% at Acme. [C-01]';
   const h1 = computeDraftHash(cv, '');
   const h2 = computeDraftHash(cv, 'Cover letter v2');
   assert.notEqual(h1, h2);
   assert.notEqual(computeDraftHash('ab', ''), computeDraftHash('a', 'b'));
 
-  // Missing verification/review hash fails closed even if status === 'ready'
+  // Only a false fact stops an application; bookkeeping is advice
   const unhashedSnap = {
     jobs: { j1: { id: 'j1', status: 'ready' } },
     applications: {
@@ -69,10 +68,13 @@ test('B1: shared readiness gate fails closed on missing/mismatched draftHash & b
       }
     }
   };
-  assert.equal(evaluateApplicationReadiness(unhashedSnap, 'j1').ok, false);
-  assert.ok(ApplyPackGenerator.submissionBlockers(ApplyPackGenerator.checksFromApplication(unhashedSnap.applications.j1, unhashedSnap.jobs.j1)).length > 0);
+  assert.equal(evaluateApplicationReadiness(unhashedSnap, 'j1').ok, true, 'a missing hash is not the user\'s problem');
+  // A fact the user never gave, found in this very draft, still stops it.
+  const falseFact = JSON.parse(JSON.stringify(unhashedSnap));
+  falseFact.applications.j1.verification = { passed: false, violationsCount: 1, violations: [{ words: '40%' }], draftHash: h1 };
+  assert.equal(evaluateApplicationReadiness(falseFact, 'j1').ok, false);
 
-  // Stale cover-letter-only edit invalidates readiness
+  // An edit after the check is reported as advice
   const staleSnap = {
     jobs: { j1: { id: 'j1', status: 'ready' } },
     applications: {
@@ -84,7 +86,9 @@ test('B1: shared readiness gate fails closed on missing/mismatched draftHash & b
       }
     }
   };
-  assert.equal(evaluateApplicationReadiness(staleSnap, 'j1').ok, false);
+  const stale = evaluateApplicationReadiness(staleSnap, 'j1');
+  assert.equal(stale.ok, true);
+  assert.ok(stale.advice.some(a => /not been fact-checked since/.test(a)));
 
   // CLI ledger append canonicalizes lowercase alias & blocks forged privileged events
   const ws = tmpDir();
@@ -307,7 +311,7 @@ test('R3 Seal: forged draftHash, CV-only verify w/ CL, crew-ops draft binding, e
     { id: 3, event: 'CLAIMS_VERIFIED', payload: { jobId: 'j1', passed: true, violationsCount: 0, violations: [], draftHash: cdh(cleanCv, '') } },
     { id: 4, event: 'BLIND_REVIEW_RECORDED', payload: { jobId: 'j1', verdict: 'APPROVE', score: 4.5, draftHash: cdh(cleanCv, '') } }
   ]);
-  assert.equal(evaluateApplicationReadiness(st1, 'j1').ok, false);
+  assert.ok(evaluateApplicationReadiness(st1, 'j1').advice.some(a => /not been fact-checked since/.test(a)), 'a forged hash never counts as a check of this text');
 
   // 2. CV-only crew_verify_draft NEVER stamps combined CV+CL hash when clText is non-empty
   const ws = tmpDir();
@@ -324,7 +328,7 @@ test('R3 Seal: forged draftHash, CV-only verify w/ CL, crew-ops draft binding, e
     const cvRes = await mcp.callTool('crew_verify_draft', { job_id: 'j1', draft_path: cleanCv });
     await mcp.callTool('crew_review_record', { job_id: 'j1', verdict: 'APPROVE', overall_score: 4.5 });
     assert.notEqual(cvRes.draftHash, cdh(cleanCv, 'PhD from Stanford and 99% savings.'));
-    assert.equal(evaluateApplicationReadiness(mcp.readSnapshot(), 'j1').ok, false);
+    assert.ok(evaluateApplicationReadiness(mcp.readSnapshot(), 'j1').advice.length > 0);
 
     // 3. crew blind-review --record with different draft B does NOT bind to registered draft A
     const brFile = path.join(ws, 'other-draft.txt');
@@ -353,13 +357,6 @@ test('R3 Seal: forged draftHash, CV-only verify w/ CL, crew-ops draft binding, e
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
-
-  // 5. apply-pack submissionBlockers never returns [] without a draft
-  assert.ok(ApplyPackGenerator.submissionBlockers({
-    verification: { passed: true, violationsCount: 0 },
-    reviewVerdict: { verdict: 'APPROVE' },
-    ready: false
-  }).length > 0);
 
   // 6. Empty dossier rejects unknown [C-99], trailing tag-only sentence grounded
   assert.equal(ClaimVerifier.verifyDraft({ candidate: {}, claims: [] }, 'Led platform modernization. [C-99]').passed, false);
@@ -401,9 +398,6 @@ test('R3 Seal: forged draftHash, CV-only verify w/ CL, crew-ops draft binding, e
     { id: 4, event: 'BLIND_REVIEW_RECORDED', payload: { jobId: 'j2', verdict: 'APPROVE', score: 4.5, draftHash: forgedHash } }
   ]);
   assert.equal(evaluateApplicationReadiness(stEmpty, 'j2').ok, false);
-  const emptyChecks = ApplyPackGenerator.checksFromApplication(stEmpty.applications.j2, stEmpty.jobs.j2);
-  assert.equal(emptyChecks.ready, false);
-  assert.ok(ApplyPackGenerator.submissionBlockers(emptyChecks).length > 0);
 
   // 11. matchesRegisteredDraft rejects substring collisions & padded extra text
   const { matchesRegisteredDraft } = require('../../lib/guardrails');
