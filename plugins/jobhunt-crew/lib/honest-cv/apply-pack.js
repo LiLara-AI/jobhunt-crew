@@ -19,6 +19,7 @@ const { hasConfirmMarker } = require('./dossier');
 const { checkFacts, repairDocument, repairText, stripTags } = require('./fact-check');
 const { normalizeTailoredCvDocument, parseDraftTextToCvDocument, documentFromDossier, stripClaimTagsForRender } = require('./cv-document');
 const { resolvePageLengthPolicy } = require('./page-length-policy');
+const { resolvePlace } = require('../discovery/places');
 
 // Dossier each pre-fill plan was built from, so writeApplyPack can render the CV
 // for callers that pass the plan but not the dossier (MCP server, CLI).
@@ -314,7 +315,10 @@ function confirmedFormFacts(candidate, preferences = {}, job = {}) {
   if (!isConfirmedCandidateField(safe, 'stated', 'noticePeriodStatus')) safe.noticePeriodDays = null;
   if (safe.salaryFloor && hasConfirmMarker(safe.salaryFloor)) safe.salaryFloor = undefined;
   const p = preferences || {};
-  const here = v => v && String(job.location || job.country || '').toLowerCase().includes(String(v).toLowerCase());
+  const where = String(job.location || job.country || '');
+  const jobPlace = resolvePlace(where);
+  // By place, not by spelling: a floor saved for دبي is the one for a job in Dubai.
+  const here = v => { if (!v) return false; const p = resolvePlace(v); return where.toLowerCase().includes(String(v).toLowerCase()) || (p.cities.length > 0 && jobPlace.cities.length > 0 ? p.cities.some(c => jobPlace.cities.includes(c)) : p.countries.some(c => jobPlace.countries.includes(c))); };
   const rights = Array.isArray(p.workRights) ? p.workRights.filter(w => w && w.country && w.status) : [];
   if (!safe.workAuthorization && rights.length) safe.workAuthorization = (rights.filter(w => here(w.country)).length ? rights.filter(w => here(w.country)) : rights).map(w => `${w.country}: ${w.status}`).join('; ');
   const floors = Array.isArray(p.salaryFloors) ? p.salaryFloors.filter(f => f && Number(f.amount) > 0) : [];
@@ -344,7 +348,7 @@ class ApplyPackGenerator {
     } else if (!minBase) {
       salaryAnswer = 'Leave blank if optional. If the field is mandatory, decide the figure yourself.';
     } else if (policy === 'mandatory_only' || policy === 'leave_blank_if_optional') {
-      salaryAnswer = `Leave blank if optional. If mandatory numeric field, enter ${minBase} (${currency}).`;
+      salaryAnswer = `Leave blank if optional. If mandatory numeric field, enter ${minBase} (${currency}). That is your minimum: a higher figure leaves room to agree.`;
     } else {
       salaryAnswer = `${minBase} ${currency} / month base minimum.`;
     }

@@ -15,6 +15,7 @@
  */
 
 const { loadGlobalBoards } = require('./portal-discovery');
+const { resolvePlace, distanceKm } = require('./places');
 
 // ---------------------------------------------------------------------------
 // Words
@@ -44,7 +45,9 @@ const HEADINGS = [
 function readLines(text) {
   const out = [];
   let section = 'none';
-  for (const raw of String(text || '').replace(/[‘’]/g, "'").split(/\r?\n/)) {
+  // "Registered pharmacist –" with "Essential" on the next line is one statement.
+  const joined = String(text || '').replace(/[‘’]/g, "'").replace(/([–—-])[ \t]*\r?\n\s*(essential|required|mandatory|preferred|desirable)[ \t]*(?=\r?\n|$)/giu, '$1 $2');
+  for (const raw of joined.split(/\r?\n/)) {
     const line = raw.replace(/\s+/g, ' ').trim();
     if (!/[\p{L}\p{N}]/u.test(line)) continue;
     const bullet = /^(?:[-*•▪●·◦‣–]|\d+[.)])\s*/.test(line);
@@ -64,7 +67,7 @@ function readLines(text) {
     }
     if (subheading) { out.push({ text: bare, section, heading: true }); continue; }
     // A long paragraph holds several statements; each is read on its own.
-    const parts = body.length > 160 ? body.split(/(?<=[.!?؟;])\s+(?=[\p{Lu}\p{Script=Arabic}•-])/u) : [body];
+    const parts = body.length > 160 || SOFT_RE.test(body) ? body.split(/(?<=[.!?؟;])\s+(?=[\p{Lu}\p{Script=Arabic}•-])/u) : [body];
     for (const part of parts) {
       const soft = SOFT_RE.test(part);
       const strong = insists(part);
@@ -191,7 +194,8 @@ const PEOPLE_RE = Object.fromEntries(Object.entries(PEOPLE).map(([code, [en, ar]
 function nationalityCode(text) {
   const s = String(text || '');
   if (!s.trim()) return null;
-  const hit = Object.entries(PEOPLE_RE).find(([, p]) => p.re.test(s));
+  // The first people named counts, not the first in the table.
+  const hit = Object.entries(PEOPLE_RE).map(([code, p]) => [code, p.re.exec(s)]).filter(([, m]) => m).sort((a, b) => a[1].index - b[1].index)[0];
   return hit ? hit[0] : [...placesIn(s).codes][0] || null;
 }
 
@@ -358,7 +362,9 @@ function readPerson({ dossier = {}, preferences, skills = [], workAuth } = {}) {
   const auth = workAuth || c.workAuthorization || c.workAuth || p.candidateStatus || '';
   const authText = typeof auth === 'object' ? Object.entries(auth).map(([k, v]) => (v === true ? k : `${v}`)).join(' ') : String(auth);
   let nationality = nationalityCode(c.nationality || c.citizenship || (auth && (auth.nationality || auth.citizenship)));
-  if (!nationality && /national|citizen|سعودي|إماراتي/iu.test(authText) && !/\bnon\b|need|requir/i.test(authText)) nationality = nationalityCode(authText);
+  // "Portuguese citizen. No right to work in the US": only the sentence that names a citizenship speaks of one.
+  const citizen = authText.split(/[.;,؛،]\s*/).find(s => /national|citizen|سعودي|إماراتي|مصري/iu.test(s) && !/\b(?:non|not|no)\b|need|requir|محتاج/iu.test(s));
+  if (!nationality && citizen) nationality = nationalityCode(citizen);
   const notFrom = new Set([/non[- ]?saudi|iqama|expat/i.test(authText) && !nationality ? 'SA' : null].filter(Boolean));
   const home = placesIn(c.location).codes;
   const rights = new Set();
@@ -491,9 +497,9 @@ function checkPlace(job, lines, jobPlaces, remote, me, found) {
     const named = placesIn(m[1]);
     const phrase = lower(m[1]).split(/\b(?:who|and be|to|for|as|with)\b|[.;:]/)[0].trim();
     const myCities = [...me.cities, me.homeText.split(',')[0]].map(lower).filter(x => x.length > 2);
-    const cityOk = myCities.some(x => phrase.includes(x));
     // "Currently resident in Ireland" is about today; "based in Ireland" can be met by moving.
     const already = /\b(?:currently|already|presently)\b/i.test(line.text);
+    const cityOk = already && me.home.size > 0 ? phrase.includes(myCities[myCities.length - 1]) : myCities.some(x => phrase.includes(x));
     if (cityOk) { found.fits.push(`You are where the posting needs you (${quoteOf(m[1]).slice(0, phrase.length)}).`); continue; }
     const jobCity = lower(location.split(/[,;|/(]/)[0]);
     const namesCity = jobCity.length > 2 && phrase.includes(jobCity) && placesIn(jobCity).codes.size <= 1 && !lower([...named.codes].map(countryName).join(' ')).includes(jobCity);
@@ -531,13 +537,17 @@ function checkPlace(job, lines, jobPlaces, remote, me, found) {
   found.place = 5;
   const code = wanted[0] || can[0] || [...codes][0];
   const lowLoc = lower(location);
+  // Compared as places, not as spelling: Lisboa is Lisbon and القاهرة is Cairo.
+  const spots = resolvePlace(location).spots;
+  const mySpots = [...me.cities, me.homeName].flatMap(c => resolvePlace(c).spots);
+  const km = Math.min(...spots.flatMap(s => mySpots.filter(m => m.cc === s.cc).map(m => distanceKm(s, m))));
   const myCities = [...me.cities, ...me.homeText.split(',').slice(0, 1)].map(lower).filter(x => x.length > 2);
   // Whoever names a country and no city means the whole country.
   const hereCities = (me.cities.length || !me.wanted.size ? myCities : []).filter(x => [...placesIn(x).codes].some(c => codes.has(c)) || (me.home.has(code) && me.homeText.startsWith(x)));
-  if (myCities.some(x => lowLoc.includes(x))) found.fits.push(`In a place you asked for: ${named}.`);
+  if (km <= 40 || myCities.some(x => lowLoc.includes(x))) found.fits.push(`In a place you asked for: ${named}.`);
   else if (hereCities.length && placesIn(lowLoc.split(',')[0]).codes.size + (lowLoc.includes(',') ? 1 : 0) > 0 && lowLoc !== lower(countryName(code))) {
     found.place = 3;
-    found.checks.push(`It is in ${named}, not in ${uniq(hereCities).map(x => [...me.cities, me.homeName.split(',')[0]].find(o => lower(o) === x) || x).join(' or ')}.`);
+    found.checks.push(`It is in ${named}, not in ${uniq(hereCities).map(x => [...me.cities, me.homeName.split(',')[0]].find(o => lower(o) === x) || x).join(' or ')}${Number.isFinite(km) ? ` (about ${km} km away)` : ''}.`);
     found.caps.push('city');
   } else found.fits.push(`In a country you asked for: ${named}.`);
   if (me.workModes.length && !me.workModes.some(m => /on-?site|office|hybrid|any/.test(m)) && !/hybrid/i.test(`${job.workMode || ''} ${location}`)) { found.checks.push('You asked for remote work; this one is on site.'); found.caps.push('mode'); }
@@ -592,7 +602,7 @@ function checkLanguages(lines, title, text, me, found) {
 }
 
 // Bodies that decide who may practise. The name in the posting must be in what the user holds.
-const REGULATOR_RE = /\b(?:NMC|HCPC|GMC|GDC|GPhC|AHPRA|NMBI|CORU|SCFHS|DHA|HAAD|MOHAP|MOH|DOH|QCHP|DHP|NHRA|OMSB|QTS|CRNO|CNO|BON|NCLEX(?:-RN)?|SIA|FCA|CSCS|Gas Safe)\b|state of \p{Lu}\p{L}+|الهيئة السعودية للتخصصات الصحية|approbation|staatlich (?:anerkannt|geprüft)\p{L}*|examinierte?\p{L}*|(?:ausbildung|abschluss) (?:als|zum|zur) (?:pflege|gesundheits)\p{L}*/iu;
+const REGULATOR_RE = /\b(?:NMC|HCPC|GMC|GDC|GPhC|AHPRA|NMBI|CORU|SCFHS|DHA|HAAD|MOHAP|MOH|DOH|QCHP|DHP|NHRA|OMSB|QTS|CRNO|CNO|BON|NCLEX(?:-RN)?|SIA|FCA|CSCS|Gas Safe)\b|state of \p{Lu}\p{L}+|الهيئة السعودية للتخصصات الصحية|saudi (?:commission|council) for health special\p{L}*|approbation|staatlich (?:anerkannt|geprüft)\p{L}*|examinierte?\p{L}*|(?:ausbildung|abschluss) (?:als|zum|zur) (?:pflege|gesundheits)\p{L}*/iu;
 const ON_ARRIVAL_RE = /\b(?:MMUP|UPDA|SCE|SOCPA)\b|saudi council of engineers|society of engineers|الهيئة السعودية للمهندسين|هيئة المهندسين/iu;
 const LICENCE_RE = /\b(?:licen[cs]e[ds]?|licensure|registration (?:with|as|number)|registered (?:with|as|nurse|midwife|pharmacist|architect|teacher|professional)|registrable|admitted to (?:the )?bar|bar admission|chartered|board[- ]certified)\b|ترخيص|رخصة|تصنيف مهني|führerschein|zulassung|carnet de conducir|permis b/iu;
 const OBTAINABLE_RE = /\b(?:eligib\p{L}*|able to (?:obtain|get)|ability to obtain|obtain|willing(?:ness)?|in (?:the )?process|working towards?|or equivalent|upon (?:hire|joining)|dataflow|within \p{L}+ (?:months|weeks))\b/iu;
@@ -637,7 +647,7 @@ function checkLicences(lines, jobCodes, me, found) {
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, zwei: 2, drei: 3, fünf: 5, 'ثلاث': 3, 'أربع': 4, 'خمس': 5, 'ست': 6, 'سبع': 7, 'ثمان': 8, 'ثماني': 8, 'تسع': 9, 'عشر': 10 };
 const YEARS_RE = new RegExp(`(?<![\\d.,])(\\d{1,2}|${Object.keys(NUMBER_WORDS).join('|')})\\s*(?:\\(\\d+\\))?\\s*\\+?\\s*(?:(?:-|–|—|to|bis|a|à|إلى|الى)\\s*(\\d{1,2})\\s*)?(?:\\+|plus|or more|and above)?\\s*(?:years?|yrs?|jahre?n?|años|anos|ans|jaar|سنوات|سنة|أعوام)(?!\\p{L})`, 'giu');
 const EXPERIENCE_RE = /experien|erfahrung|experiencia|expérience|ervaring|خبرة|background|track record/iu;
-const YEARS_NOISE_RE = /years? old|age[ds]?\b|within (?:\p{L}+ )?\p{L}+ years?|history|founded|since|warranty|anniversar|over the (?:past|last)|(?:past|last) [\p{L}\d]+ years?|contract|fixed[- ]term|probation|(?:our|company|group|we (?:have|bring))\b[^.]{0,40}years|serving|vacation|leave|bonus|degree of/iu;
+const YEARS_NOISE_RE = /years?[- ]olds?\b|after (?:\p{L}+|\d+) years (?:at|with|in|as)\b|age[ds]?\b|within (?:\p{L}+ )?\p{L}+ years?|history|founded|since|warranty|anniversar|over the (?:past|last)|(?:past|last) [\p{L}\d]+ years?|contract|fixed[- ]term|probation|(?:our|company|group|we (?:have|bring))\b[^.]{0,40}years|serving|vacation|leave|bonus|degree of/iu;
 const arabicDigits = s => s.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660));
 
 function checkYears(lines, me, found) {
@@ -669,7 +679,7 @@ function checkYears(lines, me, found) {
   else { found.checks.push(`It asks for ${most.min}+ years; you have about ${have}.`); found.caps.push('years'); }
 }
 
-const GENERIC = new Set('years year experience experienced professional relevant related similar proven work working role roles field area areas industry environment environments position positions minimum least must have hands strong solid within across including include other with and the for from that this their our your you who has had been any all more than plus preferably ideally equivalent practical progressive successful successfully combined direct previous prior demonstrated least capacity level using either both company companies multi multiple setting enjoys versatile background track record'.split(' '));
+const GENERIC = new Set('years year experience experienced professional relevant related similar proven work working role roles field area areas industry environment environments position positions minimum least must have hands strong solid within across including include other atleast post qualification required with and the for from that this their our your you who has had been any all more than plus preferably ideally equivalent practical progressive successful successfully combined direct previous prior demonstrated least capacity level using either both company companies multi multiple setting enjoys versatile background track record'.split(' '));
 const contentWords = t => uniq(lower(t).split(/[^\p{L}\p{N}+#]+/u).filter(w => w.length > 2 && !GENERIC.has(w)).map(stem));
 
 /** "5 years of electrical supervision" is not met by five years of something else. */
@@ -701,11 +711,15 @@ function checkFirmAsks(lines, me, found) {
   }
 }
 
-// [what the user may say, how postings say it, true when it is about the employer's whole business]
+// [what the user may say, how postings say it, true when it is about the employer's whole business, lines that must say it: 'title' = only the title counts]
 const REFUSALS = [
   [/night|nacht|ليل/iu, /\bnight(?:s)? (?:shifts?|audit\p{L}*|manager|receptionist|work|duty|porter|pack)\b|\bovernight\b|(?:work|rotating|some|and|[-–]) nights\b|24\/7(?=.{0,20}(?:shift|rota|roster))|nightpack|nachtschicht|nachtdienst|nachtreceptionist|turno (?:de )?noche|nocturn|ليلي/iu],
-  [/gambl|casino|betting|قمار|مراهن/iu, /\bi?gaming (?:experience|industry|operator|license)|igaming|real money gaming|gambling|casinos?|betting|sportsbook|lottery|poker|wager/iu, true],
+  [/gambl|casino|betting|قمار|مراهن/iu, /\bi?gaming (?:experience|industry|operator|license)|igaming|real money gaming|gambling|casinos?|\bbets?\b|betting|sportsbook|bookmaker|lottery|poker|wager|\bslots? (?:games?|studio|machines?)|\bslots\b/iu, true],
   [/commission|عمولة/iu, /commission[- ]only|100% commission|only commission|purely commission|unpaid|uncapped commission only|عمولة فقط/iu],
+  [/cosmetic|beauty|skin ?care|تجميل|بشرة/iu, /cosmetic|beauty|skin ?care|تجميل|البشرة/iu, false, 3],
+  [/tutor|دروس خصوصية/iu, /\btutor(?:s|ing)?\b|دروس خصوصية/iu, false, 'title'],
+  [/supply (?:work|teach|cover)|day-to-day supply/iu, /\bsupply (?:teach\p{L}*|cover|work)|day[- ]to[- ]day supply/iu, false, 'title'],
+  [/\bsales\b|\bselling\b|مبيعات/iu, /\b(?:tele)?sales\b|account executive|business development|\b[sb]dr\b|vertrieb\p{L}*|مبيعات/iu, false, 'title'],
   [/alcohol|كحول/iu, /alcohol|wine|spirits|brewer|beer|liquor|\bbar\b/iu],
   [/tobacco|smok|تبغ|تدخين/iu, /tobacco|cigarette|vap(?:e|ing)|nicotine|التبغ/iu, true],
   [/travel|سفر/iu, /(?:frequent|extensive|regular|willing(?:ness)? to|up to \d+%?) travel|travel (?:up to )?\d+ ?%|السفر/iu],
@@ -714,15 +728,28 @@ const REFUSALS = [
   [/weapon|defen[cs]e|military|سلاح/iu, /weapons?|defen[cs]e (?:industry|contractor|sector)|military|munition/iu, true]
 ];
 
+/** The refusal a title or company name runs into, or null. The search uses the same reading as the judge. */
+function refusedByName(job, refuses) {
+  return refuses.find(r => { const known = REFUSALS.find(([ask]) => ask.test(r)); return (known ? known[1] : words(esc(r))).test(`${job.title || ''} | ${job.company || ''}`); }) || null;
+}
+
+/** A refusal about the employer's whole business (gambling, tobacco) that at least two lines of the text show, or null. */
+function refusedByBusiness(text, refuses) {
+  const lines = readLines(text).filter(l => !l.noise);
+  return refuses.find(r => { const known = REFUSALS.find(([ask]) => ask.test(r)); return known && known[2] && lines.filter(l => known[1].test(l.text)).length > 1; }) || null;
+}
+
 function checkRefusals(job, lines, me, found) {
   const header = `${job.title || ''} | ${job.company || ''}`;
   for (const refusal of me.refuses) {
     const known = REFUSALS.find(([ask]) => ask.test(refusal));
     const re = known ? known[1] : words(esc(refusal));
+    const least = known && known[3] ? known[3] : 2;
     if (re.test(header)) { block(found, 'refusal', re.test(String(job.title)) ? job.title : job.company, `You said no to: ${refusal}.`); continue; }
+    if (least === 'title') continue;
     const hits = lines.filter(l => !l.noise && re.test(l.text));
     const firm = hits.filter(l => !l.soft && !/\b(?:if needed|occasional\p{L}*|may|might|e\.g\.|such as|could|rotat\p{L}*)\b|24\/7/iu.test(l.text));
-    if (firm.length > 1 || (firm.length === 1 && (firm[0].hard || (known && known[2])))) block(found, 'refusal', firm[0].text, `You said no to: ${refusal}.`);
+    if (firm.length >= least || (least === 2 && firm.length === 1 && (firm[0].hard || (known && known[2])))) block(found, 'refusal', firm[0].text, `You said no to: ${refusal}.`);
     else if (hits.length) { found.checks.push(`Check: this touches something you refuse (${refusal}): "${quoteOf(hits[0].text)}"`); found.caps.push('refusal'); }
   }
 }
@@ -786,7 +813,7 @@ function checkWork(job, lines, me, found) {
       const lacking = named.filter(t => !has(t, me.evidence));
       const examples = /\b(?:such as|e\.g\.|like|similar|equivalent|one of|any of|or)\b/i.test(l.text);
       if (examples && lacking.length < named.length) continue;
-      const firm = !examples && /\b(?:expert\p{L}*|strong|proficien\p{L}*|advanced|solid|deep|extensive|excellent|fluent|years|must|required)\b/iu.test(l.text);
+      const firm = !examples && /\b(?:expert\p{L}*|strong|proficien\p{L}*|advanced|solid|deep|extensive|excellent|fluent|years|must|required|experience (?:in|with))\b/iu.test(l.text);
       for (const t of lacking) missing.set(t, Math.max(missing.get(t) || 0, firm ? (KNOWN_TOOL_RE.test(t) ? 2 : 1) : 0));
     }
     if (missing.size) {
@@ -885,4 +912,4 @@ function judgeJob(job = {}, person = readPerson()) {
   };
 }
 
-module.exports = { judgeJob, readPerson, readLines, kindOfWork, placesIn };
+module.exports = { judgeJob, readPerson, readLines, kindOfWork, placesIn, refusedByName, refusedByBusiness };

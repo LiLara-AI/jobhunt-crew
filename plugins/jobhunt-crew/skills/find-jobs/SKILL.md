@@ -74,7 +74,9 @@ Work through the plan:
    career page of each one that has not come up yet.
 
 For every job that could fit, open the advert and copy its full text. Prefer the
-employer's own page over a board. Leave out adverts that are closed.
+employer's own page over a board. Read the small box beside the text too: "For Saudis
+only", contract type and closing date often stand only there. Leave out adverts that are
+closed.
 
 Save everything in one batch [action: add_jobs, with `jobs` and `searched`]:
 

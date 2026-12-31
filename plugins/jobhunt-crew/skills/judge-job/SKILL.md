@@ -14,7 +14,9 @@ user's side. The script helps you not to miss a line. It never overrules you.
 1. **Get the whole posting.** A link: open it and read it to the end, including the
    location line, the small print and "additional information". A search result with
    a title only is not a posting: open it first. If it cannot be opened, say so,
-   and never answer "apply" from a title.
+   and never answer "apply" from a title. When the user pasted the text and there is a
+   link too, open the page as well: "For Saudis only", "closed" or "no CVs, apply by form"
+   often stands in a box beside the text.
 2. **Know the user.** Read `dossier.json`: jobs with dates, what they really did,
    languages, licences, right to work, places wanted, and what they refuse. What the
    user says in the chat counts as fact.

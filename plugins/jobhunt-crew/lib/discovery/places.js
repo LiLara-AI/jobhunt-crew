@@ -129,9 +129,10 @@ function resolvePlace(text) {
   const pending = [];
 
   // Every separator ends a part, so "Berlin / Munich" and "SA - Riyadh" both work.
-  for (const part of raw.split(/[,;/|()\n•]| [-–—] |[-–—]{2,}/)) {
+  for (const part of raw.split(/[,;،؛/|()\n•]| [-–—] |[-–—]{2,}/)) {
     const token = part.trim();
-    const key = fold(token.replace(REMOTE_RE, ' ').replace(HYBRID_RE, ' '));
+    // "مدينة نصر" is "Nasr City", not Madinah.
+    const key = fold(token.replace(REMOTE_RE, ' ').replace(HYBRID_RE, ' ')).replace(/^مدينه (?=\p{L})/u, '');
     if (!key) continue;
     if (countryIndex.has(key)) { countries.add(countryIndex.get(key)); continue; }
     if (REGIONS[key]) { REGIONS[key].forEach(c => countries.add(c)); continue; }

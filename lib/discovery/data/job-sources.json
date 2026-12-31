@@ -9,6 +9,7 @@
     {"id":"jobroom","name":"Job-Room (Swiss employment service)","url":"https://www.job-room.ch/","countries":["CH"],"mode":"api","rules":"path not restricted by robots.txt; no key","checked":"2026-12-31"},
     {"id":"mycareersfuture","name":"MyCareersFuture (Singapore government)","url":"https://www.mycareersfuture.gov.sg/","countries":["SG"],"mode":"api","rules":"no robots.txt restriction; no key","checked":"2026-12-31"},
     {"id":"nhs","name":"NHS Jobs","url":"https://www.jobs.nhs.uk/","countries":["GB"],"mode":"api","rules":"public search feed; no key","checked":"2026-12-31"},
+    {"id":"teachingvacancies","name":"Teaching Vacancies (schools in England)","url":"https://teaching-vacancies.service.gov.uk/","countries":["GB"],"fields":["education"],"mode":"api","rules":"official open data under the Open Government Licence; no key","checked":"2026-12-31"},
     {"id":"charityjob","name":"CharityJob (UK charities)","url":"https://www.charityjob.co.uk/","countries":["GB"],"mode":"api","rules":"publishes a read-only search service for assistants; no sign-in","checked":"2026-12-31"},
     {"id":"jobbank","name":"Job Bank (Canadian government)","url":"https://www.jobbank.gc.ca/","countries":["CA"],"mode":"api","rules":"public feed; robots.txt asks for 5 seconds between requests, which is kept","checked":"2026-12-31"},
     {"id":"wuzzuf","name":"Wuzzuf (every open advert)","url":"https://wuzzuf.net/","countries":["EG","SA"],"mode":"api","rules":"published job sitemap; robots.txt permits search and reading by assistants","checked":"2026-12-31"},

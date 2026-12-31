@@ -53,9 +53,12 @@ dance teacher, moving into event production". No string of keywords.
 impossible to paste onto another person's CV. Sentence one: who they are, in the
 job's terms and, where it is true, with its word for the sector. Then the two strongest
 proofs; the best result of the whole CV belongs here. If the posting asks for a
-number of years, the years are here too. Last, only if it helps: a
-licence, a language or a reason that the posting asks for. Never end on a break, an
-unfinished course or something missing. No adjectives about character.
+number of years, the years are here too. Last, the first thing this recruiter checks
+before reading on, when it is a real question for this job: the licence or eligibility
+for that country, the visa or right to work, the move, the notice period. For a step up,
+say it openly and next to its proof: "applying for a first post as head of department
+after a year as KS3 coordinator". Never end on a break, an unfinished course or something
+missing. No adjectives about character.
 
 **Top third.** Someone who reads only the first third of page one must already
 see the answer to the posting's first two or three needs. If the current job is
@@ -77,7 +80,8 @@ or three facts, each with its place and year. Do not repeat them further down.
   "on a street closed to trucks") is as good.
 - Keep the user's part exact. Shared work stays shared: "Helped the branch
   team cut…", "Part of a team that…". A strong verb is still possible for the piece
-  they did themselves: "Found the cause of… , which helped the shift cut…".
+  they did themselves: "Found the cause of… , which helped the shift cut…". A result that
+  held for one branch, one queue or one team names it.
 - Different verbs, normal ones. No first person ("I", "my"), no full sentences
   with a subject.
 
@@ -98,7 +102,7 @@ out what every adult has.
 
 **Certificates and degrees.** Exactly as they are: "in progress, expected July
 2028", "Level 2", "exam booked for October". An unfinished course that fits the job
-stands with the certificates, not only in the summary. Leave out an expired paper the
+stands with the certificates, not only in the summary, but never as the only line there. Leave out an expired paper the
 posting does not ask for, and an old school.
 
 **Length.** One page up to about eight years of work, otherwise two pages that
