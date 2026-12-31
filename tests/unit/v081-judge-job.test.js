@@ -72,6 +72,7 @@ describe('blockers', () => {
     assert.deepEqual(types(at('- German is a plus')), []);
     assert.deepEqual(types(at('- Bilingual (English/German) is a strong asset')), []);
     assert.deepEqual(types(at('- Fluent German or English')), []);
+    assert.deepEqual(types(at("- You don't need to speak German, but you will meet German clients")), []);
     assert.deepEqual(types(judge(careLead, 'مشرف خدمة العملاء', 'الرياض', `المتطلبات:\n- إجادة اللغة الفرنسية\n- خبرة 3 سنوات في خدمة العملاء`)), ['language']);
     const german = 'Wir suchen für unser Team in München eine Person, die mit uns die Plattform entwickelt. Du arbeitest mit Java und Spring und bist für die Qualität der Dienste verantwortlich. Wir bieten dir eine gute Einarbeitung und ein nettes Team, das dir bei Fragen hilft und sich auf dich freut.';
     assert.deepEqual(types(judge(developer, 'Backend Developer', 'Munich, Germany', german)), ['language']);
@@ -84,6 +85,8 @@ describe('blockers', () => {
     assert.deepEqual(types(judge(developer, 'Backend Developer', 'Remote - Europe', `Java and Spring.${pad}`)), []);
     assert.deepEqual(types(judge(developer, 'Backend Developer', 'Remote, worldwide', `Java and Spring.${pad}`)), []);
     assert.deepEqual(types(judge(developer, 'Backend Developer', 'Berlin, Germany', `Candidates must be based in Berlin.${pad}`)), ['place']);
+    // Being allowed to move there does not meet "currently resident".
+    assert.deepEqual(types(judge(developer, 'Backend Developer', 'Berlin, Germany', `Must be eligible to work in Germany and currently resident in Germany.${pad}`)), ['place']);
     // "United States only" is about the place, not the passport.
     assert.deepEqual(types(judge(developer, 'Backend Developer', 'Remote, United States only', pad)), ['place']);
   });
@@ -118,6 +121,7 @@ describe('blockers', () => {
   test('the user\'s own refusals', () => {
     assert.deepEqual(types(judge(careLead, 'Customer Care Supervisor - Night Shift', 'Riyadh', pad)), ['refusal']);
     assert.deepEqual(types(judge(careLead, 'Customer Care Supervisor', 'Riyadh', `You may rarely cover a night shift if needed.${pad}`)), []);
+    assert.deepEqual(judge(careLead, 'Customer Care Supervisor', 'Riyadh', `Benefits:\n- 24/7 access to our gym${pad}`).gaps.filter(g => /refuse/.test(g)), []);
   });
 
   test('a requirement far down a long posting is still read', () => {
@@ -170,7 +174,7 @@ test('kinds of work cover any field, and an unknown title gets no label', () => 
   const expected = {
     'Customer Care Representative': 'customer_service', 'ICU Staff Nurse': 'nursing', 'Senior Road Engineer': 'civil_and_construction', 'معلم رياضيات': 'teaching',
     'Night Auditor': 'hotel_reception', 'Software Sales Manager': 'sales', 'Elektriker (m/w/d)': 'electrical_engineering', 'محاسب عام': 'finance_and_accounting',
-    'Pastry Chef': 'food_and_kitchen', 'Truck Driver': 'driving_and_delivery', 'Workforce Happiness Partner': null, 'Estidama Engineer': null
+    'Site Engineer, Electrical': 'electrical_engineering', 'Site Engineer': 'civil_and_construction', 'Pastry Chef': 'food_and_kitchen', 'Truck Driver': 'driving_and_delivery', 'Workforce Happiness Partner': null, 'Estidama Engineer': null
   };
   for (const [title, kind] of Object.entries(expected)) assert.equal(kindOfWork(title), kind, title);
 });
@@ -208,6 +212,12 @@ describe('job-scorer', () => {
   test('a blocker parks the job and is reported with its quote', () => {
     const r = JobScorer.scoreVacancy({ ...base, description: `Fluent German required.${pad}` }, prefs, []);
     assert.deepEqual([r.shortlisted, r.verdict, r.blockers[0].type], [false, 'FAIL', 'language']);
+  });
+
+  test('an employer that trades cryptocurrency is not a scam; asking for a fee is', () => {
+    const at = description => JobScorer.scoreVacancy({ ...base, description: description + pad }, prefs, []).knockout;
+    assert.equal(at('We offer investing, cryptocurrency and savings accounts to four million clients.'), undefined);
+    assert.equal(at('Pay the visa processing fee by Western Union before you start.'), 'COMPLIANCE_INELIGIBLE');
   });
 
   test('a profession reserved in Saudi Arabia is not reserved elsewhere', () => {

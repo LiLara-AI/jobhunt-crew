@@ -33,8 +33,11 @@ Work in this order. The first three decide most jobs.
    - **Language:** asked for, or the whole posting is in a language the user lacks.
      Compare levels: B1 does not meet "fluent".
    - **Licence:** a registration needed to practise, when the user has none for that
-     country. "Eligible for registration" is a question, not a blocker.
-   - **Place:** "Remote (US only)", "must live in Vancouver".
+     country. "Eligible for registration" is a question, not a blocker. So is a posting
+     that names no licence for work that needs one in that country: tell the user.
+   - **Place:** "Remote (US only)", "must live in Vancouver", "currently resident in
+     Ireland" (the right to work there is not enough). A country the user did not list
+     is a blocker when they also have no right to work there, and a question when they do.
    - **Right to work:** "no sponsorship", "must already have the right to work in ...".
    - **Years:** far out of reach, such as 9 against 15. Nine against ten is a gap.
    - **The user's own refusals:** night work, commission only, a kind of employer.
@@ -46,19 +49,24 @@ Work in this order. The first three decide most jobs.
    as years in this one: 9 years on buildings are not 5 years on bridges, and
    intensive care is not newborn care. Never fill a gap with something the user
    did not say. Ask: "Did you also ...?"
+   One essential experience they plainly lack ("Ebola field work is essential") turns
+   apply into maybe, or into skip when the job is built on it.
 4. **Check the level.** Far below or far above both waste their time. One step up is
-   a fair try.
+   a fair try. A step down is fine when the user listed that title themselves.
 5. **Answer.**
    - **Apply:** same kind of work, right level, no blocker, most must-haves met.
    - **Maybe:** worth it only if something is settled first, or a real stretch.
    - **Skip:** a blocker, another kind of work, or a level far away.
+   Between apply and maybe, ask what the job is mostly about. If the user has done that
+   part, it is apply, even with side items missing. If they have only touched it (email
+   campaigns, when the job is owning the whole customer lifecycle), it is maybe.
    One blocker is enough for skip, however good the rest is. A long wish list with
    the core met is still apply. How old the posting is never counts against it.
 
 ## Let the script check your reading
 
-One job (`--file` can be anywhere on the computer; pass the location when the text
-does not hold it):
+One job (`--file` can be anywhere on the computer: a text file, or a `.json` holding one
+found job, which already has its title and place):
 
 ```
 node "<plugin root>/bin/crew.js" evaluate --file "<posting.txt>" --title "<title>" --company "<company>" --location "<place>" --workspace "<folder>" --json
@@ -72,7 +80,8 @@ Read `judge`: `verdict`, `blockers` with quotes, `fits`, `gaps`, `confidence`,
 - It is wrong (a wish read as a demand, a company name read as a tool): your reading
   stands. Do not mention the tool to the user.
 - A gap that starts with "Check" is a question it could not settle. Settle it.
-- `needsReading: true` means its answer is not enough without you.
+- `needsReading: true` means its answer is not enough without you. `false` does not mean
+  you may skip reading: it was sure and wrong in several of our own checks.
 - It matches words. It does not understand specialities, tone, or what the user
   could learn in a month. You do.
 
