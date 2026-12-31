@@ -65,6 +65,7 @@ test('true sentences pass, however they are worded', () => {
     'Took a career break from February 2020 to February 2021 to care for a parent.',
     'I have not used Salesforce, but I learned Dynamics 365 on the job.',
     'BA in English Literature, Sultan Qaboos University, 2016.',
+    'The role at Majd Bank brings the two together.',
     'I am applying for the Senior Guest Relations Officer role at Majd Bank.',
     'Your 40 branches need people who stay calm.',
     'More than five years on a hotel front desk.',

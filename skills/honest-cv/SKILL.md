@@ -21,7 +21,10 @@ tool names, scores or check results.
   in a remark, not in the current title.
 - Something important is missing (a result, a size, a tool the job needs)? Ask
   the user **one** short message with at most three questions, then write with
-  what you have. Do not wait to be complete, and never fill a hole with a guess.
+  what you have. The three that lift a CV most: how they got their best result
+  (what was wrong, what they changed), the size or level of the one thing this job
+  needs most, and why this employer. Do not wait to be complete, and never fill a
+  hole with a guess.
 
 ## 2. Decide before writing
 
@@ -48,7 +51,8 @@ dance teacher, moving into event production". No string of keywords.
 **Summary.** Two or three sentences, about 45 to 65 words. It must be
 impossible to paste onto another person's CV. Sentence one: who they are, in the
 job's terms and, where it is true, with its word for the sector. Then the two strongest
-proofs; the best result of the whole CV belongs here. Last, only if it helps: a
+proofs; the best result of the whole CV belongs here. If the posting asks for a
+number of years, the years are here too. Last, only if it helps: a
 licence, a language or a reason that the posting asks for. Never end on a break, an
 unfinished course or something missing. No adjectives about character.
 
@@ -60,7 +64,7 @@ or three facts, each with its place and year. Do not repeat them further down.
 
 **Bullets.**
 - Start with the action. Then the size of it, then what came of it.
-- One idea each, one or two lines. Three to six for the jobs that matter, one or
+- One idea each, one or two lines; never two unrelated facts joined by a semicolon. Three to six for the jobs that matter, one or
   two for the rest. An old job that adds nothing gets one line.
 - Order them by what this job needs, not by what happened first. Do not end a job on
   its weakest line, and do not write a bullet whose only news is a limit.
@@ -126,6 +130,7 @@ Write it in Arabic from the start; do not write English and translate.
   names of systems and certificates as people say them there.
 - Clichés to leave out: «شخصية طموحة»، «القدرة على العمل تحت ضغط»، «روح الفريق»،
   «أسعى للانضمام إلى شركة مرموقة»، «بيئة عمل محفزة».
+- Check the grammar of numbers before saving: «34 مندوبًا»، «ثلاثة فروع»، «11 موظفًا».
 - Agree in gender with the user. Write dates as «أبريل 2024» or as the country does.
 
 | قبل | بعد |
@@ -153,7 +158,7 @@ reader who opens only the letter must still meet the two strongest proofs.
    like to talk. One plain sentence each.
 
 **A gap is mentioned only if the reader will stumble over it**: the posting calls it
-essential, or it shows in the CV. Then one half-sentence, followed at once by the
+essential, asks for a size the user has not reached, or it shows in the CV. Then one half-sentence, followed at once by the
 nearest thing the user has or what they are doing about it: "I have not worked in a
 museum yet, but I planned thirty visits with one." Never a paragraph of limits, never
 "that is all my experience", never a weakness nobody asked about. The rest goes in
@@ -237,6 +242,8 @@ The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
   change the sentence when the warning is right.
 - `pages` and `lastPageFill`: under 0.5 on the last page means rework the length.
 - `messages`: things to pass on to the user in plain words.
+- An Arabic CV goes into an online form as `CV.docx`: some systems read the letters
+  of an Arabic PDF in the wrong order. The PDF is for sending to people.
 
 Then look at the finished `CV.pdf` once if you can open it, and tell the user in
 two or three sentences: where the files are, what you put first and why, and the
