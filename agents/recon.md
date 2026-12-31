@@ -61,7 +61,7 @@ Report coverage after every search (`discover coverage --json`): what was read, 
 
 1. **Deduplication:**
    The search merges the same post from several sources (employer, title and city agree) and keeps the employer's own link; the others are listed in `alsoOn`. The same title in another city is another job.
-   **Fit:** kind of work, level and place decide. A job that does not fit is set aside with a one-line reason (`discover aside --about <word>`), never dropped silently. An unknown place or level is "check", not "no".
+   **Fit:** kind of work, level and place decide. A job that does not fit is set aside with a one-line reason (`discover aside --about <word>`), never dropped silently. An unknown place or level is "check", not "no". Jobs already in `.crew/snapshot.json` are not repeated; a saved job without its text is completed when a source has it.
 2. **5-Dimension Rubric Scoring (`lib/discovery/job-scorer.js`):**
    - Title Match (25%)
    - Location & Work Mode Fit (20%)
