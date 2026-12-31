@@ -25,10 +25,10 @@ const careLead = {
   preferences: { titles: ['Customer Care Supervisor'], countries: ['Saudi Arabia'], refuses: ['night shift'], languages: [{ name: 'Arabic', level: 'native' }, { name: 'English', level: 'C1' }] }
 };
 const developer = {
-  candidate: { nationality: 'Polish', currentTitle: 'Backend Developer', location: 'Krakow, Poland' },
+  candidate: { nationality: 'Czech', currentTitle: 'Backend Developer', location: 'Brno, Czechia' },
   employers: [{ name: 'Example Soft', title: 'Backend Developer', startDate: '2019-03', endDate: '2025-12' }],
   skills: ['Java', 'Spring', 'PostgreSQL'],
-  preferences: { titles: ['Backend Developer', 'Software Engineer'], countries: ['Germany', 'Poland'], languages: [{ name: 'Polish', level: 'native' }, { name: 'English', level: 'C1' }] }
+  preferences: { titles: ['Backend Developer', 'Software Engineer'], countries: ['Germany', 'Czechia'], languages: [{ name: 'Czech', level: 'native' }, { name: 'English', level: 'C1' }] }
 };
 const nurse = {
   candidate: { nationality: 'Ghanaian', currentTitle: 'Staff Nurse', location: 'Accra, Ghana' },
@@ -187,7 +187,7 @@ test('duties and offers are not read as requirements', () => {
 });
 
 describe('job-scorer', () => {
-  const prefs = { titles: ['Backend Developer'], countries: ['Germany'], workRights: [{ country: 'Poland', status: 'citizen' }], languages: [{ name: 'English', level: 'C1' }] };
+  const prefs = { titles: ['Backend Developer'], countries: ['Germany'], workRights: [{ country: 'Czechia', status: 'citizen' }], languages: [{ name: 'English', level: 'C1' }] };
   const base = { title: 'Backend Developer', company: 'Example GmbH', location: 'Berlin, Germany' };
 
   test('reads the shared preference names and puts the kind of work first', () => {
