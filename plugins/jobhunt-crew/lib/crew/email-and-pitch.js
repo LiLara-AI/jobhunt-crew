@@ -13,6 +13,7 @@
  */
 
 const { ClaimVerifier } = require('../honest-cv/verify-claims');
+const { filterVisibleClaims, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('../honest-cv/dossier');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
 const { sanitizeUntrustedText } = require('../guardrails/untrusted-content');
 
@@ -20,17 +21,14 @@ function isVerifiedEntry(entry) {
   if (!entry || typeof entry !== 'object') return false;
   if (entry.pendingConfirmation === true) return false;
   if (entry.status !== undefined && String(entry.status).trim().toUpperCase() !== 'VERIFIED') return false;
-  return true;
+  return !claimHasConfirmMarker(entry);
 }
 
 function getVerifiedClaims(dossier = {}, options = {}) {
-  const { filterVisibleClaims } = require('../honest-cv/dossier');
   const claims = filterVisibleClaims(dossier, { allowAsk: options.allowAsk }).visible;
   return claims.filter(c => {
     if (!isVerifiedEntry(c)) return false;
-    const text = String(c.text || '').trim();
-    if (!text || /\[CONFIRM\]/i.test(text)) return false;
-    return true;
+    return Boolean(String(c.text || '').trim());
   });
 }
 
@@ -43,11 +41,11 @@ function getSafeCandidateContact(dossier = {}) {
       if (c[statusKey] !== undefined && String(c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return '';
     }
     const s = v === null || v === undefined ? '' : String(v).trim();
-    return /\[CONFIRM\]/i.test(s) ? '' : s;
+    return /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(s) ? '' : s;
   };
   return {
-    name: safeVal(c.name),
-    title: safeVal(c.currentTitle, ['labelStatus', 'titleStatus']),
+    name: safeVal(c.name, ['nameStatus']),
+    title: safeVal(c.currentTitle, TITLE_STATUS_KEYS),
     email: safeVal(c.email, ['emailStatus']),
     phone: safeVal(c.phone, ['phoneStatus']),
     location: safeVal(c.location, ['locationStatus']),
@@ -93,7 +91,7 @@ function verifyAndPolishCheck(body, dossier, options = {}) {
   });
   const missingCreds = checkFabricatedCredentials(body, dossier);
   const voiceResult = VoiceHumanizer.detectVoiceIssues(body, { lang: 'auto' });
-  const hasConfirmMarker = /\[CONFIRM\]/i.test(body);
+  const hasConfirmMarker = /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(body);
   const blockingVoiceIssues = Array.isArray(voiceResult.issues)
     ? voiceResult.issues.filter(i => i && i.suggestionOnly === false)
     : [];

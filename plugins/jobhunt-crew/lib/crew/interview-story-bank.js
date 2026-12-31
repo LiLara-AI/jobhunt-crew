@@ -54,7 +54,7 @@ class StarRStoryBank {
     }
 
     // Claim binding check — fail closed if dossier has no claims or claimId is unknown!
-    const { filterVisibleClaims } = require('../honest-cv/dossier');
+    const { filterVisibleClaims, claimHasConfirmMarker } = require('../honest-cv/dossier');
     const claims = Array.isArray(this.dossier.claims) ? this.dossier.claims : [];
     if (claims.length === 0) {
       throw new Error(`UNBOUND_STORY_CLAIM_ERROR: Candidate dossier has no claims to verify "${story.claimId}"`);
@@ -134,9 +134,24 @@ class StarRStoryBank {
       }
     }
 
-    // Confirmation gating (fail closed on CONFIRM, pendingConfirmation, or any non-VERIFIED status)
+    // Confirmation gating (fail closed on CONFIRM, pendingConfirmation, or any non-VERIFIED status on claim OR story)
     const st = boundClaim.status !== undefined && boundClaim.status !== null ? String(boundClaim.status).trim().toUpperCase() : '';
-    if (st !== 'VERIFIED' || boundClaim.needsConfirmation || boundClaim.pendingConfirmation === true) {
+    const storyTextBlob = [story.title, story.situation, story.task, story.action, story.result, story.reflection]
+      .filter(Boolean)
+      .join(' ');
+    const storyStatusInvalid = story.status !== undefined && !['VERIFIED', 'CONFIRMED'].includes(String(story.status === null ? '' : story.status).trim().toUpperCase());
+    const boundClaimHasConfirm = claimHasConfirmMarker(boundClaim);
+    const storyUnconfirmed = (
+      st !== 'VERIFIED' ||
+      boundClaim.needsConfirmation ||
+      boundClaim.pendingConfirmation === true ||
+      boundClaimHasConfirm ||
+      story.confirmed === false ||
+      story.pendingConfirmation === true ||
+      storyStatusInvalid ||
+      /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(storyTextBlob)
+    );
+    if (storyUnconfirmed) {
       story.status = 'DRAFT_PENDING_CONFIRMATION';
       story.confirmed = false;
     } else {
@@ -252,7 +267,7 @@ class StarRStoryBank {
     if (selectedStoryIds && Array.isArray(selectedStoryIds)) {
       matchedStories = selectedStoryIds
         .map(id => this.stories.get(id))
-        .filter(s => s && s.confirmed !== false);
+        .filter(s => s && s.confirmed !== false && s.status !== 'DRAFT_PENDING_CONFIRMATION');
     } else {
       matchedStories = this.getStoriesForRole(jobRecord).slice(0, 4);
     }

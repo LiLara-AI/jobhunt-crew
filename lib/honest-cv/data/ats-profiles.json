@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "disclaimer": "Profiles describe parser formatting guidance and local round-trip checks. No unverified pass-rate percentages are reported.",
+  "profiles": [
+    {
+      "id": "workday",
+      "name": "Workday Recruiting",
+      "preferredFormats": ["docx", "pdf"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 5,
+      "dateFormats": ["MMM YYYY", "MM/YYYY"],
+      "quirks": ["Single-column linear flow prevents field merging", "Keep contact info in body top block, not page headers", "Verify parsed employment dates in review step"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "greenhouse",
+      "name": "Greenhouse",
+      "preferredFormats": ["pdf", "docx"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 2.5,
+      "dateFormats": ["MMM YYYY", "YYYY-MM"],
+      "quirks": ["Parser enforces ~2.5 MB file-size limit", "Avoid multi-column tables and image-based text"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "lever",
+      "name": "Lever",
+      "preferredFormats": ["pdf", "docx"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 5,
+      "dateFormats": ["MMM YYYY", "MM/YYYY"],
+      "quirks": ["Extracts linear text cleanly from single-column PDF and DOCX", "Standard section headings improve field mapping"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "taleo",
+      "name": "Oracle Taleo",
+      "preferredFormats": ["docx", "txt"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 2,
+      "dateFormats": ["MMM YYYY", "MM/YYYY"],
+      "quirks": ["Legacy parser favors plain single-column DOCX with standard headings", "Avoid unusual symbols or embedded fonts in PDFs"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "oracle-cloud",
+      "name": "Oracle Cloud HCM (ORC)",
+      "preferredFormats": ["docx", "pdf"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 5,
+      "dateFormats": ["MMM YYYY", "MM/YYYY"],
+      "quirks": ["DOCX preserves RTL Arabic logical text order reliably", "Place employer, title, and dates on explicit structured lines"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "icims",
+      "name": "iCIMS",
+      "preferredFormats": ["docx", "pdf"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 5,
+      "dateFormats": ["MMM YYYY", "MM/YYYY"],
+      "quirks": ["Standard heading labels (Experience, Education, Skills) aid segmentation", "Keep hyperlinks inline with descriptive labels"],
+      "verificationStatus": "locally-simulated"
+    },
+    {
+      "id": "successfactors",
+      "name": "SAP SuccessFactors",
+      "preferredFormats": ["docx", "pdf"],
+      "arabicRecommendedFormat": "docx",
+      "maxFileSizeMb": 5,
+      "dateFormats": ["MMM YYYY", "DD/MM/YYYY"],
+      "quirks": ["Configurable tenant field mappings vary by employer", "Use consistent date format across all roles"],
+      "verificationStatus": "locally-simulated"
+    }
+  ]
+}

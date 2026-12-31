@@ -88,11 +88,31 @@ async function runApplyPack(rawArgs = []) {
     const screeningAnswers = ApplyPackGenerator.generateScreeningAnswers(dossier, job);
     const preFillPlan = ApplyPackGenerator.buildPreFillPlan(job, dossier);
     const snapshot = loadSnapshot(targetDir);
-    const recorded = ApplyPackGenerator.checksFromApplication(snapshot.applications ? snapshot.applications[job.id] : null, job);
+    const snapApp = snapshot.applications ? snapshot.applications[job.id] : null;
+    const snapDraft = snapApp && snapApp.draft ? snapApp.draft : null;
+    const recorded = ApplyPackGenerator.checksFromApplication(snapApp, job);
     const blockers = ApplyPackGenerator.submissionBlockers(recorded);
+    let coverLetterText = '';
+    if (snapDraft && typeof snapDraft.clText === 'string' && snapDraft.clText.trim()) {
+      const { ClaimVerifier } = require('../../honest-cv/verify-claims');
+      const clCheck = ClaimVerifier.verifyDraft(dossier, snapDraft.clText, { targetCompany: job.company });
+      if (clCheck.passed === true) {
+        coverLetterText = snapDraft.clText;
+      } else {
+        blockers.push('Registered cover letter failed claim verification against current dossier: re-run crew_verify_draft and update cover letter.');
+      }
+    }
     const written = ApplyPackGenerator.writeApplyPack(targetDir, job.company, job.title, {
+      jobId: job.id,
       jobUrl: job.canonicalUrl || job.url || '',
       matchScore: typeof job.score === 'number' ? job.score : undefined,
+      tailoredCv: snapDraft && snapDraft.tailoredCv ? snapDraft.tailoredCv : null,
+      cvText: snapDraft && typeof snapDraft.cvText === 'string' ? snapDraft.cvText : '',
+      coverLetterText,
+      claimsUsed: snapDraft && Array.isArray(snapDraft.claimsUsed) ? snapDraft.claimsUsed : [],
+      ...(flags['page-limit'] || flags.statedPageLimit ? { statedPageLimit: Number(flags['page-limit'] || flags.statedPageLimit) } : {}),
+      ...(flags.destination ? { destination: String(flags.destination) } : {}),
+      ...(flags.market ? { market: String(flags.market) } : {}),
       reviewVerdict: recorded.reviewVerdict,
       verification: recorded.verification,
       blockers,
@@ -102,12 +122,13 @@ async function runApplyPack(rawArgs = []) {
       ...(flags.lang || flags.language ? { language: String(flags.lang || flags.language) } : {}),
       ...(flags.txt ? { includeTxt: true } : {})
     });
+    const finalBlockers = Array.isArray(written.blockers) ? written.blockers : blockers;
     if (flags.json) {
-      console.log(JSON.stringify({ ...written, blockers, safetyGate: preFillPlan.safetyGate }, null, 2));
+      console.log(JSON.stringify({ ...written, blockers: finalBlockers, safetyGate: preFillPlan.safetyGate }, null, 2));
     } else {
       console.log(`[APPLY-PACK] Written: ${written.filePath}`);
       console.log(`  Safety gate: ${preFillPlan.safetyGate.status} (human clicks final Submit)`);
-      for (const b of blockers) console.log(`  Blocked: ${b}`);
+      for (const b of finalBlockers) console.log(`  Blocked: ${b}`);
     }
     return 0;
   } catch (err) {
@@ -153,7 +174,7 @@ async function runBlindReview(rawArgs = []) {
       try {
         const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
         const app = snap.applications && snap.applications[jobId];
-        if (app && app.draft && matchesRegisteredDraft(draftText, app.draft.cvText, app.draft.clText)) {
+        if (app && app.draft && matchesRegisteredDraft(draftText, app.draft.cvText, app.draft.clText, app.draft.tailoredCv)) {
           draftHash = getEffectiveDraftHash(app);
         }
       } catch (_) {}

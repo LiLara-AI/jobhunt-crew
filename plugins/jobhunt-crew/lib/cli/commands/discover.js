@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseArgs, resolveWorkspace } = require('../shared');
 const { runLedger } = require('./ledger');
+const { resolveSkillQuarantine } = require('../../honest-cv/dossier');
 
 // Offline-safe fallback used only when the watchlist yields no usable ATS
 // boards at all (e.g. the data file loses every slug). Normal sweeps derive
@@ -133,8 +134,27 @@ function getDefaultSweepTargets(watchlist, workspaceDir = null) {
   return targets.length > 0 ? targets : FALLBACK_SWEEP_TARGETS.map(t => ({ ...t }));
 }
 
+function extractDiscoveryPrefs(dObj = {}) {
+  const prefs = (dObj && dObj.preferences) || {};
+  const titles = Array.isArray(prefs.targetTitles) ? prefs.targetTitles : [];
+  const sq = resolveSkillQuarantine(dObj);
+  const rawSkills = sq.allBlocked
+    ? []
+    : (Array.isArray(dObj.skills)
+        ? dObj.skills
+        : (dObj.skills && typeof dObj.skills === 'object' ? Object.values(dObj.skills).flat() : []));
+  const skills = rawSkills
+    .filter(s => sq.isSkillItemAllowed(s))
+    .map(s => sq.getSkillName(s))
+    .filter(Boolean);
+  const excludedTop = Array.isArray(prefs.excludedCompanies) ? prefs.excludedCompanies : [];
+  const excludedKo = (prefs.knockouts && Array.isArray(prefs.knockouts.excludedCompanies)) ? prefs.knockouts.excludedCompanies : [];
+  const excludedCompanies = [...new Set([...excludedTop, ...excludedKo].map(c => String(c || '').trim()).filter(Boolean))];
+  return { titles, skills, excludedCompanies };
+}
+
 async function runDiscover(subcommand, rawArgs = []) {
-  const { flags } = parseArgs(rawArgs);
+  const { positional, flags } = parseArgs(rawArgs);
   const targetDir = resolveWorkspace(flags);
   const crewDir = path.join(targetDir, '.crew');
   const isOffline = flags.offline === true;
@@ -315,6 +335,44 @@ async function runDiscover(subcommand, rawArgs = []) {
     return 0;
   }
 
+  if (subcommand === 'sitemap') {
+    const sitemapUrl = positional[0] || flags.url;
+    if (!sitemapUrl) {
+      console.error('[ERROR] Missing sitemap URL: crew discover sitemap <https://.../sitemap.xml> [--max-urls 15]');
+      return 1;
+    }
+    if (flags.budget !== undefined) {
+      const { TokenBudgetTracker } = require('../../discovery/eval-cache');
+      const budgetTracker = new TokenBudgetTracker({ maxUsd: Number(flags.budget) });
+      budgetTracker.assertCanSpend({ usd: 0 });
+    }
+    const { crawlSitemapJobPostings } = require('../../discovery/portal-discovery');
+    const maxUrls = flags['max-urls'] || flags.maxUrls ? Number(flags['max-urls'] || flags.maxUrls) : 15;
+    const res = await crawlSitemapJobPostings(String(sitemapUrl), { maxUrls, respectRobots: true });
+    if (Array.isArray(res.jobs) && res.jobs.length > 0) {
+      const { filterClosedCandidates } = require('../../discovery/bm25-funnel');
+      res.jobs = filterClosedCandidates(res.jobs);
+    }
+    const dPath = [path.join(crewDir, 'dossier.json'), path.join(targetDir, 'dossier.json')].find(p => fs.existsSync(p));
+    const bm25Disabled = flags['bm25'] === false || String(flags['bm25'] || '').toLowerCase() === 'false' || Boolean(flags['no-bm25']);
+    if (!bm25Disabled && dPath && Array.isArray(res.jobs) && res.jobs.length > 0) {
+      try {
+        const dObj = JSON.parse(fs.readFileSync(dPath, 'utf8'));
+        const { titles, skills, excludedCompanies } = extractDiscoveryPrefs(dObj);
+        if (titles.length > 0 || skills.length > 0 || excludedCompanies.length > 0) {
+          const { runBm25Funnel } = require('../../discovery/bm25-funnel');
+          const funnel = await runBm25Funnel(res.jobs, { titles, skills, excludedCompanies }, { topK: res.jobs.length });
+          res.jobs = funnel.selected.map(s => s.job);
+          res.bm25Counts = funnel.counts;
+        }
+      } catch (err) {
+        res.bm25Error = err && err.message ? err.message : String(err);
+      }
+    }
+    console.log(JSON.stringify(res, null, 2));
+    return 0;
+  }
+
   if (subcommand === 'sweep') {
     const atsFilter = (flags.ats || flags.provider)
       ? String(flags.ats || flags.provider).toLowerCase().replace(/[^a-z]/g, '')
@@ -419,9 +477,49 @@ async function runDiscover(subcommand, rawArgs = []) {
       }
     }
 
+    // Filter explicitly closed vacancies (and any same-key duplicate) BEFORE --limit and BM25 (zero age penalty!).
+    if (discoveredCandidates.length > 0) {
+      const { filterClosedCandidates } = require('../../discovery/bm25-funnel');
+      discoveredCandidates = filterClosedCandidates(discoveredCandidates);
+    }
+
     if (limit > 0 && discoveredCandidates.length > limit) {
       console.log(`[SWEEP] --limit ${limit}: keeping ${limit} of ${discoveredCandidates.length} job(s) found.`);
       discoveredCandidates = discoveredCandidates.slice(0, limit);
+    }
+
+    // Wire zero-token BM25 funnel + optional budget tracker when candidate preferences exist
+    if (flags.budget !== undefined) {
+      const { TokenBudgetTracker } = require('../../discovery/eval-cache');
+      const budgetTracker = new TokenBudgetTracker({ maxUsd: Number(flags.budget) });
+      budgetTracker.assertCanSpend({ usd: 0 });
+    }
+    const dossierPath = [path.join(crewDir, 'dossier.json'), path.join(targetDir, 'dossier.json')].find(p => fs.existsSync(p));
+    const bm25Disabled = flags['bm25'] === false || String(flags['bm25'] || '').toLowerCase() === 'false' || Boolean(flags['no-bm25']);
+    let bm25Error = null;
+    if (!bm25Disabled && dossierPath && discoveredCandidates.length > 0) {
+      let excludedCompanies = [];
+      try {
+        const dObj = JSON.parse(fs.readFileSync(dossierPath, 'utf8'));
+        const extracted = extractDiscoveryPrefs(dObj);
+        excludedCompanies = extracted.excludedCompanies;
+        if (extracted.titles.length > 0 || extracted.skills.length > 0 || excludedCompanies.length > 0) {
+          const { runBm25Funnel } = require('../../discovery/bm25-funnel');
+          const funnel = await runBm25Funnel(discoveredCandidates, { titles: extracted.titles, skills: extracted.skills, excludedCompanies }, { topK: limit > 0 ? limit : discoveredCandidates.length });
+          discoveredCandidates = funnel.selected.map(s => s.job);
+        }
+      } catch (err) {
+        bm25Error = err && err.message ? err.message : String(err);
+        console.error(`[WARN] BM25 funnel failed: ${bm25Error}`);
+        const exclSet = new Set(excludedCompanies.map(c => c.toLowerCase()));
+        discoveredCandidates = discoveredCandidates.filter(c => (
+          c &&
+          c.explicitlyClosed !== true &&
+          c.isOpen !== false &&
+          String(c.status || '').trim().toLowerCase() !== 'closed' &&
+          (exclSet.size === 0 || !exclSet.has(String(c.company || '').trim().toLowerCase()))
+        ));
+      }
     }
 
     let newCount = 0;
@@ -459,8 +557,10 @@ async function runDiscover(subcommand, rawArgs = []) {
         department: cand.department,
         compensation: cand.compensation,
         postedAt: cand.postedAt,
-        deadlineAt: cand.deadlineAt || cand.closingDate || cand.applicationDeadline || cand.deadline || undefined,
-        closingDate: cand.closingDate || cand.deadlineAt || cand.applicationDeadline || undefined,
+        deadlineAt: (() => { const { resolveEffectiveDeadline } = require('../../discovery/eval-cache'); return resolveEffectiveDeadline(cand) || undefined; })(),
+        closingDate: (() => { const { resolveEffectiveDeadline } = require('../../discovery/eval-cache'); return resolveEffectiveDeadline(cand) || undefined; })(),
+        deadline: cand.deadline || undefined,
+        applicationDeadline: cand.applicationDeadline || undefined,
         deadlineEvidence: cand.deadlineEvidence || undefined,
         description: jdText(cand),
         postedAgeDays: cand.postedAt ? Math.max(0, Math.floor((Date.now() - new Date(cand.postedAt).getTime()) / 86400000)) : 0,
@@ -487,6 +587,7 @@ async function runDiscover(subcommand, rawArgs = []) {
     console.log(`Total Candidates Evaluated: ${discoveredCandidates.length}`);
     console.log(`New Vacancies Ingested    : ${newCount}`);
     console.log(`Duplicates Collapsed       : ${dupCount}`);
+    if (bm25Error) console.log(`BM25 Fallback Error        : ${bm25Error}`);
 
     return 0;
   }
@@ -497,5 +598,6 @@ async function runDiscover(subcommand, rawArgs = []) {
 
 module.exports = {
   runDiscover,
-  getDefaultSweepTargets
+  getDefaultSweepTargets,
+  extractDiscoveryPrefs
 };

@@ -27,6 +27,10 @@ const linkedinImporter = require('./linkedin-importer');
 const employerSeeds = require('./employer-seeds');
 const roleEvaluator = require('./role-evaluator');
 const jobScorer = require('./job-scorer');
+const bm25Funnel = require('./bm25-funnel');
+const evalCache = require('./eval-cache');
+const connectors = require('./connectors');
+const companyIndex = require('./company-index');
 const dedup = require('../guardrails/dedup');
 const { sanitizeUntrustedText, neutralizeUntrustedDelimiters } = require('../guardrails/untrusted-content');
 
@@ -165,6 +169,12 @@ module.exports = {
 
   // Scoring & Triage Subsystem
   ...jobScorer,
+
+  // v0.8.0 Zero-Token BM25 Funnel, Eval Cache, Budget Tracker, Connectors & Signed Index
+  ...bm25Funnel,
+  ...evalCache,
+  ...connectors,
+  ...companyIndex,
 
   // Deduplication Subsystem
   ...dedup

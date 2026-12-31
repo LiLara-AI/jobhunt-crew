@@ -344,7 +344,16 @@ class JobScorer {
     const title = String(job.title || '').trim();
     const company = String(job.company || '').trim();
     const location = String(job.location || '').trim();
-    const textToScan = `${title} ${location} ${job.description || ''} ${JSON.stringify(job.rawPayload || {})}`;
+    // Scan strictly whitelisted normalized JD text fields — NEVER JSON.stringify(rawPayload).
+    const jdBody = [
+      job.description,
+      job.jdText,
+      job.requirements,
+      job.requirementsText,
+      job.qualifications,
+      Array.isArray(job.skills) ? job.skills.join(' ') : ''
+    ].filter(v => typeof v === 'string' && v.trim()).join(' ');
+    const textToScan = `${title} ${location} ${jdBody}`;
     // Advisory-only prompt-injection scan — NEVER alters numeric fit scores.
     const untrustedScan = detectPromptInjection(`${title}\n${job.description || job.jdText || ''}`);
     const untrustedWarnings = untrustedScan.findings;
@@ -543,25 +552,39 @@ class JobScorer {
     }
 
     // D3: Tech Stack Alignment (Weight: 25%, Scale: 0.0 - 5.0)
+    // Weighted must-have (2x) vs preferred (1x) matching; no 5-hit saturation ceiling.
     let dTech = 3.5;
-    const hasJdText = Boolean(job.description || job.rawPayload);
+    const hasJdText = jdBody.trim().length > 0;
     const matchedSkills = [];
     const missingSkills = [];
+    const mustSet = new Set(
+      (Array.isArray(job.mustHaveSkills) ? job.mustHaveSkills : (Array.isArray(preferences.mustHaveSkills) ? preferences.mustHaveSkills : []))
+        .map(s => String(s || '').toLowerCase().trim())
+        .filter(Boolean)
+    );
     if (Array.isArray(candidateSkills) && candidateSkills.length > 0) {
-      let matchedCount = 0;
+      let earned = 0;
+      let possible = 0;
       for (const skill of candidateSkills) {
+        const w = mustSet.has(String(skill || '').toLowerCase().trim()) ? 2 : 1;
+        possible += w;
         if (skillMatchesText(textToScan, skill)) {
-          matchedCount++;
+          earned += w;
           matchedSkills.push(skill);
         } else {
           missingSkills.push(skill);
         }
       }
-      if (matchedCount >= 5) dTech = 5.0;
-      else if (matchedCount >= 3) dTech = 4.5;
-      else if (matchedCount >= 1) dTech = 3.5;
-      // No JD captured (snapshot jobs carry title + location only): zero hits is not evidence of a mismatch.
-      else dTech = hasJdText ? 2.0 : 3.5;
+      if (matchedSkills.length === 0) {
+        // No JD captured (empty {} rawPayload included): zero hits is not evidence of a mismatch.
+        dTech = hasJdText ? 2.0 : 3.5;
+      } else if (candidateSkills.length === 1 && matchedSkills.length === 1 && mustSet.size === 0) {
+        dTech = 3.5;
+      } else {
+        const ratio = possible > 0 ? earned / possible : 0;
+        // Scale smoothly from 3.0..5.0 so 6th+ matches and must-haves continue to move score.
+        dTech = Number((Math.min(5.0, 2.8 + ratio * 2.2)).toFixed(2));
+      }
     }
 
     // D4: Seniority Level Fit (Weight: 15%, Scale: 0.0 - 5.0)
@@ -605,7 +628,8 @@ class JobScorer {
     // Dateless urgency flags (`urgent: true`, `closingSoon: true`, etc.) never inflate scores.
     let closingSoon = false;
     let daysToClose = null;
-    const deadline = job.deadlineAt || job.closingDate || job.deadline || job.applicationDeadline;
+    const { resolveEffectiveDeadline } = require('./eval-cache');
+    const deadline = resolveEffectiveDeadline(job);
     if (deadline) {
       let deadlineMs = NaN;
       if (typeof deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(deadline.trim())) {
@@ -697,8 +721,8 @@ class JobScorer {
     }
 
     // A role whose title shares nothing role-specific with the candidate's
-    // targets is never shortlisted on location/employer/seniority alone.
-    if (targetTitles.length > 0 && dTitle < 2.5) {
+    // targets is suppressed ONLY unless strong weighted JD skill evidence overrides (cross-language/transition roles).
+    if (targetTitles.length > 0 && dTitle < 2.5 && dTech < 4.2) {
       composite = Math.min(composite, 2.9);
     }
 

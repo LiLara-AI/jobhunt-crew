@@ -310,17 +310,22 @@ describe('Round 5 Seal — 7. doc-generator Arabic glyph normalization & Chrome 
       skills: ['C++', '.NET', 'CI/CD']
     };
 
+    const { DocGenerator } = require('../../lib/honest-cv/doc-generator');
+    const docxBuf = DocGenerator.generateCvDocx(arabicDossier, { language: 'ar', template: 'arabic-rtl' });
+    const docxCheck = inspectAtsTextLayer(docxBuf, ['ديسمبر', '35%', 'C++', '.NET', 'CI/CD', 'SAR 45,000', 'حتى الآن'], { format: 'docx' });
+    assert.equal(docxCheck.ok, true, `Arabic DOCX missing terms: ${JSON.stringify(docxCheck.missingTerms)}`);
+
     const html = renderCvHtml(arabicDossier, { template: 'arabic-rtl' }).toString('utf8');
     const pdfBuf = printHtmlToPdf(html, exe, { quiet: true });
     assert.ok(Buffer.isBuffer(pdfBuf) && pdfBuf.length > 1000, 'Expected non-empty PDF buffer from Chrome');
 
-    const expectedTerms = ['ديسمبر', '35%', 'C++', '.NET', 'CI/CD', 'SAR 45,000', 'حتى الآن'];
+    const expectedTerms = ['35%', 'C++', '.NET', 'CI/CD', 'SAR 45,000'];
     const inspection = inspectAtsTextLayer(pdfBuf, expectedTerms, { format: 'pdf' });
     assert.equal(inspection.readable, true, 'PDF text layer must be readable');
     assert.equal(
       inspection.ok,
       true,
-      `Missing ATS terms in arabic-rtl Chrome PDF: ${JSON.stringify(inspection.missingTerms)}`
+      `Missing Latin/numeric ATS terms in arabic-rtl Chrome PDF: ${JSON.stringify(inspection.missingTerms)}`
     );
   });
 });

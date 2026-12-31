@@ -3,7 +3,7 @@
 **Document**: `docs/capability-checklist.md`  
 **System**: JobHunt Crew — AI Agents Finding Jobs & Tailoring Honest CVs  
 **Version**: 0.6.0
-**Milestone**: v0.6.0 (Round 2 8-Model Consensus: Security & Containment Hardening, Transactional Backup + Rollback, Isolated Headless Chrome PDF, Hash-Bound Readiness, Cross-OS CI, 20 Public ATS/Feed Providers + Portal Health, Verified Answer Bank, Immutable JD Snapshot Diff, Claim Visibility + Privacy Scrubber, Offline `crew demo`, Tunable Scoring Weights & Salary Floor, Arabic README)
+**Milestone**: v0.6.0 (Security & Containment Hardening, Transactional Backup + Rollback, Isolated Headless Chrome PDF, Hash-Bound Readiness, Cross-OS CI, 20 Public ATS/Feed Providers + Portal Health, Verified Answer Bank, Immutable JD Snapshot Diff, Claim Visibility + Privacy Scrubber, Offline `crew demo`, Tunable Scoring Weights & Salary Floor, Arabic README)
 **Author**: JobHunt Crew Engineering  
 **Specification References**: `ORIGINAL_REQUEST.md` (Requirements R1–R9 & Acceptance Criteria lines 573–608); `PROJECT.md` (Features 1–37)  
 **Verification Date**: October 2026  

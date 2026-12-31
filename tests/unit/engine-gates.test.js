@@ -38,7 +38,7 @@ test('apply pack reports what is missing, refuses a failed claim check, and writ
   try {
     // A verdict passed as an argument is not a recorded review.
     const draft = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE' } });
-    assert.equal(draft.blockers.length, 2, 'nothing recorded yet: both checks are named');
+    assert.equal(draft.blockers.length, 3, 'nothing recorded yet: both checks and missing CV artifact are named');
     assert.equal(draft.status, 'blocked');
     assert.match(fs.readFileSync(draft.filePath, 'utf8'), /Status\*\*: `blocked`/);
 
@@ -178,7 +178,7 @@ test('a recorded review that is not APPROVE blocks the pack, whatever verdict is
     await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'REQUEST_CHANGES', overall_score: 2.1 });
     const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE', overallScore: 4.9 } });
     assert.equal(pack.status, 'blocked');
-    assert.equal(pack.blockers.length, 1);
+    assert.equal(pack.blockers.length, 2);
     const md = fs.readFileSync(pack.filePath, 'utf8');
     assert.match(md, /Blind review: REQUEST_CHANGES/);
     assert.doesNotMatch(md, /Blind review: APPROVE|4\.9 \/ 5\.0/);

@@ -61,9 +61,15 @@ class OutreachGenerator {
     // explicit non-VERIFIED status (CONFIRM, PROPOSED, ...) is never used.
     // Status-less legacy fixture claims follow CareerDossier normalization,
     // which treats anything other than CONFIRM as VERIFIED.
-    const { filterVisibleClaims } = require('../honest-cv/dossier');
+    const { filterVisibleClaims, claimHasConfirmMarker, metricToText, TITLE_STATUS_KEYS } = require('../honest-cv/dossier');
+    const { isConfirmedCandidateField } = require('../honest-cv/verify-claims');
     const claims = filterVisibleClaims(dossier, { allowAsk: options.allowAsk }).visible;
-    const isVerifiedClaim = c => Boolean(c) && (c.status === 'VERIFIED' || c.status === undefined || c.status === null) && c.pendingConfirmation !== true;
+    const isVerifiedClaim = c => {
+      if (!c) return false;
+      if (c.status !== 'VERIFIED' && c.status !== undefined) return false;
+      if (c.pendingConfirmation === true) return false;
+      return !claimHasConfirmMarker(c);
+    };
     const claimMatches = (c, wanted) => c && (c.id === wanted || c.claimId === wanted || c.tag === wanted || `[${c.id}]` === wanted);
 
     let claim = null;
@@ -77,20 +83,21 @@ class OutreachGenerator {
     }
 
     const metricValue = claim && Array.isArray(claim.metrics) && claim.metrics.length > 0 ? claim.metrics[0] : null;
-    const metric = metricValue === null ? null
-      : (typeof metricValue === 'object' ? String(metricValue.value !== undefined ? metricValue.value : metricValue) : String(metricValue));
+    const metric = metricValue === null ? null : metricToText(metricValue);
     const claimId = claim ? (claim.id || claim.claimId || claim.tag) : null;
 
     // Every statement below comes from the dossier (current title, a verified claim,
     // notice period). Nothing is assumed about the candidate's field or availability.
     const candidate = dossier.candidate || {};
-    const roleStatus = String(candidate.labelStatus || candidate.titleStatus || '').trim().toUpperCase();
-    const roleConfirmed = roleStatus !== 'CONFIRM'
+    const statusBlocked = TITLE_STATUS_KEYS.map(k => candidate[k])
+      .some(s => s !== undefined && String(s === null ? '' : s).trim().toUpperCase() !== 'VERIFIED');
+    const roleConfirmed = !statusBlocked
       && candidate.pendingConfirmation !== true
       && !(dossier.pendingFacts && dossier.pendingFacts.label);
-    const currentTitle = roleConfirmed ? (candidate.currentTitle || dossier.headline || '') : '';
+    const rawTitle = roleConfirmed ? (candidate.currentTitle || dossier.headline || '') : '';
+    const currentTitle = /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(rawTitle)) ? '' : rawTitle;
     const roleLine = currentTitle ? `My current role: ${currentTitle}. ` : '';
-    const days = candidate.noticePeriodDays;
+    const days = isConfirmedCandidateField(candidate, 'stated', 'noticePeriodStatus') ? candidate.noticePeriodDays : null;
     const notice = Number.isFinite(days)
       ? (days > 0 ? `${days}-day notice period` : 'immediate')
       : (dossier.noticePeriod || ''); // legacy free-text field

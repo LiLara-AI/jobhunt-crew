@@ -171,7 +171,7 @@ describe('VoiceHumanizer catalogs, exemptions & polish', () => {
 });
 
 // ============================================================================
-// 2. FAIL-CLOSED REWRITE INVARIANCE PROBES (ASTRA / OPUS / KIMI / FABLE)
+// 2. FAIL-CLOSED REWRITE INVARIANCE PROBES
 // ============================================================================
 
 describe('VoiceHumanizer fail-closed invariance verification', () => {

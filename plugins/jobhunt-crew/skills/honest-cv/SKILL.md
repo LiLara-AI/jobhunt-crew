@@ -28,7 +28,7 @@ this posting, or pastes a job description and wants application materials.
 2. **Claim grounding.** From `dossier.json`, select only claims whose employer,
    dates, and metrics support this role. List the chosen `[C-xx]` ids before
    drafting so gaps are visible early.
-3. **Drafting (Scribe, Pro tier).** Write the tailored CV and cover letter using
+3. **Drafting (Scribe, High-Reasoning Tier).** Write the tailored CV and cover letter using
    only the grounded claims, in the candidate's own voice. Apply learned
    preferences with MCP `crew_editorial_rules` action `apply`. Documents can be
    rendered with `lib/honest-cv/doc-generator.js` across 6 single-column ATS/RTL
@@ -39,7 +39,7 @@ this posting, or pastes a job description and wants application materials.
    27 EN + 14 AR patterns with fail-closed rewrite invariance) to catch generic
    filler, inflated adjectives, and any phrasing that could alter facts. Shorten
    before decorating.
-5. **Blind review (Critic, Pro tier).** Run the candidate-isolated panel:
+5. **Blind review (Critic, High-Reasoning Tier).** Run the candidate-isolated panel:
    MCP `crew_blind_review` (backed by `BlindReviewPanel.evaluate` and
    `DualPersonaEvaluator` in `lib/honest-cv/review-panel.js`). The payload is
    scrubbed of identity and claim ids first (`CandidateScrubber.scrubAll`), then
@@ -69,13 +69,15 @@ this posting, or pastes a job description and wants application materials.
    `writeApplyPack`). Output lands in `applications/` as `apply-pack.md` with the
    claim manifest, review verdict, screening answers that respect the salary
    disclosure policy, and the pre-fill plan whose safety gate is validated by
-   `validateSafetyGate`. The pack renders `CV_<slug>.docx` and `.pdf` from the
-   dossier claims in `claims_used` (every verified claim when the list is
-   empty), not from your draft text. `cover_letter_text` is saved there as
-   `CoverLetter_<slug>.docx`. Files already in the pack folder are kept, not
-   replaced: to save a revised letter, delete the old file first, otherwise
-   the pack comes back `blocked`. Read `artifactNotes` in the result for
-   anything that was kept or not generated.
+   `validateSafetyGate`. The pack renders `CV_<slug>.docx` and `.pdf` (plus
+   optional `.html`, `.txt`, and `.json`) directly from the verified
+   `TailoredCvDocument` AST (`tailoredCv` / `cvText`), binds artifacts via
+   `.pack-manifest.json`, replaces stale CV files automatically when the
+   revision hash changes, and refuses an explicit empty `claims_used: []` dump.
+   For Arabic ATS submissions, prefer the generated DOCX where logical reading
+   order is preserved 100%. `cover_letter_text` is saved there as
+   `CoverLetter_<slug>.docx`. Read `artifactNotes` in the result for anything
+   that was kept or not generated.
 8. **Attended pre-fill.** In the browser, fill only allowlisted `text`/`select`
    fields on HTTPS ATS hosts per the pre-fill plan (no mappings for missing or
    unknown hosts; zero CR/LF/NUL injection) and stop. Status stays

@@ -87,6 +87,11 @@ const {
 } = require('./review-panel');
 const { ApplyPackGenerator } = require('./apply-pack');
 const { MultiVacancyStrategist } = require('./multi-vacancy');
+const cvDocument = require('./cv-document');
+const rolePlaybooks = require('./role-playbooks');
+const pageLengthPolicy = require('./page-length-policy');
+const atsAudit = require('./ats-audit');
+const layoutQa = require('./layout-qa');
 
 module.exports = {
   // Dossier & Claims
@@ -178,5 +183,12 @@ module.exports = {
 
   // Apply Pack & Multi-Vacancy
   ApplyPackGenerator,
-  MultiVacancyStrategist
+  MultiVacancyStrategist,
+
+  // v0.8.0 Tailored CV AST, Playbooks, Adaptive Length, ATS Round-Trip & Layout QA
+  ...cvDocument,
+  ...rolePlaybooks,
+  ...pageLengthPolicy,
+  ...atsAudit,
+  ...layoutQa
 };

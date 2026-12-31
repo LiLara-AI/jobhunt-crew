@@ -104,7 +104,7 @@ suite.test('TC-COMPILER-04: Operating Rules Validation (AGENTS.md Frontmatter-Fr
     assert.ok(!content.startsWith('---'), 'rules/AGENTS.md must NOT start with frontmatter');
 
     // Must cover 5 core guardrails
-    assert.ok(content.includes('100% Local File State'), 'Must cover Rule 1');
+    assert.ok(content.includes('Local Core + Opt-In Turbo Mode') || content.includes('100% Local File State'), 'Must cover Rule 1');
     assert.ok(content.includes('Strict Human-in-the-Loop'), 'Must cover Rule 2');
     assert.ok(content.includes('Deterministic Claim Verification'), 'Must cover Rule 3');
     assert.ok(content.includes('Zero Age Penalty'), 'Must cover Rule 4');

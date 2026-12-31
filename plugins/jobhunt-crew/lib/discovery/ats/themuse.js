@@ -46,6 +46,9 @@ class TheMuseAdapter extends BaseAtsAdapter {
           compensation: null,
           postedAt: safeIsoDate(p.publication_date || p.postedAt),
           deadlineAt: safeIsoDate(p.closing_date || p.deadline_at),
+          ...(p.status !== undefined && p.status !== null && String(p.status).trim() !== '' ? { status: String(p.status).trim() } : {}),
+          ...(typeof p.isOpen === 'boolean' ? { isOpen: p.isOpen } : {}),
+          ...(p.explicitlyClosed === true ? { explicitlyClosed: true } : {}),
           description: stripTagsLinear(p.contents || p.description || ''),
           rawPayload: p,
           source: 'themuse'

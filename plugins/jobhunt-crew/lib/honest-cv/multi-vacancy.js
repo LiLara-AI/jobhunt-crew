@@ -1,5 +1,7 @@
 'use strict';
 
+const { resolveSkillQuarantine, filterVisibleClaims, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
+
 /**
  * JobHunt Crew — Multi-Vacancy Application Strategy Engine
  *
@@ -49,12 +51,27 @@ class MultiVacancyStrategist {
   static evaluateCompanyVacancies(company, vacancies = [], candidateProfile = {}) {
     const recommendations = [];
     const dossier = candidateProfile.dossier || {};
-    const currentTitle = candidateProfile.currentTitle || (dossier.candidate && dossier.candidate.currentTitle) || '';
+    const dCand = (dossier.candidate && typeof dossier.candidate === 'object') ? dossier.candidate : {};
+    const rawDossierTitle = dCand.currentTitle || '';
+    const dossierTitleBlocked = dCand.pendingConfirmation === true
+      || TITLE_STATUS_KEYS.map(k => dCand[k])
+        .some(s => s !== undefined && String(s === null ? '' : s).trim().toUpperCase() !== 'VERIFIED')
+      || /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(rawDossierTitle));
+    const safeDossierTitle = dossierTitleBlocked ? '' : rawDossierTitle;
+    const profileTitle = candidateProfile.currentTitle || '';
+    const profileTitleBlocked = candidateProfile.pendingConfirmation === true
+      || TITLE_STATUS_KEYS.map(k => candidateProfile[k])
+        .some(s => s !== undefined && String(s === null ? '' : s).trim().toUpperCase() !== 'VERIFIED')
+      || /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(profileTitle));
+    const safeProfileTitle = profileTitleBlocked ? '' : profileTitle;
+    const currentTitle = safeProfileTitle || safeDossierTitle || '';
     const candidateIsSenior = SENIOR_PATTERN.test(`${candidateProfile.seniority || ''} ${currentTitle}`);
 
     // The candidate's field comes from the dossier's target titles and skills.
     const targetTitles = (dossier.preferences && Array.isArray(dossier.preferences.targetTitles)) ? dossier.preferences.targetTitles : [];
-    const skills = Array.isArray(dossier.skills) ? dossier.skills : Object.values(dossier.skills || {}).flat();
+    const sq = resolveSkillQuarantine(dossier);
+    const rawSkills = sq.allBlocked ? [] : (Array.isArray(dossier.skills) ? dossier.skills : Object.values(dossier.skills || {}).flat());
+    const skills = rawSkills.filter(s => sq.isSkillItemAllowed(s)).map(s => sq.getSkillName(s)).filter(Boolean);
     const domainKnown = targetTitles.length + skills.length > 0;
     const terms = [...targetTitles, ...skills, currentTitle, candidateProfile.coreSpecialization].filter(Boolean).map(String);
 
@@ -108,9 +125,8 @@ class MultiVacancyStrategist {
       : (currentTitle || (targetVacancies[0] ? targetVacancies[0].title : ''));
 
     // 2. Select bridging core claim IDs from candidate dossier (verified + visible claims only)
-    const { filterVisibleClaims } = require('./dossier');
     const coreClaimIds = filterVisibleClaims(dossier, { allowAsk: candidateProfile.allowAsk }).visible
-      .filter(c => c && (c.status === 'VERIFIED' || !c.status) && c.pendingConfirmation !== true)
+      .filter(c => c && (c.status === 'VERIFIED' || c.status === undefined) && c.pendingConfirmation !== true && !claimHasConfirmMarker(c))
       .slice(0, 6)
       .map(c => c.id);
 

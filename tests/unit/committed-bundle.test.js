@@ -26,8 +26,13 @@ function snapshot(dir) {
       const r = rel ? rel + '/' + e.name : e.name;
       if (e.isDirectory()) walk(p, r);
       else if (e.isFile()) {
-        const text = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-        out.set(r, crypto.createHash('sha256').update(text).digest('hex'));
+        const isBinary = /\.(?:woff2?|png|jpe?g|gif|gz|zip|ico)$/i.test(e.name);
+        if (isBinary) {
+          out.set(r, crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'));
+        } else {
+          const text = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+          out.set(r, crypto.createHash('sha256').update(text).digest('hex'));
+        }
       }
     }
   };

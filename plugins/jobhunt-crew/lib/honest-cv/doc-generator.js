@@ -23,8 +23,9 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
+const { resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
-const RENDERER_VERSION = 'jhc-renderer-v5';
+const RENDERER_VERSION = 'jhc-renderer-v6';
 
 // ============================================================================
 // 1. IN-MEMORY PKZIP 2.0 ARCHIVER (MiniZipBuilder)
@@ -520,6 +521,95 @@ function resolveTemplate(nameOrRaw, options = {}) {
  * all three carry the same sections. Only facts present in the dossier are used.
  */
 function buildCvModel(cvData, options = {}) {
+  if (cvData && typeof cvData === 'object' && cvData.schemaVersion === '1.0' && Array.isArray(cvData.experience) && cvData.summary && typeof cvData.summary === 'object') {
+    const isUnconfStr = v => /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(v || ''));
+    const cObj = cvData.candidate || {};
+    const contactObj = (cObj.contact && typeof cObj.contact === 'object') ? cObj.contact : {};
+    const isAstFieldBlocked = (val, ...statusKeys) => {
+      if (cObj.pendingConfirmation === true || contactObj.pendingConfirmation === true) return true;
+      for (const k of statusKeys) {
+        if (k && cObj[k] !== undefined && String(cObj[k] === null ? '' : cObj[k]).trim().toUpperCase() !== 'VERIFIED') return true;
+        if (k && contactObj[k] !== undefined && String(contactObj[k] === null ? '' : contactObj[k]).trim().toUpperCase() !== 'VERIFIED') return true;
+      }
+      return isUnconfStr(val);
+    };
+    const safeAstName = isAstFieldBlocked(cObj.name, 'nameStatus') ? '' : String(cObj.name || '').trim();
+    const safeAstHeadline = isAstFieldBlocked(cObj.headline, 'labelStatus', 'titleStatus', 'currentTitleStatus', 'headlineStatus') ? '' : String(cObj.headline || '').trim();
+    const safeAstPhone = isAstFieldBlocked(contactObj.phone, 'phoneStatus') ? '' : String(contactObj.phone || '').trim();
+    const safeAstEmail = isAstFieldBlocked(contactObj.email, 'emailStatus') ? '' : String(contactObj.email || '').trim();
+    const safeAstLocation = isAstFieldBlocked(contactObj.location, 'locationStatus') ? '' : String(contactObj.location || '').trim();
+    const safeAstLinkedin = isAstFieldBlocked(contactObj.linkedin, 'linkedinStatus') ? '' : String(contactObj.linkedin || '').trim();
+    const safeAstWebsite = isAstFieldBlocked(contactObj.website, 'websiteStatus') ? '' : String(contactObj.website || '').trim();
+    const contactStr = [safeAstPhone, safeAstEmail, safeAstLocation, safeAstLinkedin, safeAstWebsite].filter(Boolean).join(' | ');
+    const isObjUnconfirmed = (obj) => Boolean(obj && typeof obj === 'object' && (
+      obj.pendingConfirmation === true ||
+      (obj.status !== undefined && String(obj.status === null ? '' : obj.status).trim().toUpperCase() !== 'VERIFIED')
+    ));
+    const astSq = resolveSkillQuarantine(cvData);
+    const skillGroups = (!astSq.allBlocked && Array.isArray(cvData.skillGroups))
+      ? cvData.skillGroups
+          .map(g => (g && !isObjUnconfirmed(g) && !isUnconfStr(g.category) && !astSq.containsQuarantinedSkill(g.category) && Array.isArray(g.items)
+            ? {
+                ...g,
+                items: g.items
+                  .filter(it => !isUnconfStr(it) && astSq.isSkillItemAllowed(it) && !astSq.containsQuarantinedSkill(astSq.getSkillName(it)))
+                  .map(it => astSq.getSkillName(it))
+                  .filter(Boolean)
+              }
+            : null))
+          .filter(g => g && g.items.length > 0)
+      : [];
+    const expMapped = cvData.experience.filter(e => e && !isObjUnconfirmed(e)).map(e => {
+      const dateRange = [e.startDate, e.endDate].map(v => String(v || '').trim()).filter(Boolean).join(' – ');
+      const titleCompany = [e.title, e.employer].map(v => String(v || '').trim()).filter(Boolean).join(' | ');
+      return {
+        heading: isUnconfStr(titleCompany) ? '' : titleCompany,
+        title: isUnconfStr(e.title) ? '' : String(e.title || '').trim(),
+        company: isUnconfStr(e.employer) ? '' : String(e.employer || '').trim(),
+        location: isUnconfStr(e.location) ? '' : String(e.location || '').trim(),
+        dateRange: isUnconfStr(dateRange) ? '' : dateRange,
+        meta: [e.location, dateRange].map(v => String(v || '').trim()).filter(v => v && !isUnconfStr(v)).join(' | '),
+        bullets: (e.bullets || [])
+          .filter(b => !isObjUnconfirmed(b))
+          .map(b => String(typeof b === 'object' ? b.text : b || '').trim())
+          .filter(t => t && !isUnconfStr(t))
+      };
+    });
+    const rawSummary = isObjUnconfirmed(cvData.summary) ? '' : String(cvData.summary.text || '').trim();
+    const formatAstCredItem = (v, kind) => {
+      if (!v) return '';
+      if (typeof v === 'string') {
+        const s = v.trim();
+        return (!s || isUnconfStr(s)) ? '' : s;
+      }
+      if (typeof v === 'object') {
+        if (isObjUnconfirmed(v)) return '';
+        const a = kind === 'edu' ? (v.degree || v.studyType || '') : (v.name || v.title || '');
+        const b = kind === 'edu' ? (v.institution || '') : (v.issuer || '');
+        const y = v.year || v.date || '';
+        if (hasConfirmMarker(v)) return '';
+        return [a, b, y].map(x => String(x || '').trim()).filter(Boolean).join(', ');
+      }
+      return '';
+    };
+    return {
+      name: safeAstName,
+      title: safeAstHeadline,
+      contact: contactStr,
+      contactLinks: {
+        email: safeAstEmail,
+        linkedin: safeAstLinkedin,
+        website: safeAstWebsite
+      },
+      summary: isUnconfStr(rawSummary) ? '' : rawSummary,
+      experience: expMapped,
+      education: (cvData.education || []).map(v => formatAstCredItem(v, 'edu')).filter(Boolean),
+      certifications: (cvData.certifications || []).map(v => formatAstCredItem(v, 'cert')).filter(Boolean),
+      skillGroups,
+      skills: [...new Set(skillGroups.flatMap(g => g.items))],
+      body: []
+    };
+  }
   const { filterVisibleClaims } = require('./dossier');
   const rawD = (cvData && typeof cvData === 'object') ? cvData : {};
   const d = Array.isArray(rawD.claims)
@@ -533,21 +623,22 @@ function buildCvModel(cvData, options = {}) {
   const isUnconfirmedEntry = (entry) => {
     if (!entry || typeof entry !== 'object') return false;
     if (entry.pendingConfirmation === true) return true;
-    if (entry.status === undefined || entry.status === null) return false;
-    return String(entry.status).trim().toUpperCase() !== 'VERIFIED';
+    if (entry.status === undefined) return false;
+    return String(entry.status === null ? '' : entry.status).trim().toUpperCase() !== 'VERIFIED';
   };
-  const isCandidateFieldBlocked = (fieldVal, statusKey, extraKey) => {
+  const isCandidateFieldBlocked = (fieldVal, ...statusKeys) => {
     if (c.pendingConfirmation === true) return true;
-    if (c[statusKey] !== undefined && String(c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return true;
-    if (extraKey && c[extraKey] !== undefined && String(c[extraKey]).trim().toUpperCase() !== 'VERIFIED') return true;
-    return /\[CONFIRM\]/i.test(str(fieldVal));
+    for (const k of statusKeys) {
+      if (k && c[k] !== undefined && String(c[k] === null ? '' : c[k]).trim().toUpperCase() !== 'VERIFIED') return true;
+    }
+    return /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(str(fieldVal));
   };
   // Unverified ([CONFIRM]) claims, employers, degrees, certs, skills, summary, contact & label never reach a rendered CV.
   const claims = list(d.claims).filter(cl => {
     if (!cl || !str(cl.text)) return false;
     if (cl.pendingConfirmation === true) return false;
-    if (cl.status && String(cl.status).trim().toUpperCase() !== 'VERIFIED') return false;
-    if (/\[CONFIRM\]/i.test(str(cl.text))) return false;
+    if (cl.status !== undefined && String(cl.status === null ? '' : cl.status).trim().toUpperCase() !== 'VERIFIED') return false;
+    if (claimHasConfirmMarker(cl)) return false;
     return true;
   });
   const allEmployers = list(d.employers).filter(Boolean);
@@ -557,51 +648,80 @@ function buildCvModel(cvData, options = {}) {
     const ea = endOf(a), eb = endOf(b);
     return ea === eb ? (Number(b.startYear) || 0) - (Number(a.startYear) || 0) : (eb > ea ? 1 : -1);
   };
-  const employers = allEmployers.filter(e => !isUnconfirmedEntry(e)).slice().sort(byEndThenStart);
-  const experience = employers.map(e => ({
-    heading: join([e.title, e.name], ' | '),
-    meta: join([e.location, join([e.startYear, e.isCurrent ? labels.present : e.endYear], ' - ')], ' | '),
-    bullets: claims.filter(cl => cl.employerId === e.id).map(cl => str(cl.text))
-  }));
+  const employers = allEmployers
+    .filter(e => !isUnconfirmedEntry(e) && !/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(`${e.name || ''} ${e.title || ''}`))
+    .slice()
+    .sort(byEndThenStart);
+  const experience = employers.map(e => {
+    const safeStartYear = hasConfirmMarker([e.startDate, e.startYear]) ? '' : str(e.startYear);
+    const safeEndYear = hasConfirmMarker([e.endDate, e.endYear]) ? '' : str(e.endYear);
+    const dateRange = join([safeStartYear, e.isCurrent ? labels.present : safeEndYear], ' - ');
+    const safeLoc = /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(str(e.location)) ? '' : str(e.location);
+    return {
+      heading: join([e.title, e.name], ' | '),
+      title: str(e.title),
+      company: str(e.name),
+      location: safeLoc,
+      dateRange,
+      meta: join([safeLoc, dateRange], ' | '),
+      bullets: claims.filter(cl => cl.employerId === e.id).map(cl => str(cl.text))
+    };
+  });
   const employerIds = new Set(employers.map(e => e.id));
   const loose = claims.filter(cl => !employerIds.has(cl.employerId) && !allEmployerIds.has(cl.employerId)).map(cl => str(cl.text));
   if (loose.length) experience.push({ heading: '', meta: '', bullets: loose });
   const dated = (a, b, year) => join([join([a, b], ', '), str(year) ? `(${str(year)})` : ''], ' ');
   const content = typeof cvData === 'string' ? cvData : str(d.content);
-  const skillsBlocked = (
-    d.skillsPendingConfirmation === true ||
-    (d.skillsStatus !== undefined && String(d.skillsStatus).trim().toUpperCase() !== 'VERIFIED')
-  );
-  const rawSkillItems = skillsBlocked
+  const sq = resolveSkillQuarantine(d);
+  const rawSkillItems = sq.allBlocked
     ? []
     : (Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat());
   const verifiedSkills = rawSkillItems
-    .filter(item => {
-      if (item === null || item === undefined) return false;
-      if (typeof item === 'object') return !isUnconfirmedEntry(item) && Boolean(item.name) && !/\[CONFIRM\]/i.test(str(item.name));
-      return !/\[CONFIRM\]/i.test(str(item));
-    })
-    .map(item => str(typeof item === 'object' ? item.name : item))
+    .filter(item => sq.isSkillItemAllowed(item))
+    .map(item => sq.getSkillName(item))
     .filter(Boolean);
   const safeContactField = (val, statusKey) => {
     if (c.pendingConfirmation === true) return '';
-    if (statusKey && c[statusKey] !== undefined && String(c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return '';
+    if (statusKey && c[statusKey] !== undefined && String(c[statusKey] === null ? '' : c[statusKey]).trim().toUpperCase() !== 'VERIFIED') return '';
     const s = str(val);
-    return /\[CONFIRM\]/i.test(s) ? '' : s;
+    return /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(s) ? '' : s;
   };
+  const skillGroups = [];
+  if (!sq.allBlocked && d.skills && typeof d.skills === 'object' && !Array.isArray(d.skills)) {
+    for (const [cat, vals] of Object.entries(d.skills)) {
+      if (!Array.isArray(vals)) continue;
+      if (/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(cat) || sq.containsQuarantinedSkill(cat)) continue;
+      const items = vals
+        .filter(item => sq.isSkillItemAllowed(item))
+        .map(item => sq.getSkillName(item))
+        .filter(Boolean);
+      if (items.length > 0) {
+        skillGroups.push({
+          category: cat.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase()),
+          items: [...new Set(items)]
+        });
+      }
+    }
+  }
+  const safeEmail = safeContactField(c.email, 'emailStatus');
+  const safeLinkedin = safeContactField(c.linkedin || c.linkedIn || c.linkedinUrl, 'linkedinStatus');
+  const safeWebsite = safeContactField(c.website || c.portfolio, 'websiteStatus');
   return {
-    name: str(c.name),
-    title: isCandidateFieldBlocked(c.currentTitle, 'labelStatus', 'titleStatus') ? '' : str(c.currentTitle),
+    name: isCandidateFieldBlocked(c.name, 'nameStatus') ? '' : str(c.name),
+    title: isCandidateFieldBlocked(c.currentTitle, ...TITLE_STATUS_KEYS) ? '' : str(c.currentTitle),
     contact: join([
       safeContactField(c.phone, 'phoneStatus'),
-      safeContactField(c.email, 'emailStatus'),
+      safeEmail,
       safeContactField(c.location, 'locationStatus'),
-      safeContactField(c.linkedin || c.linkedIn || c.linkedinUrl, 'linkedinStatus')
+      safeLinkedin,
+      safeWebsite
     ], ' | '),
+    contactLinks: { email: safeEmail, linkedin: safeLinkedin, website: safeWebsite },
     summary: isCandidateFieldBlocked(c.summary, 'summaryStatus') ? '' : str(c.summary),
     experience,
-    education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !/\[CONFIRM\]/i.test(str(g.degree))).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
-    certifications: list(d.certifications).filter(g => g && !isUnconfirmedEntry(g) && !/\[CONFIRM\]/i.test(str(g.name))).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
+    education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
+    certifications: list(d.certifications).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
+    skillGroups,
     skills: [...new Set(verifiedSkills)],
     body: content.split('\n').map(l => l.trim()).filter(Boolean)
   };
@@ -611,22 +731,39 @@ function buildCvModel(cvData, options = {}) {
 function cvBlocks(model, options = {}) {
   const labels = isRtl(options) ? AR_HEADINGS : EN_HEADINGS;
   const blocks = [];
-  const add = (kind, text) => { if (text) blocks.push({ kind, text }); };
+  const add = (kind, text, extra = {}) => { if (text) blocks.push({ kind, text, ...extra }); };
   add('name', model.name);
   add('title', model.title);
-  add('contact', model.contact);
+  add('contact', model.contact, { links: model.contactLinks || null });
   if (model.summary) { add('heading', labels.summary); add('summary', model.summary); }
   if (model.experience.length) {
     add('heading', labels.experience);
     for (const job of model.experience) {
-      add('job', job.heading);
-      add('meta', job.meta);
+      if (job.heading && job.dateRange) {
+        add('job', `${job.heading}\t${job.dateRange}`, {
+          roleTitle: job.heading,
+          location: job.location || '',
+          dateRange: job.dateRange
+        });
+        if (job.location) add('meta', job.location);
+      } else {
+        add('job', job.heading);
+        add('meta', job.meta);
+      }
       job.bullets.forEach(t => add('bullet', t));
     }
   }
   if (model.education.length) { add('heading', labels.education); model.education.forEach(t => add('body', t)); }
   if (model.certifications.length) { add('heading', labels.certifications); model.certifications.forEach(t => add('body', t)); }
-  if (model.skills.length) { add('heading', labels.skills); add('body', model.skills.join(', ')); }
+  if (Array.isArray(model.skillGroups) && model.skillGroups.length > 0) {
+    add('heading', labels.skills);
+    for (const grp of model.skillGroups) {
+      add('skillGroup', `${grp.category}: ${grp.items.join(', ')}`, { category: grp.category, items: grp.items });
+    }
+  } else if (model.skills.length) {
+    add('heading', labels.skills);
+    add('body', model.skills.join(', '));
+  }
   model.body.forEach(t => add('body', t));
   return blocks;
 }
@@ -684,7 +821,7 @@ function wrapBdiLtrHtml(text) {
 // Strict ECMA-376 <w:pPr> child order helper:
 // pStyle -> keepNext -> keepLines -> pBdr -> shd -> tabs -> bidi -> spacing -> ind -> jc -> outlineLvl
 function composePPr(parts) {
-  const order = ['pStyle', 'keepNext', 'keepLines', 'pBdr', 'shd', 'tabs', 'bidi', 'spacing', 'ind', 'jc', 'outlineLvl'];
+  const order = ['pStyle', 'keepNext', 'keepLines', 'widowControl', 'numPr', 'pBdr', 'shd', 'tabs', 'bidi', 'spacing', 'ind', 'jc', 'outlineLvl'];
   let inner = '';
   for (const key of order) {
     if (parts[key]) inner += parts[key];
@@ -698,10 +835,11 @@ const DOCX_KINDS = {
   title: { keepNext: true, sizeOffset: 2 },
   contact: { sizeOffset: -2 },
   heading: { style: 'Heading1', keepNext: true },
-  summary: {},
-  job: { keepNext: true, bold: true },
+  summary: { keepLines: true },
+  job: { keepNext: true, keepLines: true, bold: true },
   meta: { keepNext: true, italic: true },
-  bullet: { isBullet: true, prefix: '\u2022 ' }
+  skillGroup: {},
+  bullet: { isBullet: true, style: 'ListBullet' }
 };
 
 function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
@@ -729,7 +867,7 @@ function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
  * Builds word/document.xml from plain text (one paragraph per line) or from
  * { kind, text } blocks produced by cvBlocks().
  */
-function buildDocxXml(content, isArabicRtlOrOptions = false) {
+function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = null) {
   const { rtl: isArabicRtl, spec, pageSize } = resolveDocxOptions(isArabicRtlOrOptions);
   const blocks = Array.isArray(content) ? content.slice()
     : String(content).split('\n').map(line => line.trim()).filter(Boolean).map(text => ({ kind: 'body', text }));
@@ -738,12 +876,39 @@ function buildDocxXml(content, isArabicRtlOrOptions = false) {
   const fonts = `<w:rFonts w:ascii="${spec.docxFont}" w:hAnsi="${spec.docxFont}" w:cs="${spec.docxCsFont}"/>`;
   const headingFonts = `<w:rFonts w:ascii="${spec.docxHeadingFont}" w:hAnsi="${spec.docxHeadingFont}" w:cs="${spec.docxCsFont}"/>`;
   const pageDims = pageSize === 'Letter' ? { w: 12240, h: 15840, margin: 1008 } : { w: 11906, h: 16838, margin: 1134 };
+  const tabPos = pageDims.w - pageDims.margin * 2;
 
-  const xmlParagraphs = blocks.map(({ kind, text }) => {
+  const registerHyperlink = (target) => {
+    if (!hyperlinkSink || !target) return null;
+    const raw = String(target).trim();
+    if (!/^(?:https?:\/\/|mailto:)/i.test(raw)) return null;
+    const rId = `rIdHl${hyperlinkSink.length + 1}`;
+    hyperlinkSink.push({ id: rId, target: raw });
+    return rId;
+  };
+
+  const renderTextRuns = (strVal, rPrInner, forceDir) => {
+    const s = String(strVal || '');
+    if (isArabicRtl || HAS_ARABIC_RE.test(s)) {
+      return splitBidiSegments(s).map(seg => {
+        const rtlTag = seg.rtl ? '<w:rtl/>' : '<w:rtl w:val="0"/>';
+        const langTag = '<w:lang w:val="en-US" w:bidi="ar-SA"/>';
+        const spaceAttr = /^\s|\s$/.test(seg.text) ? ' xml:space="preserve"' : '';
+        return `<w:r><w:rPr>${rPrInner}${rtlTag}${langTag}</w:rPr><w:t${spaceAttr}>${escapeXml(seg.text)}</w:t></w:r>`;
+      }).join('');
+    }
+    const dirTag = forceDir === 'rtl' ? '<w:rtl/>' : '';
+    const spaceAttr = /^\s|\s$/.test(s) ? ' xml:space="preserve"' : '';
+    return `<w:r><w:rPr>${rPrInner}${dirTag}</w:rPr><w:t${spaceAttr}>${escapeXml(s)}</w:t></w:r>`;
+  };
+
+  const xmlParagraphs = blocks.map((block) => {
+    const { kind, text } = block;
     const k = DOCX_KINDS[kind] || {};
-    const pParts = {};
+    const pParts = { widowControl: '<w:widowControl/>' };
     if (k.style) pParts.pStyle = `<w:pStyle w:val="${k.style}"/>`;
     if (k.keepNext) pParts.keepNext = '<w:keepNext/>';
+    if (k.keepLines) pParts.keepLines = '<w:keepLines/>';
     if (kind === 'heading') {
       pParts.pBdr = `<w:pBdr><w:bottom w:val="single" w:sz="${spec.docxHeadingBorderSz}" w:space="1" w:color="${spec.docxHeadingBorderColor}"/></w:pBdr>`;
       pParts.spacing = `<w:spacing w:before="${spec.docxHeadingBefore}" w:after="${spec.docxHeadingAfter}"/>`;
@@ -753,17 +918,17 @@ function buildDocxXml(content, isArabicRtlOrOptions = false) {
       pParts.shd = '<w:shd w:val="clear" w:color="auto" w:fill="F2F4F7"/>';
       pParts.spacing = `<w:spacing w:before="60" w:after="${spec.docxSpacingAfter + 40}"/>`;
     }
-    if (isArabicRtl && (kind === 'job' || kind === 'meta') && String(text).includes('\t')) {
-      pParts.tabs = `<w:tabs><w:tab w:val="end" w:pos="${pageDims.w - pageDims.margin * 2}"/></w:tabs>`;
+    // Symmetric right-aligned tab stops for BOTH LTR and RTL role headers
+    if ((kind === 'job' || kind === 'meta') && String(text).includes('\t')) {
+      pParts.tabs = `<w:tabs><w:tab w:val="${isArabicRtl ? 'end' : 'right'}" w:pos="${tabPos}"/></w:tabs>`;
     }
     if (isArabicRtl) pParts.bidi = '<w:bidi/>';
     if (k.isBullet) {
-      // RTL bullets indent from start (right edge); LTR keeps w:left.
+      pParts.numPr = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
       pParts.ind = isArabicRtl
         ? '<w:ind w:start="360" w:hanging="180"/>'
         : '<w:ind w:left="360" w:hanging="180"/>';
     }
-    // NEVER emit <w:jc w:val="right"/> on bidi paragraphs; use start.
     const centeredHeader = !isArabicRtl && spec.docxCenterHeader && (kind === 'name' || kind === 'title' || kind === 'contact');
     pParts.jc = centeredHeader
       ? '<w:jc w:val="center"/>'
@@ -775,28 +940,40 @@ function buildDocxXml(content, isArabicRtlOrOptions = false) {
     const szTag = `<w:sz w:val="${baseSize}"/><w:szCs w:val="${baseSize}"/>`;
     const runFont = kind === 'heading' || kind === 'name' ? headingFonts : fonts;
     const styleTags = (k.bold ? '<w:b/><w:bCs/>' : '') + (k.italic ? '<w:i/><w:iCs/>' : '');
-    const fullText = (k.prefix || '') + String(text);
+    const fullText = String(text || '');
 
     let runsXml;
-    if (isArabicRtl || HAS_ARABIC_RE.test(fullText)) {
-      const segs = splitBidiSegments(fullText);
-      runsXml = segs.map(seg => {
-        const rtlTag = seg.rtl ? '<w:rtl/>' : '<w:rtl w:val="0"/>';
-        const langTag = '<w:lang w:val="en-US" w:bidi="ar-SA"/>';
-        const rPr = `<w:rPr>${runFont}${styleTags}${szTag}${rtlTag}${langTag}</w:rPr>`;
-        const spaceAttr = /^\s|\s$/.test(seg.text) ? ' xml:space="preserve"' : '';
-        return `<w:r>${rPr}<w:t${spaceAttr}>${escapeXml(seg.text)}</w:t></w:r>`;
-      }).join('');
+    if (kind === 'skillGroup' && block.category && Array.isArray(block.items)) {
+      runsXml = renderTextRuns(`${block.category}: `, `${runFont}<w:b/><w:bCs/>${szTag}`) +
+        renderTextRuns(block.items.join(', '), `${runFont}${szTag}`);
+    } else if ((kind === 'job' || kind === 'meta') && fullText.includes('\t')) {
+      const [leftPart, rightPart] = fullText.split('\t');
+      runsXml = renderTextRuns(leftPart, `${runFont}${styleTags}${szTag}`) +
+        `<w:r><w:tab/></w:r>` +
+        renderTextRuns(rightPart, `${runFont}<w:i w:val="0"/>${szTag}`);
+    } else if (kind === 'contact' && hyperlinkSink) {
+      const parts = fullText.split(' | ').filter(Boolean);
+      const renderedParts = parts.map(part => {
+        if (/^[\w.-]+@[\w.-]+\.[A-Za-z]{2,}$/.test(part)) {
+          const rId = registerHyperlink(`mailto:${part}`);
+          if (rId) return `<w:hyperlink r:id="${rId}"><w:r><w:rPr>${runFont}${szTag}<w:color w:val="1F3A5F"/><w:u w:val="single"/></w:rPr><w:t>${escapeXml(part)}</w:t></w:r></w:hyperlink>`;
+        } else if (/^https?:\/\//i.test(part)) {
+          const rId = registerHyperlink(part);
+          if (rId) return `<w:hyperlink r:id="${rId}"><w:r><w:rPr>${runFont}${szTag}<w:color w:val="1F3A5F"/><w:u w:val="single"/></w:rPr><w:t>${escapeXml(part)}</w:t></w:r></w:hyperlink>`;
+        }
+        return renderTextRuns(part, `${runFont}${szTag}`);
+      });
+      runsXml = renderedParts.join(renderTextRuns(' | ', `${runFont}${szTag}`));
     } else {
-      const rPr = `<w:rPr>${runFont}${styleTags}${szTag}</w:rPr>`;
-      runsXml = `<w:r>${rPr}<w:t>${escapeXml(fullText)}</w:t></w:r>`;
+      runsXml = renderTextRuns(fullText, `${runFont}${styleTags}${szTag}`);
     }
     return `    <w:p>${pPr}${runsXml}</w:p>`;
   }).join('\n');
 
+  const rNs = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   return [
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
-    `<w:document ${langAttr} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`,
+    `<w:document ${langAttr} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ${rNs}>`,
     `  <w:body>`,
     xmlParagraphs,
     `    <w:sectPr><w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`,
@@ -814,6 +991,7 @@ class DocxGenerator {
       `  <Default Extension="xml" ContentType="application/xml"/>`,
       `  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`,
       `  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`,
+      `  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>`,
       `</Types>`
     ].join('\n');
   }
@@ -827,12 +1005,38 @@ class DocxGenerator {
     ].join('\n');
   }
 
-  static createDocumentRelsXml() {
+  static createDocumentRelsXml(hyperlinks = []) {
+    const hlXml = (Array.isArray(hyperlinks) ? hyperlinks : []).map(h =>
+      `  <Relationship Id="${escapeXml(h.id)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXml(h.target)}" TargetMode="External"/>`
+    );
     return [
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`,
       `  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`,
+      `  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>`,
+      ...hlXml,
       `</Relationships>`
+    ].join('\n');
+  }
+
+  static createNumberingXml(isArabicRtl = false) {
+    const indXml = isArabicRtl
+      ? `<w:ind w:start="360" w:hanging="180"/>`
+      : `<w:ind w:left="360" w:hanging="180"/>`;
+    return [
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
+      `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`,
+      `  <w:abstractNum w:abstractNumId="0">`,
+      `    <w:lvl w:ilvl="0">`,
+      `      <w:start w:val="1"/>`,
+      `      <w:numFmt w:val="bullet"/>`,
+      `      <w:lvlText w:val="\u2022"/>`,
+      `      <w:lvlJc w:val="left"/>`,
+      `      <w:pPr>${indXml}</w:pPr>`,
+      `    </w:lvl>`,
+      `  </w:abstractNum>`,
+      `  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`,
+      `</w:numbering>`
     ].join('\n');
   }
 
@@ -859,6 +1063,11 @@ class DocxGenerator {
       `    <w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="${s.docxHeadingBorderSz}" w:space="1" w:color="${s.docxHeadingBorderColor}"/></w:pBdr><w:spacing w:before="${s.docxHeadingBefore}" w:after="${s.docxHeadingAfter}"/><w:outlineLvl w:val="0"/></w:pPr>`,
       `    <w:rPr><w:rFonts w:ascii="${s.docxHeadingFont}" w:hAnsi="${s.docxHeadingFont}" w:cs="${s.docxCsFont}"/><w:b/><w:bCs/><w:sz w:val="${s.docxHeadingSize}"/><w:szCs w:val="${s.docxHeadingSize}"/></w:rPr>`,
       `  </w:style>`,
+      `  <w:style w:type="paragraph" w:styleId="ListBullet">`,
+      `    <w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/>`,
+      `    <w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="${Math.max(30, s.docxSpacingAfter - 10)}"/></w:pPr>`,
+      `    <w:rPr><w:rFonts w:ascii="${s.docxFont}" w:hAnsi="${s.docxFont}" w:cs="${s.docxCsFont}"/><w:sz w:val="${s.docxSize}"/><w:szCs w:val="${s.docxSize}"/></w:rPr>`,
+      `  </w:style>`,
       `</w:styles>`
     ].join('\n');
   }
@@ -869,13 +1078,15 @@ class DocxGenerator {
   static buildDocxBuffer(contentOrCv, isArabicRtlOrOptions = false) {
     const resolvedOpts = resolveDocxOptions(isArabicRtlOrOptions, contentOrCv);
     const model = buildCvModel(contentOrCv, { rtl: resolvedOpts.rtl, allowAsk: resolvedOpts.allowAsk });
-    const documentXml = buildDocxXml(cvBlocks(model, { rtl: resolvedOpts.rtl }), resolvedOpts);
+    const hyperlinks = [];
+    const documentXml = buildDocxXml(cvBlocks(model, { rtl: resolvedOpts.rtl }), resolvedOpts, hyperlinks);
 
     const zip = new MiniZipBuilder();
     zip.addFile('[Content_Types].xml', DocxGenerator.createContentTypesXml());
     zip.addFile('_rels/.rels', DocxGenerator.createRelsXml());
-    zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml());
+    zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml(hyperlinks));
     zip.addFile('word/styles.xml', DocxGenerator.createStylesXml(resolvedOpts.spec));
+    zip.addFile('word/numbering.xml', DocxGenerator.createNumberingXml(resolvedOpts.rtl));
     zip.addFile('word/document.xml', documentXml);
 
     return zip.build();
@@ -1060,7 +1271,7 @@ function printHtmlToPdf(html, browserOrOptions = {}, maybeOptions = null) {
     const htmlPath = path.join(workDir, `${stamp}.html`);
     if (!pdfPath) pdfPath = path.join(workDir, `${stamp}.pdf`);
     fs.writeFileSync(htmlPath, html, 'utf8');
-    execFileSync(browser, [
+    const chromeArgs = [
       '--headless=new',
       `--user-data-dir=${profileDir}`,
       '--no-first-run',
@@ -1068,11 +1279,15 @@ function printHtmlToPdf(html, browserOrOptions = {}, maybeOptions = null) {
       '--disable-extensions',
       '--disable-background-networking',
       '--disable-gpu',
-      '--no-sandbox',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
       '--no-pdf-header-footer',
-      `--print-to-pdf=${pdfPath}`,
-      pathToFileURL(htmlPath).href
-    ], { timeout: options.timeoutMs || 30000, stdio: ['ignore', 'ignore', 'pipe'] });
+      `--print-to-pdf=${pdfPath}`
+    ];
+    if (process.env.CREW_CHROME_NO_SANDBOX === '1') {
+      chromeArgs.push('--no-sandbox');
+    }
+    chromeArgs.push(pathToFileURL(htmlPath).href);
+    execFileSync(browser, chromeArgs, { timeout: options.timeoutMs || 30000, stdio: ['ignore', 'ignore', 'pipe'] });
     const buf = fs.readFileSync(pdfPath);
     return buf.length > 0 ? buf : null;
   } catch (err) {
@@ -1114,6 +1329,11 @@ function renderTemplate(template, data = {}, options = {}) {
         return esc(v !== '' ? v : lookupPath(data, p));
       })).join('');
   });
+  out = out.replace(/\{\{\{([\w.]+)\}\}\}/g, (_, p) => {
+    // Triple-brace is permitted strictly for pre-sanitized safe slots (`cv.html`)
+    if (p === 'cv.html') return String(lookupPath(data, p));
+    return esc(lookupPath(data, p));
+  });
   return out.replace(/\{\{([\w.]+)\}\}/g, (_, p) => esc(lookupPath(data, p)));
 }
 
@@ -1121,38 +1341,92 @@ function escapeHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function loadBundledFontFaceCss(rtl) {
+  const fontsDir = path.resolve(__dirname, '..', '..', 'assets', 'fonts');
+  const entries = rtl
+    ? [
+        ['IBM Plex Sans Arabic', 400, 'IBMPlexSansArabic-Regular.woff2'],
+        ['IBM Plex Sans Arabic', 600, 'IBMPlexSansArabic-SemiBold.woff2'],
+        ['IBM Plex Sans Arabic', 700, 'IBMPlexSansArabic-Bold.woff2']
+      ]
+    : [
+        ['Inter', 400, 'Inter-Regular.woff2'],
+        ['Inter', 600, 'Inter-SemiBold.woff2'],
+        ['Inter', 700, 'Inter-Bold.woff2'],
+        ['Source Serif 4', 400, 'SourceSerif4-Regular.woff2'],
+        ['Source Serif 4', 700, 'SourceSerif4-Bold.woff2']
+      ];
+  const rules = [];
+  for (const [family, weight, fileName] of entries) {
+    const filePath = path.join(fontsDir, fileName);
+    if (fs.existsSync(filePath)) {
+      const url = pathToFileURL(filePath).href;
+      rules.push(`@font-face{font-family:"${family}";font-style:normal;font-weight:${weight};font-display:swap;src:url("${url}") format("woff2")}`);
+    }
+  }
+  return rules.join('');
+}
+
 function buildTemplateCss(spec, pageSize, rtl) {
   const pg = pageSize || spec.defaultPageSize || 'A4';
+  const fontFaces = loadBundledFontFaceCss(rtl);
+  const bodyFont = rtl
+    ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
+    : (spec.id === 'harvard-classic' ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+  const headingFont = rtl
+    ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
+    : ((spec.id === 'harvard-classic' || spec.id === 'board-brief') ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+  const bodySize = rtl ? '10.5pt' : spec.cssBodySize;
+  const lineHeight = rtl ? '1.60' : spec.cssLineHeight;
   const headingCase = rtl ? 'text-transform:none;letter-spacing:0;' : 'text-transform:uppercase;letter-spacing:.05em;';
   const summaryCss = spec.cssSummaryBand
-    ? '.summary{background:#f2f4f7;border-inline-start:3px solid ' + spec.cssAccent + ';padding:8px 12px;margin:4px 0 10px}'
+    ? `.summary{background:#f2f4f7;border-inline-start:3px solid ${spec.cssAccent};padding:8px 12px;margin:4px 0 10px}`
     : '';
   return [
+    fontFaces,
     `@page{size:${pg};margin:${spec.cssMargin}}`,
-    `body.tpl-${spec.id}{font-family:${spec.cssFont};font-size:${spec.cssBodySize};color:#1a1a1a;line-height:${spec.cssLineHeight};margin:0}`,
-    `.tpl-${spec.id} h1{font-family:${spec.cssHeadingFont};font-size:20pt;margin:0 0 2px;text-align:${spec.cssHeaderAlign};color:${spec.cssAccent}}`,
-    `.tpl-${spec.id} .title,.tpl-${spec.id} .contact{text-align:${spec.cssHeaderAlign}}`,
-    `.tpl-${spec.id} h2{font-family:${spec.cssHeadingFont};font-size:11.5pt;${headingCase}color:${spec.cssAccent};border-bottom:${spec.cssRuleStyle};margin:14px 0 6px;padding-bottom:2px}`,
-    `.tpl-${spec.id} h3{font-size:10.5pt;margin:8px 0 0}`,
+    `*{box-sizing:border-box}`,
+    `body.tpl-${spec.id}{font-family:${bodyFont};font-size:${bodySize};color:#1a1a1a;line-height:${lineHeight};margin:0;orphans:2;widows:2}`,
+    `.tpl-${spec.id} h1{font-family:${headingFont};font-size:20pt;font-weight:700;margin:0 0 2px;text-align:${spec.cssHeaderAlign};color:${spec.cssAccent};letter-spacing:${rtl ? '0' : '-.01em'}}`,
+    `.tpl-${spec.id} .title{font-size:11pt;font-weight:600;color:#334155;text-align:${spec.cssHeaderAlign};margin:0 0 3px}`,
+    `.tpl-${spec.id} .contact{font-size:9.2pt;color:#475569;text-align:${spec.cssHeaderAlign};margin:0 0 8px}`,
+    `.tpl-${spec.id} h2{font-family:${headingFont};font-size:11pt;font-weight:700;${headingCase}color:${spec.cssAccent};border-bottom:${spec.cssRuleStyle};margin:14px 0 6px;padding-bottom:2px;break-after:avoid}`,
+    `.tpl-${spec.id} .role-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:8px 0 1px;break-after:avoid}`,
+    `.tpl-${spec.id} .role-title{font-size:10.3pt;font-weight:700;color:#0f172a;margin:0;flex:1 1 auto;min-width:0}`,
+    `.tpl-${spec.id} .role-date{font-size:9.2pt;color:#475569;white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto;unicode-bidi:isolate}`,
+    `.tpl-${spec.id} bdi{unicode-bidi:isolate}`,
+    `.tpl-${spec.id} h3{font-size:10.3pt;font-weight:700;margin:8px 0 0;break-after:avoid}`,
     `.tpl-${spec.id} p{margin:0 0 4px}`,
-    `.tpl-${spec.id} .meta{color:#555;font-style:italic}`,
+    `.tpl-${spec.id} .meta{font-size:9.2pt;color:#475569;font-style:${rtl ? 'normal' : 'italic'};margin:0 0 2px;break-after:avoid}`,
+    `.tpl-${spec.id} .skill-row{margin:0 0 3px}`,
+    `.tpl-${spec.id} .skill-row strong{color:${spec.cssAccent}}`,
     `.tpl-${spec.id} ul{margin:2px 0 6px;padding-inline-start:18px}`,
-    `.tpl-${spec.id} h2,.tpl-${spec.id} h3,.tpl-${spec.id} .meta{break-after:avoid}`,
-    `.tpl-${spec.id} li{break-inside:avoid}`,
+    `.tpl-${spec.id} li{margin:0 0 2.5px;break-inside:avoid}`,
+    `[dir="rtl"]{letter-spacing:0}`,
     summaryCss
   ].filter(Boolean).join('');
 }
 
 const HTML_TAGS = { name: 'h1', heading: 'h2', job: 'h3', bullet: 'li' };
 
-/** Renders cvBlocks() as semantic single-column HTML (h1/h2/h3/p/ul only, no layout tables). */
+/** Renders cvBlocks() as semantic single-column HTML (linear DOM order, flex date rows, grouped skills). */
 function blocksToHtml(blocks, options = {}) {
   const rtl = isRtl(options);
+  const escText = txt => (rtl ? wrapBdiLtrHtml(txt) : escapeHtml(txt));
   const out = [];
   let inList = false;
-  for (const { kind, text } of blocks) {
+  for (const block of blocks) {
+    const { kind, text } = block;
     if ((kind === 'bullet') !== inList) { out.push(inList ? '</ul>' : '<ul>'); inList = !inList; }
-    const content = rtl ? wrapBdiLtrHtml(text) : escapeHtml(text);
+    if (kind === 'job' && block.roleTitle && block.dateRange) {
+      out.push(`<div class="role-row"><h3 class="role-title">${escText(block.roleTitle)}</h3><span class="role-date">${escText(block.dateRange)}</span></div>`);
+      continue;
+    }
+    if (kind === 'skillGroup' && block.category && Array.isArray(block.items)) {
+      out.push(`<p class="skill-row"><strong>${escText(block.category)}:</strong> ${escText(block.items.join(', '))}</p>`);
+      continue;
+    }
+    const content = escText(text);
     const tag = HTML_TAGS[kind];
     out.push(tag ? `<${tag}>${content}</${tag}>` : `<p class="${kind}">${content}</p>`);
   }
@@ -1180,18 +1454,163 @@ function renderCvHtml(cvData, options = {}) {
   ].join('\n');
 }
 
+/** Blanks every string that carries a [CONFIRM] marker, dropping it entirely when it is an array item. */
+function blankMarkedText(value) {
+  if (typeof value === 'string') return hasConfirmMarker(value) ? '' : value;
+  if (Array.isArray(value)) return value.filter(v => typeof v !== 'string' || !hasConfirmMarker(v)).map(blankMarkedText);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blankMarkedText(v)]));
+  }
+  return value;
+}
+
 /** Template data: the raw dossier plus `cv` (escaped, pre-rendered sections) for {{cv.html}} shells. */
 function cvTemplateData(cvData, options = {}) {
   const rtl = isRtl(options);
   const { filterVisibleClaims } = require('./dossier');
   const raw = (cvData && typeof cvData === 'object') ? cvData : { content: cvData };
+  const isUnconfStr = v => /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(v || ''));
+  const isObjUnconf = obj => Boolean(obj && typeof obj === 'object' && (
+    obj.pendingConfirmation === true ||
+    (obj.status !== undefined && String(obj.status === null ? '' : obj.status).trim().toUpperCase() !== 'VERIFIED')
+  ));
+  const unconfEmployerIds = new Set(
+    Array.isArray(raw.employers)
+      ? raw.employers
+          .filter(e => e && (isObjUnconf(e) || isUnconfStr(`${e.name || ''} ${e.title || ''}`)))
+          .map(e => e.id)
+          .filter(Boolean)
+      : []
+  );
+  const sq = resolveSkillQuarantine(raw);
   const safeClaims = Array.isArray(raw.claims)
-    ? filterVisibleClaims(raw, { allowAsk: options.allowAsk }).visible.filter(c => c && (c.status === 'VERIFIED' || !c.status) && c.pendingConfirmation !== true)
+    ? filterVisibleClaims(raw, { allowAsk: options.allowAsk }).visible.filter(c => (
+        c &&
+        (c.status === undefined || String(c.status === null ? '' : c.status).trim().toUpperCase() === 'VERIFIED') &&
+        c.pendingConfirmation !== true &&
+        !claimHasConfirmMarker(c) &&
+        (!c.employerId || !unconfEmployerIds.has(c.employerId))
+      )).map(c => {
+        const out = { ...c };
+        for (const k of ['tools', 'technologies', 'skills']) {
+          if (Array.isArray(c[k])) out[k] = c[k].filter(t => sq.isSkillItemAllowed(t) && !sq.containsQuarantinedSkill(sq.getSkillName(t)));
+        }
+        return out;
+      })
     : undefined;
-  const model = buildCvModel(raw, { rtl, allowAsk: options.allowAsk });
-  return {
+  let safeSkills;
+  if (Array.isArray(raw.skills)) {
+    safeSkills = sq.allBlocked ? [] : raw.skills.filter(s => sq.isSkillItemAllowed(s) && !sq.containsQuarantinedSkill(sq.getSkillName(s))).map(s => sq.getSkillName(s)).filter(Boolean);
+  } else if (raw.skills && typeof raw.skills === 'object') {
+    safeSkills = {};
+    for (const [k, vals] of Object.entries(raw.skills)) {
+      if (!Array.isArray(vals)) continue;
+      if (isUnconfStr(k) || sq.containsQuarantinedSkill(k)) continue;
+      safeSkills[k] = sq.allBlocked ? [] : vals.filter(s => sq.isSkillItemAllowed(s) && !sq.containsQuarantinedSkill(sq.getSkillName(s))).map(s => sq.getSkillName(s)).filter(Boolean);
+    }
+  }
+  const safeSummary = raw.summary !== undefined
+    ? (typeof raw.summary === 'object' && raw.summary !== null
+        ? ((isObjUnconf(raw.summary) || isUnconfStr(raw.summary.text)) ? { ...raw.summary, text: '' } : raw.summary)
+        : (isUnconfStr(raw.summary) ? '' : raw.summary))
+    : undefined;
+  const safeExperience = Array.isArray(raw.experience)
+    ? raw.experience
+        .filter(e => e && !isObjUnconf(e) && !isUnconfStr(e.employer) && !isUnconfStr(e.title))
+        .map(e => ({
+          ...e,
+          ...(e.location !== undefined && isUnconfStr(e.location) ? { location: '' } : {}),
+          ...(e.startDate !== undefined && isUnconfStr(e.startDate) ? { startDate: '' } : {}),
+          ...(e.endDate !== undefined && isUnconfStr(e.endDate) ? { endDate: '' } : {}),
+          ...(Array.isArray(e.bullets)
+            ? {
+                bullets: e.bullets.filter(b => (
+                  !isObjUnconf(b) &&
+                  !isUnconfStr(typeof b === 'object' && b !== null ? b.text : b)
+                ))
+              }
+            : {})
+        }))
+    : undefined;
+  const safeEducation = Array.isArray(raw.education)
+    ? raw.education.filter(ed => ed && !isObjUnconf(ed) && !hasConfirmMarker(ed))
+    : undefined;
+  const safeEmployers = Array.isArray(raw.employers)
+    ? raw.employers
+        .filter(e => e && !isObjUnconf(e) && !isUnconfStr(typeof e === 'string' ? e : `${e.name || ''} ${e.title || ''}`))
+        .map(e => (typeof e === 'object' && e !== null
+          ? {
+              ...e,
+              ...(e.location !== undefined && isUnconfStr(e.location) ? { location: '' } : {}),
+              ...(hasConfirmMarker([e.startDate, e.startYear]) ? { startYear: '' } : {}),
+              ...(hasConfirmMarker([e.endDate, e.endYear]) ? { endYear: '' } : {}),
+              ...(hasConfirmMarker([e.startDate, e.startYear]) ? { startDate: '' } : {}),
+              ...(hasConfirmMarker([e.endDate, e.endYear]) ? { endDate: '' } : {})
+            }
+          : e))
+    : undefined;
+  const safeDegrees = Array.isArray(raw.degrees)
+    ? raw.degrees.filter(d => d && !isObjUnconf(d) && !hasConfirmMarker(d))
+    : undefined;
+  const safeCertifications = Array.isArray(raw.certifications)
+    ? raw.certifications.filter(c => c && !isObjUnconf(c) && !hasConfirmMarker(c))
+    : undefined;
+  const isCandFieldBad = (obj, val, ...statusKeys) => (
+    obj.pendingConfirmation === true ||
+    statusKeys.some(k => obj[k] !== undefined && String(obj[k] === null ? '' : obj[k]).trim().toUpperCase() !== 'VERIFIED') ||
+    isUnconfStr(val)
+  );
+  const safeCandidate = (raw.candidate && typeof raw.candidate === 'object')
+    ? {
+        ...raw.candidate,
+        ...(raw.candidate.name !== undefined && isCandFieldBad(raw.candidate, raw.candidate.name, 'nameStatus') ? { name: '' } : {}),
+        ...(raw.candidate.currentTitle !== undefined && isCandFieldBad(raw.candidate, raw.candidate.currentTitle, ...TITLE_STATUS_KEYS) ? { currentTitle: '' } : {}),
+        ...(raw.candidate.headline !== undefined && isCandFieldBad(raw.candidate, raw.candidate.headline, ...TITLE_STATUS_KEYS) ? { headline: '' } : {}),
+        ...(raw.candidate.summary !== undefined && isCandFieldBad(raw.candidate, raw.candidate.summary, 'summaryStatus') ? { summary: '' } : {}),
+        ...(raw.candidate.email !== undefined && isCandFieldBad(raw.candidate, raw.candidate.email, 'emailStatus') ? { email: '' } : {}),
+        ...(raw.candidate.phone !== undefined && isCandFieldBad(raw.candidate, raw.candidate.phone, 'phoneStatus') ? { phone: '' } : {}),
+        ...(raw.candidate.location !== undefined && isCandFieldBad(raw.candidate, raw.candidate.location, 'locationStatus') ? { location: '' } : {}),
+        ...(raw.candidate.linkedin !== undefined && isCandFieldBad(raw.candidate, raw.candidate.linkedin, 'linkedinStatus') ? { linkedin: '' } : {}),
+        ...(raw.candidate.linkedIn !== undefined && isCandFieldBad(raw.candidate, raw.candidate.linkedIn, 'linkedinStatus') ? { linkedIn: '' } : {}),
+        ...(raw.candidate.linkedinUrl !== undefined && isCandFieldBad(raw.candidate, raw.candidate.linkedinUrl, 'linkedinStatus') ? { linkedinUrl: '' } : {}),
+        ...(raw.candidate.website !== undefined && isCandFieldBad(raw.candidate, raw.candidate.website, 'websiteStatus') ? { website: '' } : {}),
+        ...(raw.candidate.portfolio !== undefined && isCandFieldBad(raw.candidate, raw.candidate.portfolio, 'websiteStatus') ? { portfolio: '' } : {}),
+        ...(raw.candidate.contact && typeof raw.candidate.contact === 'object'
+          ? {
+              contact: {
+                ...raw.candidate.contact,
+                ...(raw.candidate.contact.email !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.email, 'emailStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.email, 'emailStatus')) ? { email: '' } : {}),
+                ...(raw.candidate.contact.phone !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.phone, 'phoneStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.phone, 'phoneStatus')) ? { phone: '' } : {}),
+                ...(raw.candidate.contact.location !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.location, 'locationStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.location, 'locationStatus')) ? { location: '' } : {}),
+                ...(raw.candidate.contact.linkedin !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.linkedin, 'linkedinStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.linkedin, 'linkedinStatus')) ? { linkedin: '' } : {}),
+                ...(raw.candidate.contact.linkedIn !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.linkedIn, 'linkedinStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.linkedIn, 'linkedinStatus')) ? { linkedIn: '' } : {}),
+                ...(raw.candidate.contact.linkedinUrl !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.linkedinUrl, 'linkedinStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.linkedinUrl, 'linkedinStatus')) ? { linkedinUrl: '' } : {}),
+                ...(raw.candidate.contact.website !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.website, 'websiteStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.website, 'websiteStatus')) ? { website: '' } : {}),
+                ...(raw.candidate.contact.portfolio !== undefined && (isCandFieldBad(raw.candidate, raw.candidate.contact.portfolio, 'websiteStatus') || isCandFieldBad(raw.candidate.contact, raw.candidate.contact.portfolio, 'websiteStatus')) ? { portfolio: '' } : {})
+              }
+            }
+          : {})
+      }
+    : undefined;
+  const sanitizedForModel = {
     ...raw,
+    ...(safeCandidate !== undefined ? { candidate: safeCandidate } : {}),
+    ...(safeSummary !== undefined ? { summary: safeSummary } : {}),
+    ...(safeExperience !== undefined ? { experience: safeExperience } : {}),
+    ...(safeEducation !== undefined ? { education: safeEducation } : {}),
+    ...(safeEmployers !== undefined ? { employers: safeEmployers } : {}),
+    ...(safeDegrees !== undefined ? { degrees: safeDegrees } : {}),
+    ...(safeCertifications !== undefined ? { certifications: safeCertifications } : {}),
     ...(safeClaims !== undefined ? { claims: safeClaims } : {}),
+    ...(safeSkills !== undefined ? { skills: safeSkills } : {})
+  };
+  const model = buildCvModel(sanitizedForModel, { rtl, allowAsk: options.allowAsk });
+  // A custom template can reach any field, so whatever still carries a marker is blanked and pending facts are withheld.
+  const { pendingFacts: _pendingFacts, content, ...exposed } = sanitizedForModel;
+  return {
+    ...blankMarkedText(exposed),
+    ...(content !== undefined ? { content } : {}),
+    ...(Array.isArray(raw.skillGroups) ? { skillGroups: model.skillGroups } : {}),
     cv: { html: blocksToHtml(cvBlocks(model, { rtl }), { rtl }), name: escapeHtml(model.name), lang: rtl ? 'ar' : (options.lang || 'en'), dir: rtl ? 'rtl' : 'ltr' }
   };
 }
@@ -1250,9 +1669,9 @@ function renderPlainTextAts(cvData, options = {}) {
       if (lines.length > 0 && lines[lines.length - 1] !== '' && lines[lines.length - 1] !== (rtl ? AR_HEADINGS.experience : EN_HEADINGS.experience.toUpperCase())) {
         lines.push('');
       }
-      lines.push(text);
+      lines.push(text.replace(/\t/g, ' | '));
     } else {
-      lines.push(text);
+      lines.push(text.replace(/\t/g, ' | '));
     }
   }
   return lines.join('\n') + '\n';
@@ -1650,20 +2069,24 @@ function inspectAtsTextLayer(filePathOrBuffer, expectedTerms = [], options = {})
   const hayCompact = hayLower.replace(/\s+/g, '');
   const foundTerms = [];
   const missingTerms = [];
+  const allowVisualFallback = options.allowVisualFallback === true;
   for (const term of terms) {
     const normTerm = normalizePdfTextLinear(term).toLowerCase();
-    const reversedTerm = [...normTerm].reverse().join('');
-    const reversedLigTerm = reverseArabicKeepingLigatures(normTerm);
     const compactTerm = normTerm.replace(/\s+/g, '');
-    const compactReversed = [...compactTerm].reverse().join('');
-    const compactReversedLig = reverseArabicKeepingLigatures(compactTerm);
-    if (hayLower.includes(normTerm) || hayCompact.includes(compactTerm) ||
-        (HAS_ARABIC_RE.test(normTerm) && (
-          hayLower.includes(reversedTerm) ||
-          hayCompact.includes(compactReversed) ||
-          hayLower.includes(reversedLigTerm) ||
-          hayCompact.includes(compactReversedLig)
-        ))) {
+    let matched = hayLower.includes(normTerm) || hayCompact.includes(compactTerm);
+    if (!matched && allowVisualFallback && HAS_ARABIC_RE.test(normTerm)) {
+      const reversedTerm = [...normTerm].reverse().join('');
+      const reversedLigTerm = reverseArabicKeepingLigatures(normTerm);
+      const compactReversed = [...compactTerm].reverse().join('');
+      const compactReversedLig = reverseArabicKeepingLigatures(compactTerm);
+      matched = (
+        hayLower.includes(reversedTerm) ||
+        hayCompact.includes(compactReversed) ||
+        hayLower.includes(reversedLigTerm) ||
+        hayCompact.includes(compactReversedLig)
+      );
+    }
+    if (matched) {
       foundTerms.push(term);
     } else {
       missingTerms.push(term);
@@ -1828,16 +2251,25 @@ function auditCvAtsReadability(cvData, options = {}) {
   if (model.skills.length === 0) deduct('MISSING_SKILLS', 5, 'No verified skills present.');
   if (model.education.length === 0) deduct('MISSING_EDUCATION', 5, 'No verified education entries present.');
 
-  // Detect quarantined [CONFIRM] content in raw dossier and warn without giving credit
+  // Detect quarantined [CONFIRM] content in raw dossier OR TailoredCvDocument AST
   const d = (cvData && typeof cvData === 'object') ? cvData : {};
-  const rawClaims = Array.isArray(d.claims) ? d.claims : [];
-  const unconfirmedClaims = rawClaims.filter(c => c && (c.pendingConfirmation === true || (c.status && String(c.status).toUpperCase() !== 'VERIFIED') || /\[CONFIRM\]/i.test(String(c.text || ''))));
+  const isAstDoc = d.schemaVersion === '1.0' && Array.isArray(d.experience);
+  const rawClaims = isAstDoc
+    ? [
+        ...(d.summary && d.summary.text ? [d.summary] : []),
+        ...d.experience.flatMap(e => (e && Array.isArray(e.bullets) ? e.bullets : []).map(b => (typeof b === 'object' ? b : { text: b })))
+      ]
+    : (Array.isArray(d.claims) ? d.claims : []);
+  const unconfirmedClaims = rawClaims.filter(c => c && (c.pendingConfirmation === true || (c.status !== undefined && String(c.status === null ? '' : c.status).trim().toUpperCase() !== 'VERIFIED') || claimHasConfirmMarker(c)));
   if (unconfirmedClaims.length > 0) {
     warnings.push(`${unconfirmedClaims.length} unconfirmed [CONFIRM] claim(s) excluded from ATS keyword credit.`);
   }
-  const rawSkills = Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat();
-  const unconfirmedSkills = rawSkills.filter(s => s && ((typeof s === 'object' && (s.pendingConfirmation === true || (s.status && String(s.status).toUpperCase() !== 'VERIFIED'))) || (typeof s === 'string' && /\[CONFIRM\]/i.test(s))));
-  if (unconfirmedSkills.length > 0 || d.skillsPendingConfirmation === true) {
+  const sq = resolveSkillQuarantine(d);
+  const rawSkills = isAstDoc && Array.isArray(d.skillGroups)
+    ? d.skillGroups.flatMap(g => (g && Array.isArray(g.items) ? g.items : []))
+    : (Array.isArray(d.skills) ? d.skills : Object.values(d.skills || {}).flat());
+  const unconfirmedSkills = rawSkills.filter(s => s && !sq.isSkillItemAllowed(s));
+  if (unconfirmedSkills.length > 0 || sq.allBlocked) {
     warnings.push('Unconfirmed [CONFIRM] skill(s) excluded from ATS keyword credit.');
   }
 
@@ -1854,19 +2286,20 @@ function auditCvAtsReadability(cvData, options = {}) {
   if (artifactInput) {
     const probeTerms = [model.name, ...model.skills.slice(0, 5)].filter(Boolean);
     artifactAudit = inspectAtsTextLayer(artifactInput, probeTerms, { format: options.artifactFormat });
-    if (!artifactAudit.readable || artifactAudit.ok === false) {
+    // Separate unreadable text layer (-35) from readable-but-missing-terms (up to -10)
+    if (!artifactAudit.readable) {
       deduct('UNREADABLE_TEXT_LAYER', 35, `Artifact text layer is unreadable (${artifactAudit.reason || 'EMPTY'}).`);
     } else if (artifactAudit.missingTerms.length > 0) {
       deduct('TEXT_LAYER_MISSING_TERMS', Math.min(10, artifactAudit.missingTerms.length * 2), `Artifact text layer missing terms: ${artifactAudit.missingTerms.join(', ')}.`);
     }
   }
 
-  // 3. Verified-only JD keyword coverage (max -25) — honors explicit options.keywords even without jdText
+  // 3. Weighted verified-only JD requirement coverage across the ENTIRE JD (max -25)
   const jdText = String(options.jdText || '').trim();
   const explicitKeywords = Array.isArray(options.keywords) && options.keywords.length > 0
     ? [...new Set(options.keywords.map(k => String(k || '').trim()).filter(Boolean))]
     : null;
-  let keywordCoverage = { checked: false, matched: [], missing: [], unverifiedIgnored: [], ratio: 1 };
+  let keywordCoverage = { checked: false, matched: [], missing: [], gaps: [], unverifiedIgnored: [], stuffedTerms: [], ratio: 1, weightedRatio: 1 };
   const verifiedTextPool = [
     model.title,
     model.summary,
@@ -1875,56 +2308,33 @@ function auditCvAtsReadability(cvData, options = {}) {
     ...model.certifications,
     ...model.skills,
     ...model.body
-  ].join(' ').toLowerCase();
+  ].join(' ');
 
   const rawUnverifiedPool = [
     ...unconfirmedClaims.map(c => String(c.text || '')),
     ...unconfirmedSkills.map(s => String(typeof s === 'object' ? (s.name || '') : s))
-  ].join(' ').toLowerCase();
-
-  const hasBoundaryTokenMatch = (pool, term) => {
-    const esc = String(term || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (!esc) return false;
-    return new RegExp(`(?:^|[^a-z0-9\\u0600-\\u06FF+#.])${esc}(?:\\.(?=$|[^a-z0-9\\u0600-\\u06FF+#])|$|[^a-z0-9\\u0600-\\u06FF+#.])`, 'i').test(pool);
-  };
+  ].join(' ');
 
   if (jdText || explicitKeywords) {
-    const KEEP_SHORT_TECH = new Set(['aws', 'gcp', 'sql', 'llm', 'rag', 'sre', 'go', 'c#', 'c++', '.net', 'ai', 'ml', 'qa', 'ui', 'ux', 'k8s', 'ci', 'cd', 'api', 'iam', 'sso', 'tls', 'dns']);
-    const ATS_STOPWORDS = new Set(['with', 'that', 'this', 'from', 'have', 'will', 'your', 'about', 'into', 'over', 'more', 'than', 'team', 'role', 'work', 'must', 'been', 'were', 'they', 'them', 'also', 'such', 'both', 'good', 'high', 'plus', 'years', 'experience', 'strong', 'skills', 'required', 'preferred', 'ability']);
-    const candidateTerms = explicitKeywords || [...new Set(
-      jdText
-        .toLowerCase()
-        .split(/[^a-z0-9\u0600-\u06FF+#.]+/)
-        .map(tok => tok.replace(/^[.,;:!?()[\]{}]+|[.,;:!?()[\]{}]+$/g, ''))
-        .filter(tok => tok && (KEEP_SHORT_TECH.has(tok) || (tok.length >= 4 && !ATS_STOPWORDS.has(tok))))
-    )].slice(0, 20);
-
-    const matched = [];
-    const missing = [];
-    const unverifiedIgnored = [];
-    for (const kw of candidateTerms) {
-      const low = kw.toLowerCase();
-      if (hasBoundaryTokenMatch(verifiedTextPool, low)) {
-        matched.push(kw);
-      } else {
-        missing.push(kw);
-        if (rawUnverifiedPool && hasBoundaryTokenMatch(rawUnverifiedPool, low)) {
-          unverifiedIgnored.push(kw);
-        }
-      }
+    const { scoreRequirementCoverage } = require('./ats-audit');
+    keywordCoverage = scoreRequirementCoverage(verifiedTextPool, jdText, {
+      explicitKeywords,
+      unverifiedText: rawUnverifiedPool
+    });
+    if (keywordCoverage.unverifiedIgnored && keywordCoverage.unverifiedIgnored.length > 0) {
+      warnings.push(`JD keyword(s) present only in unverified [CONFIRM] entries received 0 credit: ${keywordCoverage.unverifiedIgnored.join(', ')}.`);
     }
-    const ratio = candidateTerms.length === 0 ? 1 : Number((matched.length / candidateTerms.length).toFixed(4));
-    keywordCoverage = { checked: true, matched, missing, unverifiedIgnored, ratio };
-    if (unverifiedIgnored.length > 0) {
-      warnings.push(`JD keyword(s) present only in unverified [CONFIRM] entries received 0 credit: ${unverifiedIgnored.join(', ')}.`);
+    if (keywordCoverage.stuffedTerms && keywordCoverage.stuffedTerms.length > 0) {
+      warnings.push(`Potential keyword repetition detected (0 bonus credit): ${keywordCoverage.stuffedTerms.map(t => `${t.term} (${t.count}x)`).join(', ')}.`);
     }
-    if (ratio < 0.7) {
-      const pen = Math.min(25, Math.round((0.7 - ratio) * 35));
-      if (pen > 0) deduct('LOW_VERIFIED_KEYWORD_COVERAGE', pen, `Verified JD keyword coverage is ${Math.round(ratio * 100)}% (${matched.length}/${candidateTerms.length}).`);
+    const effectiveRatio = typeof keywordCoverage.weightedRatio === 'number' ? keywordCoverage.weightedRatio : keywordCoverage.ratio;
+    if (effectiveRatio < 0.7) {
+      const pen = Math.min(25, Math.round((0.7 - effectiveRatio) * 35));
+      if (pen > 0) deduct('LOW_VERIFIED_KEYWORD_COVERAGE', pen, `Verified JD requirement coverage is ${Math.round(effectiveRatio * 100)}% (${keywordCoverage.matched.length}/${keywordCoverage.matched.length + keywordCoverage.missing.length}).`);
     }
   }
 
-  // 4. Bullet quantification & word-count budget (max -15)
+  // 4. Bullet quantification & adaptive rendered-page length policy (ZERO word-count penalty!)
   const bullets = model.experience.flatMap(e => e.bullets);
   const quantifiedCount = bullets.filter(b => /\d/.test(b)).length;
   const quantificationRatio = bullets.length === 0 ? 0 : Number((quantifiedCount / bullets.length).toFixed(4));
@@ -1932,10 +2342,29 @@ function auditCvAtsReadability(cvData, options = {}) {
     deduct('LOW_QUANTIFICATION', 8, `Only ${quantifiedCount}/${bullets.length} experience bullets contain numeric metrics.`);
   }
   const wordCount = verifiedTextPool.trim() ? verifiedTextPool.trim().split(/\s+/).length : 0;
-  if (wordCount > 1200) {
-    deduct('WORD_BUDGET_OVER', 7, `CV word count (${wordCount}) exceeds recommended 2-page budget (<=1200 words).`);
-  } else if (bullets.length > 0 && wordCount < 80) {
-    deduct('WORD_BUDGET_UNDER', 5, `CV word count (${wordCount}) is very sparse (<80 words).`);
+  const { evaluatePageLength } = require('./page-length-policy');
+  const lengthPolicyResult = evaluatePageLength({
+    renderedPages: options.renderedPages || null,
+    lastPageFill: options.lastPageFill !== undefined ? options.lastPageFill : null,
+    weakBulletShare: options.weakBulletShare || 0,
+    duplicateShingleRatio: options.duplicateShingleRatio || 0
+  }, options.lengthPolicy || {
+    market: options.market || (isAstDoc ? d.market : undefined),
+    yearsExperience: options.yearsExperience,
+    seniorityTier: options.seniorityTier,
+    roleFamily: options.roleFamily || (isAstDoc ? d.roleFamily : undefined),
+    destination: options.destination || (isAstDoc ? d.destination : undefined),
+    statedPageLimit: options.statedPageLimit !== undefined ? options.statedPageLimit : (isAstDoc ? d.statedPageLimit : undefined),
+    userPageLimit: options.userPageLimit
+  });
+  for (const dItem of lengthPolicyResult.deductions) {
+    deduct(dItem.code, dItem.points, dItem.message);
+  }
+  for (const wItem of lengthPolicyResult.warnings) {
+    warnings.push(wItem.message);
+  }
+  for (const bItem of lengthPolicyResult.blockers) {
+    deduct(bItem.code, 10, bItem.message);
   }
 
   // 5. VoiceHumanizer cleanliness (max -10)
@@ -1974,10 +2403,11 @@ function auditCvAtsReadability(cvData, options = {}) {
 
   return {
     score,
-    passed: score >= 70 && (!artifactAudit || (artifactAudit.readable && artifactAudit.ok !== false)),
+    passed: score >= 70 && lengthPolicyResult.passed && (!artifactAudit || artifactAudit.readable),
     language: rtl ? 'ar' : 'en',
     template: tplResolved.id,
     wordCount,
+    lengthPolicy: lengthPolicyResult,
     quantificationRatio,
     keywordCoverage,
     voiceReport,
@@ -2288,6 +2718,7 @@ module.exports = {
   renderLatexCv: DocGenerator.renderLatexCv,
   auditCvAtsReadability,
   buildCvModel,
+  cvTemplateData,
   cvBlocks,
   isRtl,
   AR_HEADINGS,

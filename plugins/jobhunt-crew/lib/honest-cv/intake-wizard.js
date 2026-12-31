@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { CareerDossier } = require('./dossier');
+const { CareerDossier, hasConfirmMarker, carryConfirmMarkers, splitHeldList } = require('./dossier');
 
 // ============================================================================
 // 0. RESUME FILE READER
@@ -464,7 +464,7 @@ const WIZARD_STEPS = [
 
 const CV_SECTION_PATTERNS = [
   [/^(?:professional\s+)?summary|profile|about/i, 'summary'],
-  [/^(?:work\s+|professional\s+)?experience|employment(?:\s+history)?|career\s+history/i, 'experience'],
+  [/^(?:work\s+|professional\s+)?experience|employment(?:\s+history)?|(?:career|work|professional)\s+history/i, 'experience'],
   [/^education|academic/i, 'education'],
   [/^certifications?|licen[cs]es?/i, 'certifications'],
   [/^(?:technical\s+|core\s+)?skills|technologies|competenc/i, 'skills'],
@@ -495,20 +495,24 @@ function extractMetricStrings(text) {
  * @returns {Object} raw dossier data (pass to new CareerDossier)
  */
 function parseCvText(cvText) {
-  const text = String(cvText || '');
+  const text = carryConfirmMarkers(cvText);
   const lines = text.split(/\r?\n/);
   const raw = {
     candidate: { salaryFloor: { currency: 'SAR', minimumBase: 0, targetTotal: 0, disclosurePolicy: 'mandatory_only' } },
     employers: [], claims: [], degrees: [], certifications: [],
     skills: { languages: [], frameworks: [], infrastructure: [], databases: [], architecturalDomains: [] }
   };
+  const flagIfHeld = (value, statusKey) => {
+    if (lines.some(l => l.includes(value) && hasConfirmMarker(l))) raw.candidate[statusKey] = 'CONFIRM';
+  };
   const emailM = text.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
-  if (emailM) raw.candidate.email = emailM[0];
+  if (emailM) { raw.candidate.email = emailM[0]; flagIfHeld(emailM[0], 'emailStatus'); }
   const phoneM = text.match(/\+\d[\d\s-]{7,}\d/);
-  if (phoneM) raw.candidate.phone = phoneM[0].trim();
+  if (phoneM) { raw.candidate.phone = phoneM[0].trim(); flagIfHeld(raw.candidate.phone, 'phoneStatus'); }
 
   let section = 'header';
   let currentEmployer = null;
+  let isNewSection = false; // a line right after a heading is not the title of the employer above it
   let claimSeq = 0;
   const summaryLines = [];
 
@@ -525,15 +529,21 @@ function parseCvText(cvText) {
     });
   };
 
-  for (const rawLine of lines) {
+  for (const [index, rawLine] of lines.entries()) {
     const line = rawLine.trim();
     if (!line || /^[-=_]{3,}$/.test(line)) continue;
     const isHeading = /^#{1,3}\s+/.test(line) || (/^[A-Z][A-Z /&]{2,30}:?$/.test(line) && cvSectionFor(line));
     if (isHeading) {
       const next = cvSectionFor(line);
-      if (next) { section = next; continue; }
+      if (next) { section = next; isNewSection = true; continue; }
       if (section === 'header' && !raw.candidate.name) {
         raw.candidate.name = line.replace(/^#+\s*/, '').trim();
+        continue;
+      }
+      if (section === 'skills') {
+        // "### Python" with nothing under it is a skill; "### Languages" above a list is a label
+        const nextLine = (lines.slice(index + 1).find(l => l.trim()) || '#').trim();
+        if (/^###/.test(line) && /^#/.test(nextLine)) raw.skills.languages.push(line.replace(/^#+\s*/, ''));
         continue;
       }
     }
@@ -561,7 +571,11 @@ function parseCvText(cvText) {
           endYear: isCurrent ? null : parseInt(dateM[2], 10), isCurrent, title
         };
         raw.employers.push(currentEmployer);
-        if (!raw.candidate.currentTitle && title) raw.candidate.currentTitle = title;
+        isNewSection = false;
+        if (!raw.candidate.currentTitle && title) {
+          raw.candidate.currentTitle = title;
+          if (hasConfirmMarker(line)) raw.candidate.titleStatus = 'CONFIRM';
+        }
         continue;
       }
       if (/^#{2,3}\s+/.test(line) && !cvSectionFor(line)) {
@@ -572,10 +586,11 @@ function parseCvText(cvText) {
           startYear: null, endYear: null, isCurrent: false, title: ''
         };
         raw.employers.push(currentEmployer);
+        isNewSection = false;
         continue;
       }
-      if (currentEmployer && /^[-•*]\s+/.test(line)) { pushClaim(line.replace(/^[-•*]\s+/, '').replace(/\[CONFIRM\]/g, ''), currentEmployer); continue; }
-      if (currentEmployer && !currentEmployer.title && line.length < 80 && !/\d%/.test(line)) { currentEmployer.title = line.replace(/\*\*/g, ''); continue; }
+      if (currentEmployer && /^[-•*]\s+/.test(line)) { pushClaim(line.replace(/^[-•*]\s+/, '').replace(/\[\s*CONFIRM\b[^\]\n]{0,80}\]/g, ''), currentEmployer); continue; }
+      if (currentEmployer && !currentEmployer.title && !isNewSection && line.length < 80 && !/\d%/.test(line)) { currentEmployer.title = line.replace(/\*\*/g, ''); continue; }
       if (currentEmployer) pushClaim(line, currentEmployer);
       continue;
     }
@@ -583,23 +598,22 @@ function parseCvText(cvText) {
       const yearM = line.match(/\b((?:19|20)\d{2})\b/);
       const cleaned = line.replace(/^[-•*]\s+/, '').replace(/\*\*/g, '');
       const parts = cleaned.split(/[,–—|]/).map(s => s.trim()).filter(s => s && !/^\(?(?:19|20)\d{2}\)?$/.test(s));
-      if (parts.length >= 1) raw.degrees.push({ degree: parts[0], institution: parts[1] || '', year: yearM ? parseInt(yearM[1], 10) : null });
+      if (parts.length >= 1) raw.degrees.push({ degree: parts[0], institution: parts[1] || '', year: yearM ? parseInt(yearM[1], 10) : null, ...(hasConfirmMarker(line) ? { status: 'CONFIRM' } : {}) });
       continue;
     }
     if (section === 'certifications') {
       const yearM = line.match(/\b((?:19|20)\d{2})\b/);
       const cleaned = line.replace(/^[-•*]\s+/, '').replace(/\*\*/g, '');
       const parts = cleaned.split(/[,–—|]/).map(s => s.trim()).filter(s => s && !/^\(?(?:19|20)\d{2}\)?$/.test(s));
-      if (parts.length >= 1) raw.certifications.push({ name: parts[0], issuer: parts[1] || '', year: yearM ? parseInt(yearM[1], 10) : null });
+      if (parts.length >= 1) raw.certifications.push({ name: parts[0], issuer: parts[1] || '', year: yearM ? parseInt(yearM[1], 10) : null, ...(hasConfirmMarker(line) ? { status: 'CONFIRM' } : {}) });
       continue;
     }
     if (section === 'skills') {
       const cleaned = line.replace(/^[-•*]\s+/, '').replace(/\*\*/g, '');
-      const labelM = cleaned.match(/^([^:]{2,30}):\s*(.+)$/);
-      const items = (labelM ? labelM[2] : cleaned).split(/[,;·|]/).map(s => s.trim()).filter(Boolean);
+      const { label: rawLabel, items } = splitHeldList(cleaned, /[,;·|]/);
       let bucket = 'languages';
-      if (labelM) {
-        const label = labelM[1].toLowerCase();
+      if (rawLabel) {
+        const label = rawLabel.toLowerCase();
         if (/framework|librar|platform/.test(label)) bucket = 'frameworks';
         else if (/infra|cloud|devops|tool/.test(label)) bucket = 'infrastructure';
         else if (/data|db|sql/.test(label)) bucket = 'databases';
@@ -939,8 +953,8 @@ class IntakeWizard {
         const comp = typeof answer === 'object' ? answer : {};
         this.state.compensation = {
           currency: comp.currency || 'SAR',
-          minimumBase: typeof comp.minimumBase === 'number' ? comp.minimumBase : (parseInt(comp.minimumBase, 10) || 35000),
-          targetTotal: typeof comp.targetTotal === 'number' ? comp.targetTotal : (parseInt(comp.targetTotal, 10) || 45000),
+          minimumBase: typeof comp.minimumBase === 'number' ? comp.minimumBase : (parseInt(comp.minimumBase, 10) || 0),
+          targetTotal: typeof comp.targetTotal === 'number' ? comp.targetTotal : (parseInt(comp.targetTotal, 10) || 0),
           disclosurePolicy: comp.disclosurePolicy || 'mandatory_only'
         };
         break;
@@ -949,8 +963,8 @@ class IntakeWizard {
       case 'Q7_AUTHORIZATION_AND_KNOCKOUTS': {
         const auth = typeof answer === 'object' ? answer : {};
         this.state.authorization = {
-          workAuthorization: auth.workAuthorization || 'Transferable Iqama',
-          noticePeriodDays: typeof auth.noticePeriodDays === 'number' ? auth.noticePeriodDays : 30
+          workAuthorization: auth.workAuthorization || '',
+          noticePeriodDays: Number.isFinite(auth.noticePeriodDays) ? auth.noticePeriodDays : null
         };
         this.state.knockouts = {
           excludedIndustries: Array.isArray(auth.excludedIndustries) ? auth.excludedIndustries : [],

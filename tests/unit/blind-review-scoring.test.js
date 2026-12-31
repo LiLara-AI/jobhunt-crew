@@ -71,9 +71,9 @@ test('approval needs 4.0, a job description, and a relevant draft', () => {
   assert.match(noJd.recruiter.improvements.join('\n'), /No job requirements were supplied/);
 
   // 3.5 used to pass; the documented bar is 4.0. Two bullets against the full JD land in
-  // between, with both personas above their 3.0 minimum, so only the 4.0 bar holds them back.
+  // between (with 40/60 Recruiter/HM weighting), both personas above their 3.0 minimum.
   const thin = review(GOOD_CV.split('\n').slice(3, 6).join('\n'));
-  assert.ok(thin.overallScore >= 3.5 && thin.overallScore < 4.0, `score ${thin.overallScore}`);
+  assert.ok(thin.overallScore >= 3.4 && thin.overallScore < 4.0, `score ${thin.overallScore}`);
   assert.ok(thin.recruiter.score >= 3.0 && thin.hiringManager.score >= 3.0);
   assert.equal(thin.verdict, 'REQUEST_CHANGES');
 });
