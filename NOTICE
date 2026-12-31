@@ -62,6 +62,24 @@ or reference the following permissively licensed libraries and frameworks:
 * OpenXML & Document Processing Libraries (if packaged)
   License: MIT / Apache-2.0 Licenses
 
+* Open reference data packed in lib/discovery/data/ (rebuilt with refresh.js)
+  - employer-boards.json.gz: list of public employer job boards from
+    "ATS job boards directory" by storesignalhq,
+    https://github.com/storesignalhq/ats-job-boards, verified 2026-12-05.
+    License: CC BY 4.0. Changes: two systems left out; for each board the
+    countries and fields of its openings were added on 2026-12-31.
+    Further Lever board names from "job-board-aggregator",
+    https://github.com/Riley-Dorrington/job-board-aggregator.
+    License: MIT, Copyright (c) 2026 Riley Dorrington.
+  - occupations.json.gz: job titles in 18 languages from ESCO, the European
+    classification of Skills, Competences, Qualifications and Occupations.
+    This service uses the ESCO classification of the European Commission,
+    https://esco.ec.europa.eu. Changes: labels shortened and regrouped.
+  - cities.json.gz: cities from GeoNames, https://www.geonames.org.
+    License: CC BY 4.0. Changes: reduced to names, country and position.
+    Names of the EU statistical regions (NUTS 2021): Eurostat / GISCO,
+    https://ec.europa.eu/eurostat/web/gisco.
+
 * Bundled OFL Fonts (assets/fonts/)
   - Inter, Source Serif 4, and IBM Plex Sans Arabic
   License: SIL Open Font License 1.1 (assets/fonts/OFL.txt)
