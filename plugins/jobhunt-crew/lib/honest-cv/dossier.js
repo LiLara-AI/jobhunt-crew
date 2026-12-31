@@ -66,6 +66,20 @@ const PLACE_RE = /\b(?:remote|hybrid|on\s?site|full\s?time|part\s?time|contract|
 const COMPANY_END_RE = /(?:\b(?:ltd|inc|corp|co|llc|plc|est)|\bw\.l\.l|\bl\.l\.c|\bs\.a)\.\s*$/i;
 const LICENSED_TITLE_RE = /^\s*(?:registered|chartered|certified|licen[sc]ed|qualified|embedded|advanced|applied|assisted|retired|associated|integrated|distributed|unified)\s/i;
 const isPlace = text => /\p{L}{2}/u.test(text) && !/\p{L}{2}/u.test(text.replace(PLACE_RE, ' '));
+const COUNTRY_NAMES = new Set();
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+for (let i = 0; i < 26 * 26; i++) {
+  const name = regionNames.of(String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26)));
+  if (name) COUNTRY_NAMES.add(name.toLowerCase());
+}
+/** "Riyadh", or a town the list does not know when its country follows: "Taif, Saudi Arabia" */
+function isPlaceLine(text) {
+  const last = text.split(',').pop().trim();
+  return isPlace(text) || (last !== text && (isPlace(last) || COUNTRY_NAMES.has(last.toLowerCase())));
+}
+// "Ward Nurse", "Head of Training", "Support Engineer Level 2": the title word ends the phrase or opens "of ..."
+const JOB_TITLE_RE = /\b(?:engineer|developer|programmer|tester|architect|manager|director|lead|leader|head|officer|analyst|scientist|consultant|specialist|coordinator|administrator|executive|president|supervisor|foreman|inspector|nurse|midwife|physician|doctor|surgeon|dentist|pharmacist|therapist|counsell?or|accountant|bookkeeper|controller|planner|buyer|cashier|clerk|secretary|receptionist|assistant|associate|representative|agent|advis[eo]r|attorney|lawyer|paralegal|teacher|tutor|lecturer|professor|instructor|trainer|researcher|designer|writer|editor|translator|journalist|photographer|recruiter|merchandiser|electrician|mechanic|technician|operator|driver|chef|waiter|barista|mentor|fellow|intern|trainee|apprentice)(?=\s*(?:$|[,(/&|–—-]|(?:of|for|in|to|at|and|level|grade|[ivx]+)\b|\d))|^(?:vp|chief)\s/i;
+const isJobTitle = text => JOB_TITLE_RE.test(text.trim());
 const CLAIM_VERB_RE = /^(?:(?!united\b)\p{L}{2,}ed|led|ran|built|won|grew|cut|set|took|wrote|drove|oversaw)\s/iu;
 // "Head of Customer Experience" is a title, "Improved User Experience" a claim
 const NOT_HEADING_RE = /,|\b(?:of|for|to|the|head|manager|director|lead|leader|officer|specialist|coordinator|engineer|analyst|consultant|vp|president|chief|supervisor|associate|assistant|agent|executive|architect|designer|developer|advis[eo]r|representative|(?:customer|client|user|guest|employee|candidate|patient|visitor|passenger|digital|product)\s+experience)\b/iu;
@@ -83,6 +97,13 @@ function headingWords(text) {
   if (words.some(w => HEADING_NOUN_RE.test(w))) return 'sure';
   if (!words.some(w => LOOSE_HEADING_WORD_RE.test(w))) return '';
   return words.length > 1 && !/^(?:volunteer|internship|role)$/.test(words[words.length - 1]) ? 'sure' : 'loose';
+}
+
+/** True for a line that may be the title or company above a job's dates: not a claim, a label, a place or a section name. */
+function isJobLine(text) {
+  return text.length < 80 && !DATED_JOB_RE.test(text) && !/^\p{Ll}|\d%|@|:$/u.test(text) && !isPlaceLine(text)
+    && (!/[.;]$/.test(text) || COMPANY_END_RE.test(text)) && (!CLAIM_VERB_RE.test(text) || LICENSED_TITLE_RE.test(text))
+    && headingWords(headingText(text)) !== 'sure';
 }
 
 /**
@@ -107,7 +128,7 @@ function plainMarkerScope(line, kind, above, following) {
   const below = (end < 0 ? rest : rest.slice(0, end)).slice(0, 3);
   const datedAt = below.findIndex(l => DATED_JOB_RE.test(l));
   // A title and a company below the line: it cannot be either of them
-  const isFullJobBelow = datedAt >= 0 && below.slice(0, datedAt).length
+  const isFullJobBelow = datedAt >= 0 && below.slice(0, datedAt).filter(l => !isPlaceLine(l)).length
     + below[datedAt].replace(DATED_JOB_RE, ' ').replace(/[()[\]*]/g, ' ').split(/\s[–—-]\s|[|,@·•]|\sat\s/).filter(part => /\p{L}{2}/u.test(part) && !isPlace(part)).length >= 2;
   // When the next job has more lines above its dates than there are below this line, this line is one of them
   const later = following.slice(following.indexOf(below[datedAt]) + 1);
@@ -121,7 +142,7 @@ function plainMarkerScope(line, kind, above, following) {
     nextLines = [gapAt, claimAt, above.length].find(n => n >= 0);
   }
   const isJobHeading = isFullJobBelow && nextLines <= datedAt;
-  const mayBeHeading = !known && !/[.;]$/.test(text) && !NOT_HEADING_RE.test(text) && !CLAIM_VERB_RE.test(text) && !isPlace(text);
+  const mayBeHeading = !known && !/[.;]$/.test(text) && !NOT_HEADING_RE.test(text) && !CLAIM_VERB_RE.test(text) && !isPlace(text) && !isJobTitle(text);
   const isUnknownHeading = mayBeHeading && ((opensBlock && isJobHeading) || (HEADING_END_RE.test(text) && !isSentence));
   const before = above.slice().reverse();
   const lastDated = before.findIndex(l => DATED_JOB_RE.test(l) && !isBullet(l));
@@ -1438,6 +1459,11 @@ module.exports = {
   parseClaimStatusCell,
   carryConfirmMarkers,
   splitHeldList,
+  headingWords,
+  isPlaceLine,
+  isJobTitle,
+  isJobLine,
+  COMPANY_END_RE,
   claimHasConfirmMarker,
   metricToText,
   TITLE_STATUS_KEYS
