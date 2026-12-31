@@ -181,13 +181,13 @@ check('Unpaid Internship: Evaluated with genuine rubric (seniority penalty 1.5, 
   assert.strictEqual(res.dimensions.seniorityMatch, 1.5);
   // watchlist = 3.0 (unknown company)
   assert.strictEqual(res.dimensions.watchlistTier, 3.0);
-  // composite = 4*0.25 + 4*0.20 + 3.5*0.25 + 1.5*0.15 + 3.0*0.15 = 1 + 0.8 + 0.875 + 0.225 + 0.45 = 3.35 -> 3.3
+  // composite = 4*0.30 + 4*0.25 + 3.5*0.15 + 1.5*0.20 + 3.0*0.10 = 1.2 + 1 + 0.525 + 0.3 + 0.3 = 3.325 -> 3.3
   assert.strictEqual(res.score, 3.3);
   assert.strictEqual(res.verdict, 'MARGINAL');
   assert.notStrictEqual(res.score, 4.0, 'Must NOT be a hardcoded 4.0 shortcut');
 });
 
-check('Unknown company: Scores 3.7 vs Tier 1 enterprise 4.2 (genuine watchlist weighting)', () => {
+check('Unknown company: Scores 4.0 vs Tier 1 enterprise 4.2 (genuine watchlist weighting)', () => {
   const unknownJob = {
     title: 'Principal Platform Architect',
     company: 'CompletelyUnknownStartup123XYZ',
@@ -196,7 +196,7 @@ check('Unknown company: Scores 3.7 vs Tier 1 enterprise 4.2 (genuine watchlist w
   };
   const resUnknown = JobScorer.scoreVacancy(unknownJob, {});
   assert.strictEqual(resUnknown.dimensions.watchlistTier, 3.0, 'Unknown company should receive 3.0 watchlist tier');
-  assert.strictEqual(resUnknown.score, 3.9);
+  assert.strictEqual(resUnknown.score, 4.0);
   assert.ok(resUnknown.score < 4.2, 'Unknown company must score lower than NEOM (4.2)');
 });
 
@@ -284,8 +284,8 @@ check('Closed job with deadline today NEVER receives priority escalation boost',
   assert.strictEqual(res.score, baseScore, 'Closed job must not receive +0.5 boost');
 });
 
-check('Score clamping: Job with composite score 4.8 clamps to exactly 5.0 (not 5.3)', () => {
-  // Construct a job that calculates to composite exactly 4.8
+check('Score clamping: Job with composite score 4.7 clamps to exactly 5.0 (not 5.2)', () => {
+  // Construct a job that calculates to composite exactly 4.7
   const highPrefs = {
     targetTitles: ['Architect'],
     targetCities: ['NEOM'],
@@ -300,7 +300,7 @@ check('Score clamping: Job with composite score 4.8 clamps to exactly 5.0 (not 5
     isOpen: true
   };
   const unboostedRes = JobScorer.scoreVacancy(highJobUnboosted, highPrefs, skills);
-  assert.strictEqual(unboostedRes.score, 4.8, `Expected unboosted score 4.8, got ${unboostedRes.score}`);
+  assert.strictEqual(unboostedRes.score, 4.7, `Expected unboosted score 4.7, got ${unboostedRes.score}`);
 
   // Now add urgent deadline (+0.5 boost): 4.75 + 0.5 = 5.25 -> clamped at 5.0 (NOT 5.3)
   const highJobBoosted = {
