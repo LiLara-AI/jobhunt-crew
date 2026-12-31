@@ -399,7 +399,7 @@ test('Seal #2.8: offer-advisor catches AR/EN passport retention, sole-discretion
 // ----------------------------------------------------------------------------
 // 9. email-and-pitch.js: CKAD != CKA, VoiceHumanizer gate, header sanitization, stray space
 // ----------------------------------------------------------------------------
-test('Seal #2.9: email-and-pitch blocks CKAD->CKA, VoiceHumanizer slop, sanitizes headers and stray space before period', () => {
+test('Seal #2.9: email-and-pitch blocks CKAD->CKA, advises on worn phrases, sanitizes headers and stray space before period', () => {
   const dossier = {
     candidate: { name: 'Amina Test', email: 'amina@example.invalid' },
     certifications: [{ name: 'CKAD', issuer: 'CNCF', status: 'VERIFIED' }],
@@ -420,7 +420,8 @@ test('Seal #2.9: email-and-pitch blocks CKAD->CKA, VoiceHumanizer slop, sanitize
     'I am a results-driven professional.'
   ]) {
     const res = draftApplicationEmail({ dossier, job: { company: 'Acme', title: 'SRE' }, overrideBody: slop });
-    assert.equal(res.blocked, true, `Expected VoiceHumanizer block for: ${slop}`);
+    assert.equal(res.blocked, false, 'wording is advice, never a gate');
+    assert.ok(res.voiceAnalysis.issues.length > 0, `Expected wording advice for: ${slop}`);
   }
 
   const clean = draftApplicationEmail({

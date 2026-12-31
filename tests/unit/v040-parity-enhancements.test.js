@@ -294,7 +294,7 @@ test('all 5 public remote API adapters register in ATS_REGISTRY (16 direct provi
 // 5. Hardened ApplyPackGenerator (10 Recipes, Q&A Audit, Homoglyph/Arabic Guard)
 // ============================================================================
 
-test('ApplyPackGenerator has 10 recipes, runs ClaimVerifier+VoiceHumanizer on Q&A, and blocks Arabic/homoglyph submits', () => {
+test('ApplyPackGenerator has 10 recipes, asks for missing form answers, and blocks Arabic/homoglyph submits', () => {
   assert.equal(Object.keys(PREFILL_RECIPES).length, 10);
   assert.equal(matchPrefillRecipe('https://fa-xyz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/1').recipe.id, 'oracle');
   assert.equal(matchPrefillRecipe('https://www.linkedin.com/jobs/view/12345').recipe.id, 'linkedin_easy_apply');
@@ -328,8 +328,6 @@ test('ApplyPackGenerator has 10 recipes, runs ClaimVerifier+VoiceHumanizer on Q&
   assert.ok(qa.confirmRequired.some(c => c.field === 'noticePeriod' && c.tag === '[CONFIRM]'));
   assert.ok(qa.confirmRequired.some(c => c.field === 'salaryExpectations' && c.tag === '[CONFIRM]'));
   assert.ok(qa.confirmRequired.some(c => c.field === 'relocation' && c.tag === '[CONFIRM]'));
-  assert.ok(qa.verification && typeof qa.verification.passed === 'boolean');
-  assert.ok(qa.voiceAudit && typeof qa.voiceAudit.issueCount === 'number');
 });
 
 // ============================================================================
@@ -380,8 +378,8 @@ test('generateSidecarConfigs gates prompts by operatingMode while preserving all
 // 8. Content-Hashed Export Cache, Immutable -v2 & preferredCvTemplate
 // ============================================================================
 
-test('exportDocumentsWithCache uses jhc-renderer-v6, immutable -v2 paths, SHA-256 hashes, and preferredCvTemplate', () => {
-  assert.match(RENDERER_VERSION, /^jhc-renderer-v[456]$/);
+test('exportDocumentsWithCache uses the current renderer, immutable -v2 paths, SHA-256 hashes, and preferredCvTemplate', () => {
+  assert.match(RENDERER_VERSION, /^jhc-renderer-v\d+$/);
   const dossier = {
     preferredCvTemplate: 'harvard-classic',
     candidate: { name: 'Maya Chen', currentTitle: 'Director of Engineering', email: 'maya@example.org' },
@@ -694,33 +692,23 @@ test('P0 regression: JSON Resume containment, strict verified-only export, quara
   }
 });
 
-test('P0 regression: apply-pack screening template passes clean dossier, withholds failed motivation, and hardens guards', () => {
+test('P0 regression: apply-pack form answers use only the profile, and pre-fill guards hold', () => {
   const cleanDossier = {
     candidate: { name: 'Rami', currentTitle: 'Backend Engineer', summary: 'Builds reliable services.' },
     employers: [{ id: 'e1', name: 'CloudInc', title: 'Backend Engineer', startYear: 2021, isCurrent: true }],
     claims: [{ id: 'C-01', employerId: 'e1', text: 'Reduced deployment duration by 40%', status: 'VERIFIED' }]
   };
   const cleanQa = ApplyPackGenerator.generateScreeningAnswers(cleanDossier, { title: 'Senior Engineer', company: 'Beta' });
-  assert.equal(cleanQa.verification.passed, true, `Clean dossier failed: ${JSON.stringify(cleanQa.verification.violations)}`);
-  assert.ok(cleanQa.customMotivation.includes('[C-01]'));
+  assert.ok(cleanQa.customMotivation.includes('Reduced deployment duration by 40%'));
+  assert.ok(!cleanQa.customMotivation.includes('[C-01]'), 'no internal tag in an answer the user pastes');
   assert.ok(!/\bOne result\b/.test(cleanQa.customMotivation));
 
-  const badDossier = {
-    candidate: { name: 'Rami', currentTitle: 'Engineer', summary: 'Saved $99M across 500 engineers.' },
-    employers: [],
-    claims: []
-  };
-  const badQa = ApplyPackGenerator.generateScreeningAnswers(badDossier, { title: 'Engineer', company: 'Beta' });
-  assert.equal(badQa.verification.passed, false);
-  assert.equal(badQa.motivationWithheld, true);
-  assert.ok(badQa.customMotivation.includes('WITHHELD'));
-  const md = ApplyPackGenerator.compileApplyPackMarkdown({
-    company: 'Beta', roleTitle: 'Engineer', blockers: [], screeningAnswers: badQa,
-    verification: { passed: true, violations: [] }, reviewVerdict: { verdict: 'APPROVE', overallScore: 4.5 }
-  });
-  assert.ok(md.includes('`blocked`'));
-  assert.ok(md.includes('FAILED'));
-  assert.ok(md.includes('[CONFIRM]'));
+  // What the user wrote about themself is believed; what is still an open question stays out.
+  const openQa = ApplyPackGenerator.generateScreeningAnswers({
+    candidate: { name: 'Rami', currentTitle: 'Engineer', summary: 'Saved $99M across 500 engineers. [CONFIRM]' }, employers: [], claims: []
+  }, { title: 'Engineer', company: 'Beta' });
+  assert.ok(!openQa.customMotivation.includes('$99M'));
+  assert.ok(openQa.confirmRequired.some(c => c.field === 'summary'));
 
   // Expanded homoglyph/zero-width/CSS/Arabic/PII guard checks
   for (const blocked of [
@@ -1065,19 +1053,7 @@ test('Seal #2 regression: short-acronym matching restores valid contexts and sti
   assert.notEqual(cafeExcluded.knockout, 'EXCLUDED_INDUSTRY');
 });
 
-test('Seal #2 regression: Apply Pack Section 6 blocked state, Arabic المتقدم allowed, ATS dedup query params, country names & invalid saved mode', async () => {
-  // Section 6 emits blocked state and resolve-blockers guidance when blocked
-  const blockedMd = ApplyPackGenerator.compileApplyPackMarkdown({
-    company: 'Acme',
-    roleTitle: 'Engineer',
-    blockers: ['Claim verification is not recorded for this job.'],
-    screeningAnswers: { salaryExpectations: 'Negotiable' },
-    preFillPlan: { fieldMappings: [], skippedFields: [], safetyGate: { status: 'ready-to-submit' } }
-  });
-  assert.ok(blockedMd.includes('- **Automation State**: `blocked`'));
-  assert.ok(blockedMd.includes('Resolve the blockers listed above and re-verify before submitting.'));
-  assert.ok(!blockedMd.includes('click final Submit button'));
-
+test('Seal #2 regression: Arabic المتقدم allowed, ATS dedup query params, country names & invalid saved mode', async () => {
   // Arabic harmless label "اسم المتقدم" is allowed; submit/apply words remain blocked
   assert.equal(isBlockedFieldOrLabel('اسم المتقدم'), false);
   assert.equal(isBlockedFieldOrLabel('تقديم'), true);

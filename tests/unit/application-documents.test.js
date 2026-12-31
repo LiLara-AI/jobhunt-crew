@@ -138,34 +138,30 @@ test('apply pack writes the CV files it lists and never cites a missing one', ()
       screeningAnswers: ApplyPackGenerator.generateScreeningAnswers(dossier, job),
       preFillPlan: ApplyPackGenerator.buildPreFillPlan(job, dossier)
     });
-    const md = fs.readFileSync(written.filePath, 'utf8');
-    const listed = [...md.matchAll(/\*\*(?:CV|Cover Letter) \((?:DOCX|PDF)\)\*\*: `([^`]+)`/g)].map(m => m[1]);
-    assert.deepEqual(listed, ['CV_Acme_Health_Head_Nurse.docx', 'CV_Acme_Health_Head_Nurse.pdf']);
-    for (const name of listed) assert.ok(fs.statSync(path.join(written.dir, name)).size > 500, `${name} must exist`);
-    assert.match(md, /No cover letter file yet/);
-    const xml = documentXml(fs.readFileSync(path.join(written.dir, listed[0])));
+    assert.deepEqual(Object.keys(written.files), ['CV.docx', 'CV.pdf', 'notes.md']);
+    assert.equal(path.basename(written.dir), 'Acme-Health-Head-Nurse');
+    for (const name of ['CV.docx', 'CV.pdf']) assert.ok(fs.statSync(written.files[name]).size > 500, `${name} must exist`);
+    const xml = documentXml(fs.readFileSync(written.files['CV.docx']));
     assert.ok(xml.includes('Example General Hospital') && xml.includes('Led a 12-bed'));
     assert.ok(!xml.includes('medication errors'), 'unverified [CONFIRM] claims stay out of the CV');
 
-    // A hand-edited document is never overwritten by a rebuild.
-    fs.writeFileSync(path.join(written.dir, listed[0]), 'edited by hand');
+    // A hand-edited document is never lost by a rebuild: it is kept beside the new one.
+    fs.writeFileSync(written.files['CV.docx'], 'edited by hand');
     const again = ApplyPackGenerator.writeApplyPack(ws, job.company, job.title, { dossier });
-    assert.equal(fs.readFileSync(path.join(written.dir, listed[0]), 'utf8'), 'edited by hand');
-    assert.match(fs.readFileSync(again.filePath, 'utf8'), /already existed and was kept/);
+    assert.equal(fs.readFileSync(path.join(again.dir, 'CV (your version 1).docx'), 'utf8'), 'edited by hand');
+    assert.match(fs.readFileSync(again.filePath, 'utf8'), /Your copy is kept/);
 
-    // No dossier: nothing is generated and nothing is cited.
+    // No profile at all: nothing is made up, and the user is told what is needed.
     const bare = ApplyPackGenerator.writeApplyPack(ws, 'Other Co', 'Analyst', {});
-    assert.deepEqual(fs.readdirSync(bare.dir), ['apply-pack.md']);
-    const bareMd = fs.readFileSync(bare.filePath, 'utf8');
-    assert.match(bareMd, /No CV was generated/);
-    assert.doesNotMatch(bareMd, /\*\*CV \(/);
+    assert.deepEqual(Object.keys(bare.files), ['notes.md']);
+    assert.match(bare.messages.join(' '), /There is no profile/);
 
-    // A failed render is reported in the pack instead of being cited.
+    // A PDF that cannot be made here is explained instead of being cited.
     const arabic = nurse();
     arabic.employers[0].name = ARABIC_EMPLOYER;
     const partial = ApplyPackGenerator.writeApplyPack(ws, 'Third Co', 'Nurse', { dossier: arabic });
-    assert.deepEqual(Object.keys(partial.artifacts), ['cvDocx']);
-    assert.match(fs.readFileSync(partial.filePath, 'utf8'), /CV_Third_Co_Nurse\.pdf` was NOT generated: PDF_UNAVAILABLE/);
+    assert.deepEqual(Object.keys(partial.files), ['CV.docx', 'notes.md']);
+    assert.match(partial.messages.join(' '), /CV\.pdf needs Chrome or Edge/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }

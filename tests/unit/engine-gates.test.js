@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * The engine enforces what the skills promise: no pack on a failed claim
- * check, a cover letter file from supplied text, a resume reader limited to
- * the workspace, and sector exclusions applied by job scoring.
+ * The engine keeps what the skills promise: the files always arrive without
+ * anything the user never said, a resume reader limited to the workspace,
+ * and sector exclusions applied by job scoring.
  */
 
 const { test } = require('node:test');
@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { McpServer } = require('../../lib/mcp/server');
+const { extractDocxOoxmlText } = require('../../lib/honest-cv/ats-audit');
 
 const CLI = path.resolve(__dirname, '../../bin/crew.js');
 const { loadTriageProfile } = require('../../lib/cli/commands/job');
@@ -33,54 +34,35 @@ async function workspace() {
   return { ws, server };
 }
 
-test('apply pack reports what is missing, refuses a failed claim check, and writes the cover letter', async () => {
+test('apply pack always writes the files, leaves out what was never said, and keeps a hand-edited letter', async () => {
   const { ws, server } = await workspace();
   try {
-    // A verdict passed as an argument is not a recorded review.
-    const draft = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE' } });
-    assert.equal(draft.blockers.length, 3, 'nothing recorded yet: both checks and missing CV artifact are named');
-    assert.equal(draft.status, 'blocked');
-    assert.match(fs.readFileSync(draft.filePath, 'utf8'), /Status\*\*: `blocked`/);
+    // Nothing drafted and nothing reviewed: a plain CV from the profile still arrives.
+    const plain = await server.callTool('crew_apply_pack', { job_id: 'job_1' });
+    assert.equal(plain.status, 'ready');
+    assert.ok(plain.messages.some(m => /not tailored/.test(m)));
+    for (const name of ['CV.docx', 'CV.pdf', 'notes.md']) assert.ok(fs.statSync(plain.files[name]).size > 0, name);
 
+    // A failed check is reported, and the invented facts never reach a file.
     assert.equal((await server.callTool('crew_verify_draft', { draft_path: BAD, job_id: 'job_1' })).passed, false);
-    await assert.rejects(server.callTool('crew_apply_pack', { job_id: 'job_1' }), /GUARDRAIL_VIOLATION: Claim verification FAILED/);
-    // The CLI command applies the same gate as the tool.
+    const letterText = `Dear hiring team,\n\n${GOOD}\n\n${BAD}`;
+    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: letterText });
+    assert.equal(pack.status, 'ready-with-fixes');
+    assert.ok(pack.fixes.length > 0 && pack.fixes.every(f => f.where === 'letter' && f.words && f.fix));
+    const letter = pack.files['Letter.docx'];
+    const letterBody = extractDocxOoxmlText(fs.readFileSync(letter));
+    assert.match(letterBody, /12,000 requests/);
+    assert.doesNotMatch(letterBody, /900%|Nowhere|Chief Executive/);
+    // The CLI command delivers the same way.
     const cli = spawnSync(process.execPath, [CLI, 'apply-pack', '--job-id', 'job_1', '--workspace', ws], { encoding: 'utf8' });
-    assert.equal(cli.status, 1);
-    assert.match(cli.stderr, /GUARDRAIL_VIOLATION: Claim verification FAILED/);
+    assert.equal(cli.status, 0, cli.stderr);
 
-    await server.callTool('crew_record_event', {
-      type: 'DRAFT_GENERATED',
-      payload: { jobId: 'job_1', cvText: GOOD }
-    });
-    assert.equal((await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' })).passed, true);
-    await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'APPROVE', overall_score: 4.5 });
-    // A letter with an unsupported fact is refused even though the job's last check passed.
-    await assert.rejects(server.callTool('crew_apply_pack', { job_id: 'job_1', cover_letter_text: BAD }), /cover_letter_text failed claim verification/);
-
-    const pack = await server.callTool('crew_apply_pack', {
-      job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: 'Dear hiring team,\n\nPlease find my application attached.'
-    });
-    assert.deepEqual(pack.blockers, []);
-    assert.equal(pack.status, 'ready-to-submit');
-    assert.equal(pack.artifacts.coverLetterDocx, 'CoverLetter_Acme_Staff_Engineer.docx');
-    const letter = path.join(path.dirname(pack.filePath), pack.artifacts.coverLetterDocx);
-    assert.ok(fs.statSync(letter).size > 500);
-    assert.doesNotMatch(fs.readFileSync(pack.filePath, 'utf8'), /No cover letter file yet|NOT RUN|blocked/);
-
-    // Rebuilding with the same letter is not a blocker.
-    const same = await server.callTool('crew_apply_pack', {
-      job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: 'Dear hiring team,\n\nPlease find my application attached.'
-    });
-    assert.deepEqual([same.status, same.blockers], ['ready-to-submit', []]);
-
-    // A hand-edited letter is kept on rebuild, and the pack says so.
+    // A letter the user changed by hand is kept beside the new one.
     fs.writeFileSync(letter, 'edited by hand');
     const again = await server.callTool('crew_apply_pack', { job_id: 'job_1', cover_letter_text: 'Dear team,\n\nA newer letter.' });
-    assert.equal(fs.readFileSync(letter, 'utf8'), 'edited by hand');
-    assert.equal(again.status, 'blocked', 'an unsaved letter must not look ready');
-    assert.ok(again.blockers.some(b => /was NOT saved/.test(b)));
-    assert.equal((await server.callTool('crew_apply_pack', { job_id: 'job_1' })).status, 'ready-to-submit');
+    assert.equal(fs.readFileSync(path.join(again.dir, 'Letter (your version 1).docx'), 'utf8'), 'edited by hand');
+    assert.match(extractDocxOoxmlText(fs.readFileSync(again.files['Letter.docx'])), /A newer letter/);
+    assert.equal(again.status, 'ready');
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
@@ -143,49 +125,31 @@ test('a backup written by the tool stays in the workspace, and a restore keeps t
   }
 });
 
-test('a job marked ready needs no further checks, and an unrecorded verdict is labelled', async () => {
+test('building the pack records the application by itself; an untracked one cannot be marked ready', async () => {
   const { ws, server } = await workspace();
   try {
-    const unrecorded = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE', overallScore: 4.8 } });
-    assert.match(fs.readFileSync(unrecorded.filePath, 'utf8'), /Blind review: APPROVE \(not recorded\)/);
-    // Forging PACKAGE_MARKED_READY without a tracked, verified & approved application is blocked.
     await assert.rejects(
-      server.callTool('crew_record_event', {
-        type: 'PACKAGE_MARKED_READY',
-        payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] }, reviewPanel: { verdict: 'APPROVE' } }
-      }),
-      /No application draft or passed claim verification/
+      server.callTool('crew_record_event', { type: 'PACKAGE_MARKED_READY', payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] } } }),
+      /No application draft/
     );
-    await server.appendLedgerEvent('DRAFT_GENERATED', { jobId: 'job_1', cvText: GOOD, clText: '' }, 'agent:scribe');
-    await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' });
-    await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'APPROVE', overall_score: 4.8 });
-    await server.callTool('crew_record_event', {
-      type: 'PACKAGE_MARKED_READY',
-      payload: { jobId: 'job_1', claimVerification: { passed: true, violations: [] }, reviewPanel: { verdict: 'APPROVE' } }
-    });
-    const ready = await server.callTool('crew_apply_pack', { job_id: 'job_1' });
-    assert.deepEqual([ready.status, ready.blockers], ['ready-to-submit', []]);
+    await server.callTool('crew_apply_pack', { job_id: 'job_1', cv_text: `Experience\nStaff Software Engineer | Apex Cloud Technologies\n- ${GOOD}` });
+    const app = server.readSnapshot().applications.job_1;
+    assert.equal(app.status, 'ready');
+    assert.match(app.applyPackPath, /notes\.md$/);
     await assert.rejects(server.callTool('crew_record_event', { type: 'CLAIMS_VERIFIED', payload: { jobId: '__proto__', passed: true } }), /cannot be used as a job id/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
 });
 
-test('a recorded review that is not APPROVE blocks the pack, whatever verdict is passed in', async () => {
+test('a review that asks for changes is advice: the pack is delivered', async () => {
   const { ws, server } = await workspace();
   try {
     await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' });
     await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'REQUEST_CHANGES', overall_score: 2.1 });
-    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', review_verdict: { verdict: 'APPROVE', overallScore: 4.9 } });
-    assert.equal(pack.status, 'blocked');
-    assert.equal(pack.blockers.length, 2);
-    const md = fs.readFileSync(pack.filePath, 'utf8');
-    assert.match(md, /Blind review: REQUEST_CHANGES/);
-    assert.doesNotMatch(md, /Blind review: APPROVE|4\.9 \/ 5\.0/);
-    // Exact match: a verdict that merely contains APPROVE is not an approval.
-    const { ApplyPackGenerator } = require('../../lib/honest-cv/apply-pack');
-    const recorded = ApplyPackGenerator.checksFromApplication({ verification: { passed: true }, review: { verdict: 'APPROVE_WITH_CHANGES' } });
-    assert.equal(ApplyPackGenerator.submissionBlockers(recorded).length, 1);
+    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1' });
+    assert.equal(pack.status, 'ready');
+    assert.doesNotMatch(fs.readFileSync(pack.files['notes.md'], 'utf8'), /REQUEST_CHANGES|blocked|NOT RUN|\[C-\d+\]/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
