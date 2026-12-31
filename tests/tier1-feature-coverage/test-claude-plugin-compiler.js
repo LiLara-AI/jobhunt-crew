@@ -103,12 +103,11 @@ suite.test('TC-COMPILER-04: Operating Rules Validation (AGENTS.md Frontmatter-Fr
     // Invariant: MUST NOT have YAML frontmatter
     assert.ok(!content.startsWith('---'), 'rules/AGENTS.md must NOT start with frontmatter');
 
-    // Must cover 5 core guardrails
+    // Must cover the hard limits
     assert.ok(content.includes('Local Core + Opt-In Turbo Mode') || content.includes('100% Local File State'), 'Must cover Rule 1');
     assert.ok(content.includes('Strict Human-in-the-Loop'), 'Must cover Rule 2');
-    assert.ok(content.includes('Deterministic Claim Verification'), 'Must cover Rule 3');
+    assert.ok(content.includes('Never add a fact the user did not give'), 'Must cover Rule 3');
     assert.ok(content.includes('Zero Age Penalty'), 'Must cover Rule 4');
-    assert.ok(content.includes('Optimal Task-Specific'), 'Must cover Rule 5');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

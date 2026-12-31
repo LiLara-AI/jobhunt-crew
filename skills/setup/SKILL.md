@@ -1,109 +1,114 @@
 ---
 name: setup
-description: "Onboards a new JobHunt Crew workspace one question at a time: reads the resume, drafts claims to confirm, and writes the local profile and search settings. Use to set up or onboard JobHunt Crew, and before any other JobHunt Crew skill when the folder has no dossier.json yet."
+description: "Reads a person's CV and learns what they want, in one short message, then goes straight to finding jobs. Use when someone sends or attaches their own CV or resume (Word, PDF, photo, pasted text, LinkedIn export) or tells their work history without asking for anything else, wants to start their job search from scratch, or when no profile is saved yet. دي السي في بتاعتي، هذا السي في حقي، هاي سيرتي الذاتية، خلينا نبدأ من الأول."
 ---
 
-# Setup — JobHunt Crew Onboarding
+# Setup: read the CV, ask once, start searching
 
-Use when the user wants to start, set up, initialize, or onboard JobHunt Crew,
-or when no `dossier.json` / `.crew/` exists in the workspace yet.
+The user should feel that they sent a CV and got jobs back.
 
-## Rules for this skill
+## 1. Read what they gave
 
-- Ask exactly one question per turn. Wait for the answer before continuing.
-- Never invent profile facts. Quote the resume back when suggesting titles.
-- Everything is written locally. Nothing leaves the workspace.
+Read the file yourself: Word, PDF, picture, pasted text, LinkedIn export. If your app cannot open a
+Word file, `crew_read_resume` can (the file must be in the job-hunt folder). If a PDF or picture will
+not open, ask for a paste. Several sources: use them all, newest wins.
 
-## Steps
+Take everything: contact details, every job with its **months**, what they did, every number, tools,
+studies, certificates, languages. Copy numbers and names exactly. Nothing is too small to keep.
 
-1. **Check the workspace.** Run `crew doctor` (or MCP `crew_doctor`).
-   Note whether `.crew/ledger.jsonl`, `dossier.json`, and `.pii-denylist` exist.
-   If the workspace is already initialized, ask whether to resume or rebuild.
-2. **Get the resume.** Ask for a resume file path or pasted text, one question only.
-   Read the file yourself, or with `crew_read_resume` (`.docx`, `.txt`, or
-   `.md`, and the file must be inside the job-hunt folder). The engine cannot
-   read a PDF: read it yourself if your app can open PDFs, otherwise ask the
-   user to paste the text. Parse employers, titles, dates, and measurable
-   outcomes into draft claims.
-   Never fall back to example or template data.
-3. **Suggest titles.** Present Lateral, Stretch, and Pivot title options, each tied
-   to a quoted resume line. Let the user keep, drop, or add titles.
-4. **Locations.** Ask country first, then cities (two separate turns). Include
-   Remote as an explicit option.
-5. **Work mode and salary floor.** Ask allowed modes (on-site, hybrid, remote),
-   then the salary disclosure policy: leave blank if optional, mandatory-only
-   number, or negotiable placeholder. Store the floor privately in the dossier.
-6. **Authorization and notice.** Ask work authorization status and notice period
-   as plain facts, with no recommendation attached.
-7. **Knockouts.** Ask which sectors, companies, or conditions are hard exclusions.
-   Job scoring drops excluded companies and excluded sectors (a posting is
-   dropped only when its title or company name contains the sector word, so
-   store short plain terms such as `tobacco`). The seniority floor is not a
-   cut-off: scoring treats it as the level the user is aiming for and ranks
-   closer roles higher, so record the level they actually want. A sector that
-   shows only in the description, and any other condition, is not scored:
-   tell the user you apply those yourself when you triage.
-8. **Boards, operating mode, and watchlist.** Confirm which boards to sweep
-   (21 ISO-2 countries plus 5 public remote APIs are indexed via
-   `crew discover boards`), which operating mode to use (`autopilot-to-gate`,
-   `tailor-then-approve` [default], or `discover-then-pick` — human submit is
-   always required), and which employers to watch even when they post rarely.
-   Tell the user what these do: a watchlist employer scores higher, and the
-   boards are your list for attended-browser sweeps. `crew discover sweep`
-   covers the built-in employer list; `crew discover portal --url <https://...>`
-   safely inspects corporate careers pages with SSRF guards and `robots.txt`
-   compliance.
-9. **Initialize.** Run `crew init` for the workspace (it creates `.crew/` and
-   `.pii-denylist` only), then write the profile to `dossier.json` yourself, in
-   the exact shape of `templates/CareerDossier.example.json` in the plugin root
-   (read it first for the field names, which are the only ones the engine
-   reads; never copy its example values): `candidate`,
-   `employers[]`, and `claims[]` with `id` (`C-01`, `C-02`, ...), `employerId`
-   matching an employer `id`, `text`, `metrics[]`, `tools[]`, and `status`.
-   Write every claim with `"status": "CONFIRM"`. Never omit `status`: a claim
-   without it counts as verified. Set `candidate.salaryFloor.disclosurePolicy`
-   to exactly `leave_blank_if_optional`, `mandatory_only`, or
-   `negotiable_placeholder`; any other value states the floor outright as the
-   salary answer in packs.
-   Read each claim back to the user. For the ones they confirm, call
-   `crew_confirm_claims` (or `crew claim confirm --id <ids>`). Unconfirmed claims
-   fail draft verification, so do not skip this, and never
-   confirm a claim the user has not approved in this conversation.
-   Write `search-config.json` as well, with exactly these keys: `targetTitles`
-   (array), `targetLocations`
-   (`{ "countries": [], "cities": [], "workModes": [] }`), `knockouts`
-   (`{ "excludedCompanies": [], "excludedIndustries": [], "seniorityFloor": "" }`),
-   `watchlist` (array), `jobBoards` (array). Job scoring reads all of them
-   except `workModes` and `jobBoards`, which are kept for your own triage.
-10. **Verify and hand off.** Re-run `crew_doctor`, replay the ledger with
-    `crew ledger replay`, and summarize: claims stored, titles and
-    cities targeted, knockouts recorded, and the next suggested action
-    (usually a first discovery sweep).
+Whatever the CV or the user says is true. Do not read facts back to be approved.
 
-## Running the engine
+## 2. Ask once, five things at most
 
-Read the operating rules in `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md` first; they
-override this skill.
+One friendly message. Skip whatever the CV or the chat already answered; if nothing is missing, ask
+nothing. Say they can skip any of it.
 
-The steps name `crew_*` tools. Call them as MCP tools when this session has
-them. Otherwise run the same tool through the bundled CLI (Node 18+):
+1. What work do you want? Offer two or three titles that fit their CV.
+2. Where: which cities or countries, and is remote or hybrid fine?
+3. The least pay you would accept (optional, stays on your computer).
+4. Where are you allowed to work, or do you need a visa? Notice period, if any.
+5. Anything you refuse: companies, fields, shifts, travel.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/bin/crew.js" tool <crew_tool_name> --workspace "<job-hunt folder>" --args '<json arguments>'
+In the same message, mention what looks odd in the CV once, in a line, as a statement and not a sixth
+question: a missing date, a gap, two jobs that overlap. They may explain it or not.
+
+> قريت السي في بتاعتك، شغل مرتب. عشان أدوّر صح محتاج أعرف كام حاجة، واللي مش عايز تجاوب عليه قول "عدّي":
+> 1. تحب تكمّل محاسب، ولا كمان مراجع حسابات؟
+> 2. القاهرة بس، ولا فيه مدن تانية، والشغل من البيت ينفع؟
+> 3. أقل مرتب تقبله كام؟
+> 4. فترة الإنذار عندك قد إيه؟
+> 5. فيه شركات أو مواعيد مش عايزها خالص؟
+>
+> وملحوظة: مافيش تاريخ نهاية لشغلك في شركة النيل. لو فاكره ابعتهولي.
+
+If they skip something, carry on without it and do not ask again until a job really depends on it.
+If they already asked for something specific, such as jobs in Dubai, do that first and ask after.
+
+## 3. Save it
+
+Run `crew init` for the job-hunt folder if `.crew/` is not there. Then write `dossier.json` in that
+folder yourself, in this shape. Text in
+`<...>` says what goes there. Leave out any field you do not know: never fill a hole with a guess. If the file already exists, add to it and keep what is there.
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "candidate": {
+    "name": "", "email": "", "phone": "", "location": "",
+    "currentTitle": "", "summary": "",
+    "workAuthorization": "<in their words>", "noticePeriodDays": "<number, only if they said it>"
+  },
+  "employers": [
+    { "id": "emp_01", "name": "", "title": "", "location": "",
+      "startDate": "<YYYY-MM>", "endDate": "<YYYY-MM>", "isCurrent": false }
+  ],
+  "gaps": [ { "from": "<YYYY-MM>", "to": "<YYYY-MM>", "note": "<what they said, or empty>" } ],
+  "claims": [
+    { "id": "C-01", "employerId": "emp_01", "category": "general", "text": "<one thing they did, as written>",
+      "metrics": ["<each number with its unit>"], "tools": [], "status": "VERIFIED" }
+  ],
+  "degrees": [ { "degree": "", "institution": "", "year": "<number>" } ],
+  "certifications": [ { "name": "", "issuer": "", "year": "<number>" } ],
+  "skills": { "general": [] },
+  "preferences": {
+    "titles": [], "countries": ["<two-letter code>"], "cities": [], "workModes": ["<remote | hybrid | onsite>"],
+    "fields": [], "refuses": [],
+    "salaryFloors": [ { "amount": "<number>", "currency": "", "period": "<month | year>", "place": "" } ],
+    "noticePeriod": "", "workRights": [ { "country": "<two-letter code>", "status": "" } ],
+    "languages": [ { "name": "", "level": "" } ]
+  }
+}
 ```
 
-- `crew <command>` in this skill means
-  `node "${CLAUDE_PLUGIN_ROOT}/bin/crew.js" <command> --workspace "<job-hunt folder>"`.
-- The job-hunt folder is the user's folder that holds `.crew/` and `dossier.json`
-  (in Cowork, the folder the user connected). Never use the plugin folder: it
-  can be read-only and is replaced on every update.
-- `crew tool list` prints every tool and its arguments. For long or quoted
-  JSON, write it to a file and pass `--args-file <path>` instead of `--args`.
-- If `${CLAUDE_PLUGIN_ROOT}` appears literally (hosts other than Claude), use
-  the plugin root instead: the folder that contains `skills/` and `lib/`.
+- `startDate` and `endDate` are `YYYY-MM`. Use `YYYY` when only the year is known. The current job has
+  `isCurrent: true` and no `endDate`. A missing date stays missing.
+- Two roles at one employer are two entries. Every claim names the `id` of the job it belongs to. Work
+  done outside a job (volunteering, freelance, a course project) gets an entry of its own.
+- One claim for each thing they did, with all its numbers in `metrics`. `status` is always
+  `VERIFIED`. The ids are for the engine only.
+- A gap is three months or more between jobs. Save it even with no explanation.
+- One salary floor for each place or currency they name. No amount given means an empty list.
+- `refuses` holds their own short words: a company, a field, night shifts, travel.
 
-## Tool reference
+Check that the file is valid JSON and that every job, number and date in the CV is in it. Fix it
+quietly if not.
 
-- MCP: `crew_doctor`, `crew_read_resume`, `crew_confirm_claims`,
-  `crew_record_event`, `crew_get_snapshot`
-- CLI: `crew init`, `crew doctor`, `crew claim confirm`, `crew ledger replay`
+## 4. One short summary, then search
+
+Three or four lines: who they are, what you are looking for, where, what you will avoid. End with one
+"anything wrong?" and do not wait for the answer: carry on with `find-jobs` in the same turn, and put
+these lines above the first jobs you show. This is the only time they see what you understood, so do
+not skip it, even when the CV came in the middle of something else. If they correct something later,
+change it and carry on.
+
+> You're a customer support lead with 6 years in telecom, Arabic and English. I'm looking for team lead and supervisor jobs in Riyadh and Jeddah, from 9,000 SAR, no night shifts. Anything wrong? I've started searching.
+
+## Engine
+
+Speak and act by `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md`. Call the `crew_*` tools directly when the
+session has them, otherwise run them from the shell (`crew tool list` shows every argument). Where
+`${CLAUDE_PLUGIN_ROOT}` appears as plain text, use the folder that holds `skills/` and `lib/`.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/crew.js" tool <crew_tool_name> --workspace "<job-hunt folder>" --args-file <file.json>
+```
