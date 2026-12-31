@@ -65,8 +65,11 @@ Work through the plan:
    their adverts: run the text in `search`, and read only the result page.
 4. **`careerPagesByHand`**: large employers without a public list. Open the
    page, or search for the employer's name with the job title.
-5. **Employers you know.** List the main employers for this work in this city,
-   including public bodies, hospitals, schools and staffing firms. Search the
+5. **The trade's own boards.** Search for the job board of the professional
+   association, union or chamber for this work in this country, and for the
+   large staffing firms there. They often carry posts nobody else has.
+6. **Employers you know.** List the main employers for this work in this city,
+   including public bodies, hospitals and schools. Search the
    career page of each one that has not come up yet.
 
 For every job that could fit, open the advert and copy its full text. Prefer the

@@ -245,6 +245,27 @@ test('search: stops at its time limit and goes on where it stopped', async () =>
   assert.equal(snapshot(dir).length, 4);
 });
 
+test('search: a call that was cut off loses nothing', async () => {
+  const dir = workspace();
+  const plan = fakePlan();
+  const job = makeJob('good', { title: 'Hospital Pharmacist', company: 'Third Pharmacy', location: 'Muscat, Oman', url: 'https://jobs.example/7', description: LONG });
+  fs.mkdirSync(path.join(dir, '.crew', 'search'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.crew', 'search', 'state.json'), JSON.stringify({
+    key: plan.key, startedAt: new Date().toISOString(), rounds: 1, done: { 'good:{"page":1}': 1 }, reports: {}, aside: [], shown: [], pending: [{ ...job, fit: 'yes', why: '' }]
+  }));
+  const result = await runSearch(dir, plan, { readers: fakeReaders(), seconds: 5 });
+  assert.deepEqual(result.newJobs.map(j => j.company), ['Third Pharmacy'], 'the first page is not read again, the waiting job is saved');
+  assert.equal(snapshot(dir).length, 1);
+});
+
+test('search: a job saved earlier without its text is completed when a source has it', async () => {
+  const dir = workspace();
+  await importJobs(dir, [{ title: 'Clinical Pharmacist', company: 'Example Pharmacy', location: 'Muscat, Oman', url: 'https://board.example/9' }], pharmacist());
+  const result = await runSearch(dir, fakePlan(), { readers: fakeReaders(), seconds: 5 });
+  assert.ok(!result.newJobs.some(j => j.title === 'Clinical Pharmacist'));
+  assert.ok(snapshot(dir).find(j => j.title === 'Clinical Pharmacist').description.length > 400);
+});
+
 // ---------------------------------------------------------------------------
 // Batch import, coverage, completeness
 // ---------------------------------------------------------------------------
