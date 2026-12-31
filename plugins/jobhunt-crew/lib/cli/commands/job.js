@@ -55,16 +55,22 @@ function loadTriageProfile(targetDir) {
   const src = { ...(dossier.preferences || {}), ...readJson('search-config.json') };
   const locations = src.targetLocations || {}; // search-config: {countries, cities}; dossier: plain array
   const knockouts = src.knockouts || {};
+  const candidate = dossier.candidate || {};
+  const items = v => (Array.isArray(v) ? v.filter(Boolean) : []);
 
   const preferences = {
-    targetTitles: list(src.targetTitles),
-    targetCities: [...list(src.targetCities), ...list(Array.isArray(locations) ? locations : locations.cities)],
-    targetCountries: [...list(src.targetCountries), ...list(locations.countries)],
+    targetTitles: [...list(src.titles), ...list(src.targetTitles)],
+    targetCities: [...list(src.cities), ...list(src.targetCities), ...list(Array.isArray(locations) ? locations : locations.cities)],
+    targetCountries: [...list(src.countries), ...list(src.targetCountries), ...list(locations.countries)],
     companyWatchlist: [...list(src.companyWatchlist), ...list(src.watchlist)],
     excludedCompanies: [...list(src.excludedCompanies), ...list(knockouts.excludedCompanies)],
     excludedIndustries: [...list(src.excludedIndustries), ...list(knockouts.excludedIndustries), ...list(knockouts.excludedSubIndustries)],
     targetSeniority: String(src.targetSeniority || knockouts.seniorityFloor || ''),
-    candidateStatus: src.candidateStatus || (dossier.candidate && dossier.candidate.workAuthorization) || '',
+    candidateStatus: src.candidateStatus || candidate.workAuthorization || (candidate.nationality ? `${candidate.nationality} national` : ''),
+    workRights: items(src.workRights),
+    languages: items(src.languages).concat(items(dossier.languages)),
+    refuses: list(src.refuses),
+    workModes: [...list(src.workModes), ...list(locations.workModes)],
     automationPolicy: wsSettings.automationPolicy || undefined,
     scoringWeights: wsSettings.scoringWeights || src.scoringWeights || undefined,
     minSalaryFloor: wsSettings.minSalaryFloor !== undefined ? wsSettings.minSalaryFloor : (src.minSalaryFloor !== undefined ? src.minSalaryFloor : undefined),
@@ -93,6 +99,31 @@ async function runJob(subcommand, rawArgs = []) {
   const targetDir = resolveWorkspace(flags);
   const crewDir = path.join(targetDir, '.crew');
   const snapshotPath = path.join(crewDir, 'snapshot.json');
+
+  if (subcommand === 'add' && typeof flags.file === 'string') {
+    // Many jobs at once, as the assistant found them on the web.
+    let rows;
+    try {
+      const data = JSON.parse(fs.readFileSync(path.resolve(flags.file), 'utf8').replace(/^\uFEFF/, ''));
+      rows = Array.isArray(data) ? data : data.jobs;
+      if (!Array.isArray(rows)) throw new Error('expected a list of jobs, or {"jobs": [...]}');
+    } catch (err) {
+      console.error(`[ERROR] Could not read ${flags.file}: ${err.message}`);
+      return 1;
+    }
+    const { importJobs } = require('../../discovery/search');
+    const { loadPlan } = require('./discover');
+    let plan = null;
+    try { plan = loadPlan(targetDir, flags); } catch (_) { /* saved without a fit check until preferences exist */ }
+    const result = await importJobs(targetDir, rows, plan, typeof flags.searched === 'string' ? flags.searched.split(',').map(s => s.trim()).filter(Boolean) : []);
+    if (flags.json) console.log(JSON.stringify(result, null, 2));
+    else {
+      console.log(`Saved ${result.added.length} new job(s), completed ${result.updated.length}, ${result.duplicates} already known, ${result.setAside.length} set aside, ${result.rejected.length} unusable.`);
+      for (const j of result.setAside) console.log(`  set aside: ${j.title} | ${j.company} | ${j.why}`);
+      for (const j of result.rejected) console.log(`  row ${j.row}: ${j.why}`);
+    }
+    return 0;
+  }
 
   if (subcommand === 'add') {
     const rawUrl = flags.url || flags.u;

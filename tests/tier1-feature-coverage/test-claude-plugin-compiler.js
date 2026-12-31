@@ -68,16 +68,16 @@ suite.test('TC-COMPILER-02: Frontmatter XML Tag Rejection (Zero Angle Brackets)'
   }
 });
 
-suite.test('TC-COMPILER-03: 10 Clean-Room Skill Packages Completeness', async assert => {
+suite.test('TC-COMPILER-03: 13 Clean-Room Skill Packages Completeness', async assert => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-compiler-test-'));
   try {
     const compiler = new ClaudePluginCompiler({
       outDir: path.join(tmpDir, 'bundle')
     });
     const result = await compiler.build();
-    assert.equal(result.skillsCount, 10, 'Must compile exactly 10 skills');
+    assert.equal(result.skillsCount, 13, 'Must compile exactly 13 skills');
 
-    const expectedSkills = ['setup', 'update', 'honest-cv', 'humanize-cv', 'resume-enhancer', 'apply-multi-vacancy', 'contacto', 'interview-prep', 'offer-review', 'career-advisor'];
+    const expectedSkills = ['jobhunt', 'find-jobs', 'judge-job', 'setup', 'update', 'honest-cv', 'humanize-cv', 'resume-enhancer', 'apply-multi-vacancy', 'contacto', 'interview-prep', 'offer-review', 'career-advisor'];
     for (const name of expectedSkills) {
       const skillPath = path.join(tmpDir, 'bundle', 'skills', name, 'SKILL.md');
       assert.ok(fs.existsSync(skillPath), `Skill file must exist: ${name}/SKILL.md`);

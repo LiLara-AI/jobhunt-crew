@@ -1,7 +1,7 @@
 {
   "name": "jobhunt-crew",
-  "version": "0.8.0",
-  "description": "Local multi-agent job search crew with claim-verified CV tailoring, append-only ledger, and human-only submission.",
+  "version": "0.8.1",
+  "description": "Finds jobs in any country and field, judges which ones suit you, and writes CVs and letters that fit them. You talk normally, your files stay on your computer, and you press Submit.",
   "author": { "name": "JobHunt Crew Authors" },
   "license": "MIT",
   "rules": "rules/AGENTS.md",

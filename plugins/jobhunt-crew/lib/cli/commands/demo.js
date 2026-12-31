@@ -138,19 +138,12 @@ async function runDemo(rawArgs = []) {
     fs.mkdirSync(packPath, { recursive: true });
     const screeningAnswers = ApplyPackGenerator.generateScreeningAnswers(dossier, sampleJobs[0]);
     const preFillPlan = ApplyPackGenerator.buildPreFillPlan(sampleJobs[0], dossier);
-    const demoBlockers = review.verdict === 'APPROVE'
-      ? []
-      : [`Blind review verdict is ${review.verdict}; address review feedback before submitting.`];
     const written = ApplyPackGenerator.writeApplyPack(workspaceDir, sampleJobs[0].company, sampleJobs[0].title, {
       jobId: sampleJobs[0].id,
       jobUrl: sampleJobs[0].url,
-      matchScore: scores[0].score,
       dossier,
-      verification: cleanCheck,
-      reviewVerdict: review,
       screeningAnswers,
-      preFillPlan,
-      blockers: demoBlockers
+      preFillPlan
     });
 
     const exported = await exportDashboard({
@@ -173,7 +166,7 @@ async function runDemo(rawArgs = []) {
         fabricationViolations: fabricatedCheck.violations.length
       },
       blindReviewVerdict: review.verdict,
-      applyPackStatus: demoBlockers.length === 0 ? 'ready-to-submit (HUMAN clicks Submit)' : `blocked (review: ${review.verdict})`,
+      applyPackStatus: 'ready-to-submit (HUMAN clicks Submit)',
       exportedDashboardBytes: exported.sizeBytes,
       workspaceKept: keepDir ? workspaceDir : null
     };

@@ -594,7 +594,7 @@ test('10th skill career-advisor compiles cleanly and MCP exposes all Wave 2 tool
   try {
     const compiler = new ClaudePluginCompiler({ outDir: path.join(tmpDir, 'bundle') });
     const built = await compiler.build();
-    assert.equal(built.skillsCount, 10);
+    assert.equal(built.skillsCount, 13);
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'skills', 'career-advisor', 'SKILL.md')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

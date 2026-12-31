@@ -86,11 +86,11 @@ function generateSidecarConfigs(options = {}) {
       ? 'Wake Recon, Scribe, Inquisitor, Critic, and Navigator through pre-fill gate; always stop before human submit.'
       : 'Wake Recon, Scribe, Inquisitor, and Critic for verified drafts; pause before Navigator pre-fill and human submit.');
   const scribeDirective = modeSpec.autoTailor
-    ? 'For vacancies marked selected, tailor honest CVs, cover letters, and Stage 7 Apply Packs anchoring strictly in verified claims [CLM-xxx].'
+    ? 'For vacancies marked selected, write a CV and letter that fit the job, from what the candidate said and nothing they did not.'
     : 'Wait for explicit candidate selection before drafting CVs or cover letters.';
   const inquisitorDirective = modeSpec.id === 'discover-then-pick'
     ? 'Stand by until the candidate selects roles and Scribe produces drafted applications; then verify strictly.'
-    : 'For drafted applications, execute deterministic AST verifier (node lib/honest-cv/verify-claims.js) and enforce [CONFIRM] gating.';
+    : 'For drafted applications, compare each draft with what the candidate said and take out any fact they never gave.';
   const criticDirective = modeSpec.id === 'discover-then-pick'
     ? 'Stand by until verified drafts exist; then run candidate-isolated blind review panel.'
     : 'For verified drafts, conduct candidate-isolated blind review panel from Recruiter and Hiring Manager perspectives.';

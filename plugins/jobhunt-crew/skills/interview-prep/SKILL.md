@@ -1,81 +1,42 @@
 ---
 name: interview-prep
-description: "Runs mock interviews one question at a time and builds a STAR plus R story bank tied to verified candidate claims. Use when the user has an interview coming up, wants mock interview practice, or wants to build or rehearse behavioral stories."
+description: "Prepares a person for their own job interview: likely questions for that job, their own stories ready to tell, a practice interview one question at a time, questions to ask, and what to learn from one that just ended. Use when an interview is booked or likely, or someone wants to practise. عندي مقابلة بكرة، عندي انترفيو، درّبني على الأسئلة."
 ---
 
 
-# Interview Prep — One Question at a Time
+# Interview prep
 
-Use when the user has an interview coming up, wants mock practice, or wants to
-build and rehearse behavioral stories.
+How much time is left decides what to do. Tomorrow morning means the short version, now.
 
-## Interaction contract
+1. **Know the job.** Take the posting from the saved jobs (`crew_get_job`) or ask for it, read about the
+   company on the web, and read `dossier.json`.
+2. **Give them the page that matters**, right away: the 6 to 8 questions this job will most likely
+   bring, their best true example for each, the one or two weak points someone will press on with an
+   honest answer, and three good questions to ask back.
+3. **Stories.** Each one: what was going on, what they had to do, what they did, what came of it, what
+   they learned. Numbers exactly as they gave them. Something missing is a question to them, not a
+   detail you add. If they want to keep a story, save it with `crew_interview_story`, action `add`.
+4. **Practice.** Offer it. Ask one question at a time and wait. After each answer: what worked, the one
+   thing to fix, and a better version in their own words. Then the next one. Start as the recruiter,
+   then the manager. Practise in the language of the interview.
+5. **Pay question.** Prepare one sentence with a range or "what is the budget?". Never give away their
+   lowest figure unless they want that.
+6. **Date and time known?** Make a calendar file with `crew_interview_suite`, action `ics`.
 
-- Ask exactly one interview question per turn. Wait for the spoken-style answer.
-- Score each answer before moving on: structure, evidence, and clarity.
-- Stories use STAR+R: Situation, Task, Action, Result, Reflection.
-- Every metric in a story must match its bound `[C-xx]` claim.
+Afterwards: ask how it went, what was asked and what felt weak, save it (`debrief_record`), and offer a
+thank-you message through `contacto`.
 
-## The 3 archetypes
+> مقابلتك بكرة الساعة 11، فده المهم بس: 6 أسئلة غالبًا هيسألوها، ومثال من شغلك لكل واحد. أصعبهم هيكون "ليه سبت الشغل بعد 8 شهور؟" وكتبتلك رد صريح وقصير. نجرّب سؤالين دلوقتي؟
 
-Run the simulation in the archetype the user picks (default order below):
+Their number, title and dates in every answer match their CV. Never write them an answer that is not true.
 
-1. **Recruiter screen** — motivation, logistics, salary-policy-safe answers,
-   notice period, authorization. Keep answers under two minutes.
-2. **Hiring manager** — depth on past systems, trade-offs, failure handling.
-   Push for the decision and the number, not just the activity.
-3. **Executive** — business impact, prioritization, leadership scope. Answers
-   lead with outcomes and cost or risk framing.
+## Engine
 
-## Steps
-
-1. **Load context.** Fetch the role with `crew_get_job` if it is tracked, and
-   read the dossier claims most relevant to its requirements.
-2. **Build or refresh the story bank.** Use MCP `crew_interview_story`, backed by
-   `StarRStoryBank` in `lib/crew/interview-story-bank.js`. Action `list` shows
-   confirmed stories; action `add` validates a new story's STAR+R fields and
-   claim binding (`validateStory` rejects unbound claims, employer mismatches,
-   and entries in the story's `metrics[]` that the claim does not declare).
-   Numbers written only in the result text are not checked, so list every
-   number the story uses in `metrics[]`. Nothing is checked against an empty
-   dossier: run the setup skill first if it has no claims. Stories bound to
-   unconfirmed claims stay in draft status and are excluded from packs.
-3. **Run the mock.** One question, one answer, one rubric score:
-   - Structure (STAR+R complete and in order)
-   - Evidence (metric present and claim-accurate)
-   - Clarity (answer lands in about two minutes)
-   Give the single highest-value fix, then offer a retry of the same question.
-4. **Generate the pack.** Action `pack` on `crew_interview_story` compiles the
-   interview pack (`generateInterviewPack`): mapped stories, anticipated
-   questions, and reverse-interview questions for the candidate to ask. Its
-   two question lists are a short general set that is the same for every job:
-   add the questions this role and its requirements call for yourself.
-5. **Close with gaps.** Name requirement areas with no confirmed story and route
-   the user to the update skill to confirm the missing claims honestly.
-
-## Running the engine
-
-Read the operating rules in `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md` first; they
-override this skill.
-
-The steps name `crew_*` tools. Call them as MCP tools when this session has
-them. Otherwise run the same tool through the bundled CLI (Node 18+):
+Speak and act by `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md`. A missing profile is never a reason to stop: work
+from what the user gave, and ask only for what this step needs. Call the `crew_*` tools directly when the
+session has them, otherwise run them from the shell (`crew tool list` shows every argument). Where
+`${CLAUDE_PLUGIN_ROOT}` appears as plain text, use the folder that holds `skills/` and `lib/`.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/cli/crew.js" tool <crew_tool_name> --workspace "<job-hunt folder>" --args '<json arguments>'
+node "${CLAUDE_PLUGIN_ROOT}/cli/crew.js" tool <crew_tool_name> --workspace "<job-hunt folder>" --args-file <file.json>
 ```
-
-- `crew <command>` in this skill means
-  `node "${CLAUDE_PLUGIN_ROOT}/cli/crew.js" <command> --workspace "<job-hunt folder>"`.
-- The job-hunt folder is the user's folder that holds `.crew/` and `dossier.json`
-  (in Cowork, the folder the user connected). Never use the plugin folder: it
-  can be read-only and is replaced on every update.
-- `crew tool list` prints every tool and its arguments. For long or quoted
-  JSON, write it to a file and pass `--args-file <path>` instead of `--args`.
-- If `${CLAUDE_PLUGIN_ROOT}` appears literally (hosts other than Claude), use
-  the plugin root instead: the folder that contains `skills/` and `lib/`.
-
-## Tool reference
-
-- MCP: `crew_interview_story`, `crew_get_job`, `crew_get_snapshot`
-- CLI: `crew job inspect`, `crew claim verify`

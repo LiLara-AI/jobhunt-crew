@@ -337,8 +337,8 @@ class CareerDossier {
         id: String(e.id || ''),
         name: String(e.name || ''),
         location: String(e.location || ''),
-        startYear: parseNullableYear(e.startYear),
-        endYear: e.isCurrent ? null : parseNullableYear(e.endYear),
+        startYear: parseNullableYear(e.startYear || e.startDate),
+        endYear: e.isCurrent ? null : parseNullableYear(e.endYear || e.endDate),
         isCurrent: Boolean(e.isCurrent),
         title: String(e.title || ''),
         ...(e.startDate ? { startDate: String(e.startDate) } : {}),
@@ -466,6 +466,7 @@ class CareerDossier {
     // 6. Preferences
     const pref = raw.preferences || {};
     this.preferences = {
+      ...pref, // the shared fields (titles, countries, workRights, languages, ...) are kept as given
       targetTitles: Array.isArray(pref.targetTitles) ? pref.targetTitles : [],
       targetLocations: Array.isArray(pref.targetLocations) ? pref.targetLocations : [],
       knockouts: pref.knockouts || {
@@ -481,6 +482,10 @@ class CareerDossier {
         autoPrep: false
       }
     };
+
+    // Career breaks, in the user's own words
+    if (Array.isArray(raw.gaps)) this.gaps = raw.gaps.filter(g => g && g.from).map(g => ({ from: String(g.from), to: String(g.to || ''), note: String(g.note || '') }));
+    if (Array.isArray(raw.languages)) this.languages = raw.languages;
 
     // 7. Claim Verification Appendix
     const app = raw.claimVerificationAppendix || {};
@@ -756,6 +761,8 @@ class CareerDossier {
       ...(this.skillsPendingConfirmation === true || Array.isArray(this.skillsPendingConfirmation) ? { skillsPendingConfirmation: this.skillsPendingConfirmation } : {}),
       ...(this.pendingFacts ? { pendingFacts: this.pendingFacts } : {}),
       preferences: this.preferences,
+      ...(this.gaps ? { gaps: this.gaps } : {}),
+      ...(this.languages ? { languages: this.languages } : {}),
       claimVerificationAppendix: this.claimVerificationAppendix
     };
     return pretty ? JSON.stringify(obj, null, 2) : JSON.stringify(obj);
@@ -785,10 +792,10 @@ class CareerDossier {
     lines.push('');
 
     for (const emp of this.employers) {
-      const startLabel = emp.startYear != null ? String(emp.startYear) : 'Unknown';
+      const startLabel = emp.startDate || (emp.startYear != null ? String(emp.startYear) : 'Unknown');
       const dates = emp.isCurrent
         ? `${startLabel} – Present`
-        : (emp.endYear != null ? `${startLabel} – ${emp.endYear}` : (emp.startYear != null ? `${startLabel} – Present` : 'Dates unlisted'));
+        : (emp.endDate || emp.endYear != null ? `${startLabel} – ${emp.endDate || emp.endYear}` : (emp.startYear != null ? `${startLabel} – Present` : 'Dates unlisted'));
       lines.push(`### ${held(emp, emp.name, 'status')} (${dates})`);
       lines.push(`<!-- employer-id: ${emp.id} -->`);
       lines.push(`**${emp.title}** · ${emp.location}`);
@@ -943,9 +950,12 @@ class CareerDossier {
           const startYear = years[0] ? parseInt(years[0], 10) : null;
           const endYear = isCurrent ? null : (years[1] ? parseInt(years[1], 10) : startYear);
           const empId = `emp_${empName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 16)}`;
+          const months = dates.match(/\d{4}-\d{2}(?!\d)/g) || [];
 
           currentEmployer = {
             id: empId,
+            ...(months[0] ? { startDate: months[0] } : {}),
+            ...(months[1] && !isCurrent ? { endDate: months[1] } : {}),
             name: empName,
             location: '',
             startYear,
