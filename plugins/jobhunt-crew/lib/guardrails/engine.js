@@ -649,8 +649,9 @@ class GuardrailEngine {
 
     // 3. Dossier claim alignment (if dossier provided)
     if (dossier && Array.isArray(pkgOrJobRecord.claimsUsed)) {
+      const { claimHasConfirmMarker } = require('../honest-cv/dossier');
       const verifiedClaimIds = new Set(
-        (dossier.claims || []).filter(c => c.status === 'VERIFIED').map(c => c.id)
+        (dossier.claims || []).filter(c => c.status === 'VERIFIED' && c.pendingConfirmation !== true && !claimHasConfirmMarker(c)).map(c => c.id)
       );
       for (const claimId of pkgOrJobRecord.claimsUsed) {
         if (!verifiedClaimIds.has(claimId)) {

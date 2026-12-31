@@ -82,15 +82,18 @@ function loadSavedStories(workspace, bank) {
 }
 
 const SERVER_NAME = 'jobhunt-crew-mcp';
-const SERVER_VERSION = '0.7.0';
+const SERVER_VERSION = '0.8.0';
 const PROTOCOL_VERSION = '2024-11-05';
 // Versions this server can speak; echo the client's if listed, else fall back.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
+const { listCompactToolDefinitions, resolveCompactFacade } = require('./compact-profile');
 
 class McpServer {
   constructor(options = {}) {
     // Precedence: explicit option (the --workspace flag), CREW_WORKSPACE, then cwd.
     this.workspace = resolveWorkspace({ workspace: options.workspace }, { guard: false });
+    const rawProfile = String(options.profile || process.env.CREW_MCP_PROFILE || 'full').trim().toLowerCase();
+    this.profile = rawProfile === 'compact' ? 'compact' : 'full';
     // Hosts launch MCP servers from the plugin folder or the home directory; refuse to write .crew/ there.
     this.workspaceError = workspaceRefusal(this.workspace);
     this.crewDir = path.join(this.workspace, '.crew');
@@ -253,6 +256,7 @@ class McpServer {
         type: 'object',
         properties: {
           draft_path: { type: 'string', description: 'Path to draft text file, or inline text string' },
+          cover_letter_text: { type: 'string', description: 'Optional cover letter text for combined AST + CL verification' },
           dossier_path: { type: 'string', description: 'Optional path to candidate dossier JSON (defaults to <workspace>/dossier.json)' },
           job_id: { type: 'string', description: 'Optional vacancy ID' },
           company: { type: 'string', description: 'Optional target employer name (taken from job_id when omitted)' },
@@ -583,6 +587,11 @@ class McpServer {
           role_title: { type: 'string', description: 'Role title (required when job_id is absent)' },
           job_url: { type: 'string', description: 'Posting URL' },
           claims_used: { type: 'array', items: { type: 'string' }, description: 'Verified claim IDs cited in the pack' },
+          tailored_cv: { type: 'object', description: 'Optional canonical TailoredCvDocument JSON AST (verified before rendering)' },
+          cv_text: { type: 'string', description: 'Optional tailored CV markdown/text (parsed & verified before rendering)' },
+          stated_page_limit: { type: 'number', description: 'Optional explicit employer/posting page limit' },
+          destination: { type: 'string', description: 'Optional destination rule id (e.g. us-federal)' },
+          market: { type: 'string', description: 'Optional target market (us | eu | gcc)' },
           review_verdict: { type: 'object', description: 'Optional blind review result object to embed' },
           cover_letter_text: { type: 'string', description: 'Final cover letter text; re-verified here, then saved in the pack folder as CoverLetter_<slug>.docx unless a different file of that name exists (it is kept and the pack returns blocked)' }
         }
@@ -1178,6 +1187,12 @@ class McpServer {
       }
     }
 
+    if (canonicalType === 'DRAFT_GENERATED') {
+      if ((payload.cvText !== undefined && payload.cvText !== null && typeof payload.cvText !== 'string')
+        || (payload.clText !== undefined && payload.clText !== null && typeof payload.clText !== 'string')) {
+        throw new Error('GUARDRAIL_VIOLATION: DRAFT_GENERATED cvText and clText must be strings when provided.');
+      }
+    }
     if (canonicalType === 'PACKAGE_MARKED_READY') {
       if (payload.claimVerification && Array.isArray(payload.claimVerification.violations) && payload.claimVerification.violations.length > 0) {
         throw new Error('GUARDRAIL_VIOLATION: Package cannot be marked ready with unresolved claim violations');
@@ -1246,6 +1261,12 @@ class McpServer {
     const { PRIVILEGED_EVENTS } = require('../guardrails/readiness');
     if (PRIVILEGED_EVENTS.has(canonicalType)) {
       throw new Error(`GUARDRAIL_VIOLATION: Event "${canonicalType}" cannot be recorded directly via crew_record_event. Use its dedicated verified tool or human UI.`);
+    }
+    if (canonicalType === 'DRAFT_GENERATED') {
+      if ((payload.cvText !== undefined && payload.cvText !== null && typeof payload.cvText !== 'string')
+        || (payload.clText !== undefined && payload.clText !== null && typeof payload.clText !== 'string')) {
+        throw new Error('GUARDRAIL_VIOLATION: DRAFT_GENERATED cvText and clText must be strings when provided.');
+      }
     }
     if (canonicalType === 'PACKAGE_MARKED_READY') {
       const { assertApplicationReadyForPack } = require('../guardrails/readiness');
@@ -1542,13 +1563,68 @@ class McpServer {
     const snap = this.readSnapshot();
     const targetCompany = args.company ||
       (args.job_id && ((snap.jobs || {})[args.job_id] || {}).company) || undefined;
-    const result = ClaimVerifier.verifyDraft(dossier, draftText, { claimIds: claim_ids, targetCompany, allowAsk: args.allow_ask });
-    // Bind hash to registered application draft ONLY on strict non-overlapping match
-    // (never stamp combined CV+CL hash on CV-only verify, substring collision, or padded text).
     const regApp = args.job_id && snap.applications ? snap.applications[args.job_id] : null;
-    let draftHash = computeDraftHash(draftText, '');
-    if (regApp && regApp.draft && matchesRegisteredDraft(draftText, regApp.draft.cvText, regApp.draft.clText)) {
-      draftHash = getEffectiveDraftHash(regApp) || draftHash;
+    let parsedAst = null;
+    let envelopeCl = null;
+    if (typeof draftText === 'string' && draftText.trim().startsWith('{')) {
+      try {
+        const candidateJson = JSON.parse(draftText);
+        if (candidateJson && typeof candidateJson === 'object' && candidateJson.schemaVersion === '1.0') {
+          parsedAst = candidateJson;
+        } else if (candidateJson && typeof candidateJson === 'object' && candidateJson.tailoredCv && typeof candidateJson.tailoredCv === 'object' && candidateJson.tailoredCv.schemaVersion === '1.0') {
+          parsedAst = candidateJson.tailoredCv;
+          if (typeof candidateJson.clText === 'string' && candidateJson.clText.trim()) envelopeCl = candidateJson.clText;
+        }
+      } catch (_) {}
+    }
+    const combinedClText = (typeof args.cover_letter_text === 'string' && args.cover_letter_text.trim())
+      ? args.cover_letter_text
+      : envelopeCl;
+    let result;
+    let draftHash;
+    if (parsedAst) {
+      const { verifyTailoredCvDocument, computeCvDocumentHash } = require('../honest-cv/cv-document');
+      // Pass raw AST directly so [CONFIRM] / unconfirmed skills are preserved and rejected fail-closed.
+      const astRes = verifyTailoredCvDocument(parsedAst, dossier, { targetCompany, allowAsk: args.allow_ask, jobId: args.job_id || null });
+      const { safeDraftStr } = require('../guardrails/readiness');
+      const regClStr = regApp && regApp.draft ? safeDraftStr(regApp.draft.clText) : '';
+      const regCvStr = regApp && regApp.draft ? safeDraftStr(regApp.draft.cvText) : '';
+      const hasCl = regClStr.trim().length > 0;
+      const hasCvText = regCvStr.trim().length > 0;
+      if (combinedClText) {
+        const clRes = ClaimVerifier.verifyDraft(dossier, combinedClText, { claimIds: claim_ids, targetCompany, allowAsk: args.allow_ask });
+        const allViolations = [...(astRes.violations || []), ...(clRes.violations || [])];
+        result = {
+          passed: astRes.passed === true && clRes.passed === true,
+          violationsCount: allViolations.length,
+          violations: allViolations,
+          claimsUsed: astRes.claimsUsed || []
+        };
+        result.summary = { passed: result.passed, violationsCount: result.violationsCount, claimsUsed: result.claimsUsed };
+        if (regApp && regApp.draft && regApp.draft.tailoredCv && hasCl && !hasCvText
+          && computeCvDocumentHash(regApp.draft.tailoredCv) === computeCvDocumentHash(parsedAst)
+          && regClStr.trim() === combinedClText.trim()) {
+          draftHash = getEffectiveDraftHash(regApp) || computeDraftHash('', combinedClText, parsedAst);
+        } else {
+          draftHash = computeDraftHash('', combinedClText, parsedAst);
+        }
+      } else {
+        result = astRes;
+        result.summary = { passed: result.passed, violationsCount: result.violationsCount, claimsUsed: result.claimsUsed };
+        if (regApp && regApp.draft && regApp.draft.tailoredCv && !hasCl && !hasCvText && computeCvDocumentHash(regApp.draft.tailoredCv) === computeCvDocumentHash(parsedAst)) {
+          draftHash = getEffectiveDraftHash(regApp) || computeDraftHash('', '', parsedAst);
+        } else {
+          draftHash = computeDraftHash('', '', parsedAst);
+        }
+      }
+    } else {
+      result = ClaimVerifier.verifyDraft(dossier, draftText, { claimIds: claim_ids, targetCompany, allowAsk: args.allow_ask });
+      // Bind hash to registered application draft ONLY on strict non-overlapping match
+      // (never stamp combined CV+CL/AST hash on CV-only/CL-only verify, substring collision, or padded text).
+      draftHash = computeDraftHash(draftText, '');
+      if (regApp && regApp.draft && matchesRegisteredDraft(draftText, regApp.draft.cvText, regApp.draft.clText, regApp.draft.tailoredCv)) {
+        draftHash = getEffectiveDraftHash(regApp) || draftHash;
+      }
     }
 
     // With a job_id the verdict is recorded, bound to draftHash so apply packs and submit gate can verify parity.
@@ -1691,9 +1767,12 @@ class McpServer {
     }
     const ingest = args.ingest === true;
     const engine = new DiscoveryEngine({ workspaceDir: this.workspace });
-    const result = await engine.sweepAts(provider, target, typeof limit === 'number' ? { limit } : {});
+    const sweepOpts = (typeof limit === 'number' && limit > 0) ? { limit: Math.max(limit * 5, 100) } : {};
+    const result = await engine.sweepAts(provider, target, sweepOpts);
     const found = Array.isArray(result) ? result : (result && Array.isArray(result.jobs) ? result.jobs : []);
-    const capped = typeof limit === 'number' && limit > 0 ? found.slice(0, limit) : found;
+    const { filterClosedCandidates } = require('../discovery/bm25-funnel');
+    const openFound = filterClosedCandidates(found);
+    const capped = typeof limit === 'number' && limit > 0 ? openFound.slice(0, limit) : openFound;
 
     // Same dedup/ingest steps as the CLI `discover sweep` (lib/cli/commands/discover.js).
     const existingJobs = Object.values(this.readSnapshot().jobs || {});
@@ -1722,8 +1801,10 @@ class McpServer {
         compensation: cand.compensation,
         description: cand.description || cand.jdText || '',
         postedAt: cand.postedAt,
-        deadlineAt: cand.deadlineAt || cand.closingDate || cand.applicationDeadline || cand.deadline || undefined,
-        closingDate: cand.closingDate || cand.deadlineAt || cand.applicationDeadline || undefined,
+        deadlineAt: (() => { const { resolveEffectiveDeadline } = require('../discovery/eval-cache'); return resolveEffectiveDeadline(cand) || undefined; })(),
+        closingDate: (() => { const { resolveEffectiveDeadline } = require('../discovery/eval-cache'); return resolveEffectiveDeadline(cand) || undefined; })(),
+        deadline: cand.deadline || undefined,
+        applicationDeadline: cand.applicationDeadline || undefined,
         deadlineEvidence: cand.deadlineEvidence || undefined,
         postedAgeDays: cand.postedAt ? Math.max(0, Math.floor((Date.now() - new Date(cand.postedAt).getTime()) / 86400000)) : 0,
         rawPayload: cand.rawPayload
@@ -1878,22 +1959,79 @@ class McpServer {
         throw new Error(`GUARDRAIL_VIOLATION: cover_letter_text failed claim verification (${(check.violations || []).length} violations). Fix it, check it with crew_verify_draft, then build the pack.`);
       }
     }
+    const snapApp = job.id && snapshot.applications ? snapshot.applications[job.id] : null;
+    const snapDraft = snapApp && snapApp.draft ? snapApp.draft : null;
+    const callerSuppliedTailored = Boolean(args.tailored_cv && typeof args.tailored_cv === 'object');
+    const callerSuppliedCvText = Boolean(typeof args.cv_text === 'string' && args.cv_text.trim());
+    const tailoredCv = callerSuppliedTailored
+      ? args.tailored_cv
+      : (callerSuppliedCvText ? null : (snapDraft && snapDraft.tailoredCv ? snapDraft.tailoredCv : null));
+    const cvText = callerSuppliedCvText
+      ? args.cv_text
+      : (snapDraft && typeof snapDraft.cvText === 'string' ? snapDraft.cvText : '');
+    const claimsUsed = Array.isArray(args.claims_used)
+      ? args.claims_used
+      : (snapDraft && Array.isArray(snapDraft.claimsUsed) ? snapDraft.claimsUsed : []);
+
+    // Verify caller-supplied CV overrides fail-closed and check hash parity vs recorded draft
+    const {
+      parseDraftTextToCvDocument,
+      verifyTailoredCvDocument,
+      computeCvDocumentHash
+    } = require('../honest-cv/cv-document');
+    let overridesDifferFromSnap = false;
+    if (callerSuppliedTailored || callerSuppliedCvText) {
+      const overrideAst = callerSuppliedTailored
+        ? args.tailored_cv
+        : parseDraftTextToCvDocument(args.cv_text, dossier, { jobId: job.id || args.job_id || null });
+      const overrideCheck = verifyTailoredCvDocument(overrideAst, dossier, { targetCompany: job.company, jobId: job.id || args.job_id || null });
+      if (!overrideCheck.passed) {
+        throw new Error(`GUARDRAIL_VIOLATION: Supplied CV draft failed claim verification (${overrideCheck.violationsCount} violation(s)): ${(overrideCheck.violations[0] && overrideCheck.violations[0].message) || 'unverified claim'}`);
+      }
+      const sameAst = Boolean(callerSuppliedTailored && snapDraft && snapDraft.tailoredCv && computeCvDocumentHash(snapDraft.tailoredCv) === computeCvDocumentHash(args.tailored_cv));
+      const sameText = Boolean(callerSuppliedCvText && !callerSuppliedTailored && snapDraft && typeof snapDraft.cvText === 'string' && snapDraft.cvText.trim() === args.cv_text.trim());
+      if (!sameAst && !sameText) {
+        overridesDifferFromSnap = true;
+        blockers.push('Supplied CV draft differs from recorded verified/reviewed draftHash: re-run crew_verify_draft and crew_blind_review.');
+      }
+    }
+    let effectiveCoverLetterText = coverLetterText;
+    if (coverLetterText && snapDraft && typeof snapDraft.clText === 'string' && snapDraft.clText.trim() && snapDraft.clText.trim() !== coverLetterText.trim()) {
+      overridesDifferFromSnap = true;
+      blockers.push('Supplied cover_letter_text differs from recorded verified/reviewed draft: re-run crew_verify_draft and crew_blind_review.');
+    } else if (!coverLetterText && snapDraft && typeof snapDraft.clText === 'string' && snapDraft.clText.trim()) {
+      // Only enforce cover-letter disk parity when the registered draft itself contains a non-empty clText.
+      const clCheck = ClaimVerifier.verifyDraft(dossier, snapDraft.clText, { targetCompany: job.company });
+      if (clCheck.passed === true) {
+        effectiveCoverLetterText = snapDraft.clText;
+      } else {
+        blockers.push('Registered cover letter failed claim verification against current dossier: re-run crew_verify_draft and update cover letter.');
+      }
+    }
+
     const written = ApplyPackGenerator.writeApplyPack(this.workspace, job.company, job.title, {
       jobId: job.id || args.job_id || null,
       jobUrl: job.url,
       matchScore: typeof job.score === 'number' ? job.score : undefined,
-      claimsUsed: Array.isArray(args.claims_used) ? args.claims_used : [],
+      claimsUsed,
+      tailoredCv,
+      cvText,
+      draftHash: overridesDifferFromSnap ? undefined : (snapDraft && snapDraft.draftHash ? snapDraft.draftHash : undefined),
+      ...(args.stated_page_limit !== undefined ? { statedPageLimit: args.stated_page_limit } : {}),
+      ...(args.destination ? { destination: args.destination } : {}),
+      ...(args.market ? { market: args.market } : {}),
       reviewVerdict: this.packReviewVerdict(args.review_verdict, recorded.reviewVerdict),
-      verification: recorded.verification,
-      coverLetterText,
+      verification: overridesDifferFromSnap ? null : recorded.verification,
+      coverLetterText: effectiveCoverLetterText,
       blockers,
       screeningAnswers,
       preFillPlan
     });
+    const finalBlockers = Array.isArray(written.blockers) ? written.blockers : blockers;
     return {
-      // "blocked" while a check is missing or a cover letter was not saved; a job already marked ready is not blocked by missing checks.
-      status: blockers.length ? 'blocked' : 'ready-to-submit',
-      blockers,
+      // "blocked" while a check is missing, draft differs, page limit exceeded, or no CV was saved.
+      status: finalBlockers.length ? 'blocked' : 'ready-to-submit',
+      blockers: finalBlockers,
       slug: written.slug,
       filePath: written.filePath,
       relativePath: written.relativePath,
@@ -2126,13 +2264,51 @@ class McpServer {
       ? await verifyPostingLiveness(job.url)
       : null;
 
-    const report = evaluateRole({
-      job,
-      dossier: evalDossier,
-      preferences: args.preferences || dossier.preferences,
-      historyEvents,
-      liveness
-    });
+    const { EvalCache, computeEvalCacheKey, computeEvalProfileDigest, computeDeadlineBucket, extractCompactJd, resolveEffectiveDeadline, TokenBudgetTracker } = require('../discovery/eval-cache');
+    const isLiveCheck = Boolean(args.check_live === true || liveness);
+    const cache = isLiveCheck ? null : new EvalCache(this.workspace);
+    const profileDigest = computeEvalProfileDigest(evalDossier, historyEvents);
+    const prefsDigest = crypto.createHash('sha256').update(JSON.stringify(args.preferences || dossier.preferences || {})).digest('hex').slice(0, 16);
+    const tracker = new TokenBudgetTracker(args.max_budget_usd !== undefined ? { maxUsd: Number(args.max_budget_usd) } : {});
+    const compact = extractCompactJd({ title: job.title, company: job.company, location: job.location, description: rawJd });
+    const anyDeadline = resolveEffectiveDeadline(job);
+    const jobIdentity = {
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      url: job.url,
+      salary: job.salary ?? null,
+      salaryMin: job.salaryMin ?? null,
+      salaryMax: job.salaryMax ?? null,
+      salaryCurrency: job.salaryCurrency ?? null,
+      compensation: job.compensation ?? null,
+      remoteStatus: job.remoteStatus ?? null,
+      deadlineAt: job.deadlineAt ?? null,
+      closingDate: job.closingDate ?? null,
+      applicationDeadline: job.applicationDeadline ?? null,
+      deadline: job.deadline ?? null,
+      deadlineBucket: computeDeadlineBucket(anyDeadline)
+    };
+    const { key: cacheKey, jdHash } = computeEvalCacheKey({ jdText: rawJd, jobIdentity, profileDigest, prefsDigest, rubricVersion: 'v0.8', modelVersion: 'deterministic' });
+    const skipCache = Boolean(args.no_cache === true || isLiveCheck);
+    const cached = (skipCache || !cache) ? null : cache.get(cacheKey);
+    tracker.record({ stage: 'evaluate', cacheHit: Boolean(cached && cached.value), inputTokens: 0, outputTokens: 0, usd: 0 });
+    const report = (cached && cached.value)
+      ? cached.value
+      : (() => {
+          const computed = evaluateRole({
+            job,
+            dossier: evalDossier,
+            preferences: args.preferences || dossier.preferences,
+            historyEvents,
+            liveness
+          });
+          if (!isLiveCheck && cache) {
+            cache.set(cacheKey, computed);
+            try { cache.save(); } catch (_) {}
+          }
+          return computed;
+        })();
     // Fence/neutralize JD lines echoed inside sections.B and sections.E on MCP egress
     const safeReport = {
       ...report,
@@ -2451,6 +2627,11 @@ class McpServer {
           return McpServer._result(id, {});
 
         case 'tools/list':
+          if (this.profile === 'compact') {
+            return McpServer._result(id, {
+              tools: listCompactToolDefinitions()
+            });
+          }
           return McpServer._result(id, {
             tools: Array.from(this.tools.values()).map(t => ({
               name: t.name,
@@ -2463,11 +2644,30 @@ class McpServer {
           if (!params || !params.name) {
             return McpServer._error(id, -32602, 'Invalid params: "name" required');
           }
-          if (!this.tools.has(params.name)) {
-            return McpServer._error(id, -32601, `Tool not found: ${params.name}`);
+          let dispatchName = params.name;
+          let dispatchArgs = params.arguments;
+          if (!this.tools.has(dispatchName)) {
+            let resolvedFacade = null;
+            try {
+              resolvedFacade = resolveCompactFacade(dispatchName, params.arguments);
+            } catch (facadeErr) {
+              return McpServer._error(id, facadeErr.code || -32602, facadeErr.message);
+            }
+            if (!resolvedFacade) {
+              return McpServer._error(id, -32601, `Tool not found: ${params.name}`);
+            }
+            if (resolvedFacade.targetTool === '__turbo_status__') {
+              const { detectTurboCapabilities } = require('../turbo/loader');
+              return McpServer._result(id, {
+                content: [{ type: 'text', text: JSON.stringify(detectTurboCapabilities(), null, 2) }],
+                isError: false
+              });
+            }
+            dispatchName = resolvedFacade.targetTool;
+            dispatchArgs = resolvedFacade.args;
           }
           try {
-            const rawResult = await this.callTool(params.name, params.arguments);
+            const rawResult = await this.callTool(dispatchName, dispatchArgs);
             return McpServer._result(id, {
               content: [{ type: 'text', text: typeof rawResult === 'string' ? rawResult : JSON.stringify(rawResult, null, 2) }],
               isError: false

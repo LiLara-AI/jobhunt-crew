@@ -76,7 +76,7 @@ class BaseAtsAdapter {
       ? requestOptions.maxBytes
       : DEFAULT_MAX_RESPONSE_BYTES;
     const headers = {
-      'User-Agent': 'JobHuntCrew/0.5.0 (Job Discovery Engine)',
+      'User-Agent': 'JobHuntCrew/0.8.0 (Job Discovery Engine)',
       'Accept': 'application/json, text/plain, */*',
       ...(requestOptions.headers || {})
     };
@@ -183,6 +183,19 @@ class BaseAtsAdapter {
   }
 
   /**
+   * Fetches and parses a JSON endpoint using fetchWithRetry(), throwing on HTTP/network failure.
+   */
+  async fetchJson(url, options = {}) {
+    const res = await this.fetchWithRetry(url, options);
+    if (!res || res.success === false) {
+      const err = new Error(`ATS fetch failed for ${this.source} (${(res && res.statusCode) || 'network'}): ${(res && (res.error || res.message)) || 'request failed'}`);
+      if (res && res.statusCode) err.statusCode = res.statusCode;
+      throw err;
+    }
+    return res.data;
+  }
+
+  /**
    * Classifies remote arrangement from title, location, or explicit flag.
    *
    * @param {string} text - Title or location string
@@ -232,6 +245,11 @@ class BaseAtsAdapter {
       department: params.department !== undefined ? params.department : null,
       compensation: params.compensation !== undefined ? params.compensation : null,
       postedAt: BaseAtsAdapter.safeIsoDate(params.postedAt),
+      ...(params.description && String(params.description).trim() ? { description: String(params.description).trim() } : {}),
+      ...(params.deadlineAt ? { deadlineAt: BaseAtsAdapter.safeIsoDate(params.deadlineAt) } : {}),
+      ...(params.status !== undefined && params.status !== null && String(params.status).trim() !== '' ? { status: String(params.status).trim() } : {}),
+      ...(typeof params.isOpen === 'boolean' ? { isOpen: params.isOpen } : {}),
+      ...(params.explicitlyClosed === true ? { explicitlyClosed: true } : {}),
       rawPayload: params.rawPayload && typeof params.rawPayload === 'object' ? params.rawPayload : {},
       source
     };

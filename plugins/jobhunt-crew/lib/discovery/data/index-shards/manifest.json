@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "version": "0.8.0",
+  "generatedAt": "2026-12-31T00:00:00.000Z",
+  "totalCompanies": 137,
+  "gccCompanies": 33,
+  "shards": [
+    {
+      "file": "companies-eu.json.gz",
+      "region": "eu",
+      "count": 19,
+      "bytes": 583,
+      "sha256": "ff15494133e2074b080897a68360b7d7e72d907a57b110831bd5950976b03b9c"
+    },
+    {
+      "file": "companies-gcc.json.gz",
+      "region": "gcc",
+      "count": 33,
+      "bytes": 915,
+      "sha256": "d9acee7998b2dabd47939f35aad680f28cba019d7242a2ddc7862795f7f96a32"
+    },
+    {
+      "file": "companies-global.json.gz",
+      "region": "global",
+      "count": 16,
+      "bytes": 524,
+      "sha256": "3166abd055ecb76d5a7d5c9c72b1e0074156b600dacaddf803c52064fbc867b9"
+    },
+    {
+      "file": "companies-us.json.gz",
+      "region": "us",
+      "count": 69,
+      "bytes": 1439,
+      "sha256": "133c2abbce521a45153ae3e58ae1260e25d6965bd3f2972bfada605d79a75d4a"
+    }
+  ],
+  "signature": "hy6Y4+CnmMkdPPVzZ47+DZ2Ap+FOmJc0DBSVE+RQiKVB6Kvjg1wnD8ESrwTmWi3KFhkWd7yy+vEd6yZL3bDdAw=="
+}

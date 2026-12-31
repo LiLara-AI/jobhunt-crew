@@ -15,6 +15,8 @@ const { EventLedger } = require('../ledger/ledger');
 const { generateCareerInsights } = require('../operational/career-intelligence');
 const { loadGlobalBoards } = require('../discovery/portal-discovery');
 const { readWorkspaceSettings } = require('../utils/workspace-settings');
+const { isConfirmedCandidateField } = require('../honest-cv/verify-claims');
+const { hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('../honest-cv/dossier');
 
 /**
  * Validates that an HTML string contains zero remote asset URLs or CDN links.
@@ -172,7 +174,7 @@ function computeDashboardExtras(snapshot, dossier) {
     profileSync: {
       dossierPresent: Boolean(dossier),
       updatedAt: (dossier && dossier.updatedAt) || null,
-      candidateTitle: (dossier && dossier.candidate && dossier.candidate.currentTitle) || '',
+      candidateTitle: (dossier && dossier.candidate && isCandidateTitleConfirmed(dossier.candidate)) ? dossier.candidate.currentTitle : '',
       employerCount: dossier && Array.isArray(dossier.employers) ? dossier.employers.length : 0,
       claimsTotal: claims.length,
       claimsVerified: verifiedClaims,
@@ -185,6 +187,15 @@ function computeDashboardExtras(snapshot, dossier) {
     agentCharter: AGENT_CHARTER.map(agent => ({ ...agent })),
     globalCoverage: computeGlobalCoverage()
   };
+}
+
+function isCandidateTitleConfirmed(cand) {
+  if (!cand || !cand.currentTitle || cand.pendingConfirmation === true) return false;
+  if (/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(cand.currentTitle))) return false;
+  for (const key of TITLE_STATUS_KEYS) {
+    if (cand[key] !== undefined && String(cand[key]).trim().toUpperCase() !== 'VERIFIED') return false;
+  }
+  return true;
 }
 
 function loadDossierForWorkspace(workspaceDir) {
@@ -210,33 +221,28 @@ function publicDossierView(dossier, options = {}) {
     if (!c || typeof c !== 'object') return false;
     if (c.pendingConfirmation === true) return false;
     if (c.status !== 'VERIFIED') return false;
+    if (claimHasConfirmMarker(c)) return false;
     const rawVis = c.visibility !== undefined && c.visibility !== null ? String(c.visibility).trim().toLowerCase() : 'public';
     const vis = rawVis || 'public';
     if (vis === 'hidden') return false;
     if (vis === 'ask' && !allowAsk.has(String(c.id || '').replace(/^\[|\]$/g, '').trim())) return false;
     if (vis !== 'public' && vis !== 'ask') return false;
     return true;
-  });
+  }).map(c => (Array.isArray(c.tools) ? { ...c, tools: c.tools.filter(t => !hasConfirmMarker(t)) } : c));
   const confirmedEmployers = (Array.isArray(dossier.employers) ? dossier.employers : []).filter(e => {
     if (!e || typeof e !== 'object') return false;
     if (e.pendingConfirmation === true) return false;
     if (e.status !== undefined && String(e.status).trim().toUpperCase() !== 'VERIFIED') return false;
-    return true;
+    return !hasConfirmMarker(e);
   });
   const cand = dossier.candidate || {};
-  const titleConfirmed = Boolean(
-    cand.currentTitle &&
-    cand.pendingConfirmation !== true &&
-    (cand.titleStatus === undefined || String(cand.titleStatus).trim().toUpperCase() === 'VERIFIED') &&
-    (cand.labelStatus === undefined || String(cand.labelStatus).trim().toUpperCase() === 'VERIFIED') &&
-    !/\[CONFIRM\]/i.test(String(cand.currentTitle))
-  );
+  const titleConfirmed = isCandidateTitleConfirmed(cand);
   return {
     schemaVersion: dossier.schemaVersion || '1.0.0',
     updatedAt: dossier.updatedAt || null,
     candidate: {
       currentTitle: titleConfirmed ? cand.currentTitle : '',
-      location: cand.location || ''
+      location: isConfirmedCandidateField(cand, cand.location, 'locationStatus') ? cand.location : ''
     },
     employers: confirmedEmployers,
     claims: filteredClaims,

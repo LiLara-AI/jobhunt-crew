@@ -251,8 +251,8 @@ test('LaTeX renderer escapes injections, drops unsafe URLs, enforces CONFIRM qua
   assert.ok(arTex.includes('\\setmainlanguage{arabic}'));
 });
 
-test('exportDocumentsWithCache supports 6th format tex with RENDERER_VERSION jhc-renderer-v5', () => {
-  assert.equal(RENDERER_VERSION, 'jhc-renderer-v5');
+test('exportDocumentsWithCache supports 6th format tex with RENDERER_VERSION jhc-renderer-v6', () => {
+  assert.equal(RENDERER_VERSION, 'jhc-renderer-v6');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-v050-tex-'));
   try {
     const res = exportDocumentsWithCache({

@@ -504,7 +504,7 @@ Handles applications to several openings at the same employer with one convergen
     // 5. Engine runtime so a standalone bundle (zip upload, no repo clone) runs.
     //    claude.ai's validator rejects a top-level bin/ ("may not ship bin/
     //    executables"), so the entry scripts ship as cli/ in this bundle only.
-    const dirMap = { bin: BUNDLE_CLI_DIR, lib: 'lib', templates: 'templates' };
+    const dirMap = { bin: BUNDLE_CLI_DIR, lib: 'lib', templates: 'templates', assets: 'assets' };
     for (const [from, to] of Object.entries(dirMap)) {
       this._copyDirRecursive(path.join(this.workspaceDir, from), path.join(this.outDir, to));
     }

@@ -49,7 +49,8 @@ function scanClosingSoonAlerts(snapshot, windowHours = 48, referenceTime = Date.
     const app = job.id && apps[job.id];
     if (app && (app.status === 'submitted' || app.confirmedByHuman === true)) continue;
 
-    const deadline = job.deadlineAt || job.closingDate || job.applicationDeadline || job.deadline;
+    const { resolveEffectiveDeadline } = require('../discovery/eval-cache');
+    const deadline = resolveEffectiveDeadline(job);
     if (!deadline) continue;
 
     const deadlineMs = parseExplicitDeadlineMs(deadline);

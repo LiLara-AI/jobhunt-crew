@@ -1,0 +1,19 @@
+SIL Open Font License 1.1 (OFL-1.1) — Bundled Web Fonts
+
+The font files in this directory are distributed under the SIL Open Font License, Version 1.1:
+  - Inter (Regular, SemiBold, Bold) — Copyright (c) The Inter Project Authors (https://github.com/rsms/inter)
+  - Source Serif 4 (Regular, Bold) — Copyright (c) Adobe (https://github.com/adobe-fonts/source-serif)
+  - IBM Plex Sans Arabic (Regular, SemiBold, Bold) — Copyright (c) IBM Corp. (https://github.com/IBM/plex)
+
+Full license text: https://openfontlicense.org/open-font-license-official-text/
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the Font
+Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and
+unmodified copies of the Font Software, subject to the conditions of the SIL Open Font
+License, Version 1.1:
+1. Neither the Font Software nor any of its individual components may be sold by itself.
+2. Original or modified versions must remain under the SIL Open Font License 1.1.
+3. No Reserved Font Name may be used by any Modified Version without explicit permission.
+4. The above copyright notice and this permission notice shall be included in all copies.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.

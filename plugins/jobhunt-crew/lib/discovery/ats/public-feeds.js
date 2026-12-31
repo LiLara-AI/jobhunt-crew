@@ -172,6 +172,7 @@ function stripTagsLinear(raw) {
       }
 
       if (j < len && isHtmlWhitespace(src[j]) && scanBudget > 0) {
+        const attrStart = j;
         let quote = null;
         let hasAttrEquals = false;
         let selfClosing = false;
@@ -227,7 +228,10 @@ function stripTagsLinear(raw) {
           noMoreGt = true;
           break;
         }
-        if (!aborted && closedAt !== -1 && (hasAttrEquals || selfClosing || KNOWN_HTML_TAGS.has(tagName))) {
+        const innerAttr = closedAt !== -1 ? src.slice(attrStart, closedAt - (selfClosing ? 2 : 1)).trim() : '';
+        const HTML_ATTR_UNIT = '(?:[a-z][a-z0-9_.:-]*\\s*=\\s*(?:"[^"]*"|\'[^\']*\'|https?:[^\\s"\'<>`]+|[^\\s"\'=<>`]+)|(?:hidden|disabled|checked|selected|readonly|open|required|multiple|reversed|nowrap|scope|download|controls|itemscope|novalidate|async|defer|loop|muted|autoplay|playsinline)(?=$|[\\s/]))';
+        const validAttrs = innerAttr === '' || new RegExp(`^${HTML_ATTR_UNIT}(?:\\s+${HTML_ATTR_UNIT})*$`, 'i').test(innerAttr);
+        if (!aborted && closedAt !== -1 && validAttrs) {
           flushSkip(i, closedAt);
           continue;
         }

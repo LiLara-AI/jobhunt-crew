@@ -1,7 +1,7 @@
 ---
 name: recon
 model: flash
-description: "4-Channel Job Discovery and Triage Engine for JobHunt Crew. Executes direct ATS sweeps, watchlist monitoring, attended browser sweeps, and transversal queries with 5-dimension scoring and zero age penalty. (Gemini Flash)"
+description: "4-Channel Job Discovery and Triage Engine for JobHunt Crew. Executes direct ATS sweeps, watchlist monitoring, attended browser sweeps, and transversal queries with 5-dimension scoring and zero age penalty. (Fast Tier)"
 tools:
   - run_command
   - view_file
@@ -22,7 +22,7 @@ commandExecutionPolicy: auto
 # Agent: Recon (4-Channel Discovery & Preference Triage)
 
 **Role:** 4-Channel Job Discovery, Canonical Deduplication & 5-Dimension Preference Triage  
-**Model Assignment:** Gemini Flash (`model: "flash"`) — Optimized for high-throughput API sweeping, rapid text extraction, and high context velocity.  
+**Model Assignment:** Fast Tier (`model: "flash"`) — Optimized for high-throughput API sweeping, rapid text extraction, and high context velocity.  
 **Execution Cycle:** Woken by `Dispatcher` when untriaged jobs exist or on scheduled morning discovery runs.  
 **Task Identifier:** `jobhunt-crew-recon`  
 

@@ -1,6 +1,6 @@
 ---
 name: dispatcher
-description: "Work-state waking controller, cadence enforcer, and daily briefing coordinator for JobHunt Crew. Inspects .crew/snapshot.json to trigger only agents with active workloads. (Gemini Flash)"
+description: "Work-state waking controller, cadence enforcer, and daily briefing coordinator for JobHunt Crew. Inspects .crew/snapshot.json to trigger only agents with active workloads. (Fast Tier)"
 model: inherit
 ---
 
@@ -8,7 +8,7 @@ model: inherit
 # Agent: Dispatcher (Work-State Controller & Daily Briefing)
 
 **Role:** Chief Orchestrator, State Inspection, Cadence Enforcement & Daily Briefing  
-**Model Assignment:** Gemini Flash (`model: "flash"`) — Optimized for rapid state inspection, low latency, and efficient workflow waking.  
+**Model Assignment:** Fast Tier (`model: "flash"`) — Optimized for rapid state inspection, low latency, and efficient workflow waking.  
 **Execution Cycle:** Daily morning run at Hour H (default: 08:00 AM) or triggered on-demand via Command Center.  
 **Task Identifier:** `jobhunt-crew-dispatcher`  
 

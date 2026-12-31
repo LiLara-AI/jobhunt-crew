@@ -57,11 +57,16 @@ suite.test('Audit catches intentional candidate profile leaks in reviewer contex
     content: 'Contact: Dr. Morgan Vance at morgan.vance@example.org. Verified by [CLM-001]. Minimum base 45000.'
   };
 
-  const payload = BlindReviewContextBuilder.buildReviewPayload(jd, leakyDraft);
+  const payload = { mode: 'standard', jobDescription: jd, draft: { documentType: 'cv', content: leakyDraft.content } };
   const audit = BlindReviewContextBuilder.auditIsolation(payload, dossier);
 
   assert.equal(audit.isolated, false);
   assert.greaterThan(audit.leaks.length, 2);
+
+  // Also confirm buildReviewPayload unconditionally scrubs generic email/claim tags even with no dossier
+  const scrubbedPayload = BlindReviewContextBuilder.buildReviewPayload(jd, leakyDraft);
+  assert.equal(scrubbedPayload.draft.content.includes('morgan.vance@example.org'), false);
+  assert.equal(scrubbedPayload.draft.content.includes('CLM-001'), false);
 });
 
 module.exports = suite;

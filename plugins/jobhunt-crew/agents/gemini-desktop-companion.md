@@ -1,6 +1,6 @@
 ---
 name: gemini-desktop-companion
-description: "Gemini Desktop companion for JobHunt Crew. Reviews the local snapshot, drafts claim-tagged materials, and writes proposals to inbox/proposals for the core engine to validate. Never submits applications. (Gemini Flash)"
+description: "Gemini Desktop companion for JobHunt Crew. Reviews the local snapshot, drafts claim-tagged materials, and writes proposals to inbox/proposals for the core engine to validate. Never submits applications. (Fast Tier)"
 model: inherit
 ---
 

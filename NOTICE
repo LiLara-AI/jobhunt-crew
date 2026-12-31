@@ -62,6 +62,10 @@ or reference the following permissively licensed libraries and frameworks:
 * OpenXML & Document Processing Libraries (if packaged)
   License: MIT / Apache-2.0 Licenses
 
+* Bundled OFL Fonts (assets/fonts/)
+  - Inter, Source Serif 4, and IBM Plex Sans Arabic
+  License: SIL Open Font License 1.1 (assets/fonts/OFL.txt)
+
 ========================================================================
 4. Zero Personal Identifiable Information (PII) Commitment
 ========================================================================

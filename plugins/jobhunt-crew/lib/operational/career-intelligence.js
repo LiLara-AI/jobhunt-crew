@@ -18,6 +18,7 @@
 
 const { convertSalary } = require('../discovery/portal-discovery');
 const { canonicalizeEventName } = require('../guardrails/engine');
+const { resolveSkillQuarantine } = require('../honest-cv/dossier');
 
 const MIN_COHORT_N = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -512,20 +513,13 @@ function analyzeSalaryGap(dossier = {}, snapshot = {}, events = [], options = {}
 function getVerifiedSkillSet(dossier = {}) {
   const verified = new Set();
   if (!dossier || typeof dossier !== 'object') return verified;
-  if (dossier.skillsPendingConfirmation === true) return verified;
-  if (dossier.skillsStatus !== undefined && String(dossier.skillsStatus).trim().toUpperCase() !== 'VERIFIED') return verified;
-
-  const rawSkills = Array.isArray(dossier.skills) ? dossier.skills : Object.values(dossier.skills || {}).flat();
-  for (const item of rawSkills) {
-    if (!item) continue;
-    if (typeof item === 'object') {
-      if (item.pendingConfirmation === true) continue;
-      if (item.status !== undefined && String(item.status).trim().toUpperCase() !== 'VERIFIED') continue;
-      if (item.name) verified.add(String(item.name).trim().toLowerCase());
-    } else {
-      const s = String(item).trim();
-      if (/\[CONFIRM\]/i.test(s)) continue;
-      verified.add(s.toLowerCase());
+  const sq = resolveSkillQuarantine(dossier);
+  if (!sq.allBlocked) {
+    const rawSkills = Array.isArray(dossier.skills) ? dossier.skills : Object.values(dossier.skills || {}).flat();
+    for (const item of rawSkills) {
+      if (!sq.isSkillItemAllowed(item)) continue;
+      const nm = sq.getSkillName(item).toLowerCase();
+      if (nm) verified.add(nm);
     }
   }
   const claims = Array.isArray(dossier.claims) ? dossier.claims : [];

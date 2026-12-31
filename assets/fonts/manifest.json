@@ -1,0 +1,42 @@
+{
+  "license": "SIL Open Font License 1.1",
+  "sources": [
+    "@fontsource/inter",
+    "@fontsource/source-serif-4",
+    "@fontsource/ibm-plex-sans-arabic"
+  ],
+  "files": {
+    "IBMPlexSansArabic-Bold.woff2": {
+      "bytes": 44092,
+      "sha256": "172453d45ea51a5ed17606818670e79a018d8bc4c8fc03bd43075beacff9ba38"
+    },
+    "IBMPlexSansArabic-Regular.woff2": {
+      "bytes": 42880,
+      "sha256": "bddd926d02ede39b617370cc9964c682cb510fab54f8a7c603d05900fffb15c0"
+    },
+    "IBMPlexSansArabic-SemiBold.woff2": {
+      "bytes": 45732,
+      "sha256": "aaaf340ed20973543cc0994563b50a23de590d1d58e7b8c6a51438b8cab1c561"
+    },
+    "Inter-Bold.woff2": {
+      "bytes": 24352,
+      "sha256": "aac638f7503cebb084ec494cf00f75f7d8260d50c2f4e7820bccabba09626a3a"
+    },
+    "Inter-Regular.woff2": {
+      "bytes": 23692,
+      "sha256": "dd05e326cf8eac3b55acecf29c842ed73e6e6dd06491cf47f7e8800680ab3e33"
+    },
+    "Inter-SemiBold.woff2": {
+      "bytes": 24304,
+      "sha256": "62553d159189834af73c9a6264704be5b2bee9a08da66a14768d8e5c6ffd2cdb"
+    },
+    "SourceSerif4-Bold.woff2": {
+      "bytes": 21780,
+      "sha256": "3792b789b910f2580d9316b9616cf022b4849ae25f7ba4c0ae724a9065569ed9"
+    },
+    "SourceSerif4-Regular.woff2": {
+      "bytes": 20044,
+      "sha256": "5e7fda9cec061fcef363f78ccd099988e89683633a3ed46bf0bfb460e7246a2c"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0",
+  "limits": [
+    {
+      "id": "us-federal",
+      "label": "US Federal / USAJOBS",
+      "hardMaxPages": 2,
+      "sourceUrl": "https://www.opm.gov/policy-data-oversight/hiring-information/merit-hiring-plan-resources/agency-guidance-on-the-two-page-limit-on-resume-length.pdf",
+      "verifiedAt": "2026-12-31",
+      "notes": "Two-page hard cap for covered Title 5 / USAJOBS federal announcements unless an announcement explicitly authorizes an alternate long-form document."
+    }
+  ]
+}

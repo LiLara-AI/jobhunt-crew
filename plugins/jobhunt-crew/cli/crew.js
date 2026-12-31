@@ -32,6 +32,7 @@ const { runInit, runDoctor, runAlerts, runRetro, runMcp, runUi, runExport } = re
 const { runDemo } = require('../lib/cli/commands/demo');
 const { runReply, runLiveness, runMultiVacancy, runLinkedIn, runAnswers, runHealth, runJdDiff, runPrivacy } = require('../lib/cli/commands/v060');
 const { runSkillProof, runStoryProvenance, runIntel, runRoleClarity, runJdSimilarity, runDiscoverCoverage } = require('../lib/cli/commands/v070');
+const { runTurbo, runDiscoverIndex, runDiscoverBenchmark, runCvV080 } = require('../lib/cli/commands/v080');
 
 function showHelp() {
   console.log(`JobHunt Crew CLI (v${VERSION})
@@ -525,6 +526,22 @@ async function main() {
         process.exitCode = await runDiscoverCoverage(restArgs);
         break;
 
+      case 'turbo': {
+        const { positional, flags } = parseArgs(restArgs);
+        await runTurbo(positional, flags);
+        break;
+      }
+
+      case 'index': {
+        const { positional, flags } = parseArgs(restArgs);
+        await runDiscoverIndex(positional, flags);
+        break;
+      }
+
+      case 'benchmark':
+        await runDiscoverBenchmark();
+        break;
+
       default:
         console.error(`Unknown command: ${command}`);
         showHelp();
@@ -593,5 +610,9 @@ module.exports = {
   runIntel,
   runRoleClarity,
   runJdSimilarity,
-  runDiscoverCoverage
+  runDiscoverCoverage,
+  runTurbo,
+  runDiscoverIndex,
+  runDiscoverBenchmark,
+  runCvV080
 };

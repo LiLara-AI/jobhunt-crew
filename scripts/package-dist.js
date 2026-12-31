@@ -324,6 +324,7 @@ function collectWorkspaceFiles(baseDir, targets, exclusions = GLOBAL_EXCLUSION_P
 const ENGINE_TARGETS = [
   'bin',
   'lib',
+  'assets',
   'agents',
   'skills',
   'rules',

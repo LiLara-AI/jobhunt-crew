@@ -11,6 +11,238 @@
  * Zero external dependencies. Uses Node.js standard runtime.
  */
 
+// Every status flag that can put the candidate's current title on hold.
+const TITLE_STATUS_KEYS = ['labelStatus', 'titleStatus', 'currentTitleStatus', 'headlineStatus'];
+
+// Tools and skills are quarantined item by item; the other two are internal notes that never leave the dossier.
+const CLAIM_MARKER_EXEMPT_KEYS = new Set(['tools', 'skills', 'technologies', 'clarificationPrompt', 'evidence']);
+
+/** True when a [CONFIRM] marker appears anywhere inside a string, array, or nested record. */
+function hasConfirmMarker(value) {
+  if (typeof value === 'string') return /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(value);
+  if (!value || typeof value !== 'object') return false;
+  return Object.values(value).some(hasConfirmMarker);
+}
+
+/** True when any factual field of a claim (text, statement, summary, role, metrics, ...) carries a [CONFIRM] marker. */
+function claimHasConfirmMarker(claim) {
+  if (!claim || typeof claim !== 'object') return hasConfirmMarker(claim);
+  return Object.entries(claim).some(([key, value]) => !CLAIM_MARKER_EXEMPT_KEYS.has(key) && hasConfirmMarker(value));
+}
+
+/** Renders a string metric ("28%") or a structured metric ({ type, value, unit }) as text. */
+function metricToText(metric) {
+  if (!metric || typeof metric !== 'object') return String(metric === null || metric === undefined ? '' : metric);
+  return [metric.value, metric.unit].filter(v => v !== undefined && v !== null && v !== '').join(' ').trim();
+}
+
+/** Shows a value with its [CONFIRM] marker when only a status flag holds it, so the flag survives a Markdown round trip. */
+function held(record, value, ...statusKeys) {
+  const flagged = record.pendingConfirmation === true
+    || statusKeys.some(k => record[k] !== undefined && String(record[k] === null ? '' : record[k]).trim().toUpperCase() !== 'VERIFIED');
+  return value && flagged && !hasConfirmMarker(value) ? `${value} [CONFIRM]` : value;
+}
+
+/** Reads a claim-status cell. Only an explicit VERIFIED counts; UNVERIFIED, PENDING, NOT VERIFIED and blanks stay gated. */
+function parseClaimStatusCell(cell) {
+  return /^[\s✅✔☑\uFE0F*_`]*VERIFIED[\s*_`.]*$/iu.test(String(cell || '')) ? 'VERIFIED' : 'CONFIRM';
+}
+
+// "# Skills", "### Skills" or a plain "SKILLS" line starts a section; "# Jordan Patel" and "### Head of Education — Acme" do not.
+const SECTION_WORDS_SRC = '(?:(?:work|professional|technical|tech|core|key|career|employment|programming|spoken)\\s+)?(?:summary|profile|objective|experience|employment|history|education|skills|languages|technologies|frameworks|stack|competenc(?:y|ies)|expertise|certifications?|licen[cs]es?|academic\\s+background|tools|contact)(?:\\s*(?:&|and|/)\\s*[a-z]+)?';
+const NAMED_SECTION_RE = new RegExp(`^\\s*#{1,3}\\s+(?:\\[CONFIRM\\]\\s*)?${SECTION_WORDS_SRC}\\s*:?\\s*(?:\\[CONFIRM\\])?\\s*:?\\s*$`, 'i');
+const PLAIN_SECTION_RE = new RegExp(`^\\s*(${SECTION_WORDS_SRC})\\s*:?\\s*(\\[CONFIRM\\])?\\s*:?\\s*$`, 'i');
+
+const WORK_SECTION_RE = /summary|profile|objective|about|experience|employment|history|contact|authori[sz]ation|verif|appendix|target/i;
+const RECORD_SECTION_RE = /education|academic|degree|certif|licen/i;
+// Headings the parsers do not know are recognised by being made of heading words only: "Earlier volunteer roles"
+const HEADING_NOUN_RE = /^(?:experiences?|roles|jobs|positions|employment|history|engagements|volunteering|internships|secondments|placements|fellowships|apprenticeships|residencies|assignments|appointments|committees|ventures|projects|involvement|activities|extracurriculars?|awards|honou?rs|achievements|accomplishments|hobbies|interests|publications|memberships|affiliations|references|languages|skills|proficiencies|certificates|certifications|qualifications|diplomas|workshops|seminars|courses|coursework|trainings|scholarships|accreditations|credentials|bootcamps|badges|licen[cs]es)$/;
+// These also stand alone as a job title, a company ending or a skill
+const LOOSE_HEADING_WORD_RE = /^(?:roles?|work|career|service|leadership|consulting|consultancy|training|teaching|freelanc(?:e|ing)|volunteer|internship|placement|mentoring|mentorship|tutoring|coaching|entrepreneurship|contracting|learning|studies|study|other|board|advisory|bono|development|education)$/;
+const HEADING_QUALIFIER_RE = /^(?:&|\/|and|of|responsibility|volunteer|voluntary|casual|seasonal|honorary|visiting|other|previous|prior|early|earlier|past|recent|additional|relevant|related|selected|further|military|national|public|community|social|civic|charity|humanitarian|non|profit|nonprofit|unpaid|paid|pro|part|time|side|personal|open|source|key|notable|extra|curricular|extracurricular|student|campus|summer|international|overseas|academic|research|clinical|industry|contract|temporary|professional|technical|soft|hard|core|digital|computer|language|spoken|foreign|online|short|project|field|continuing|co)$/;
+const HEADING_END_RE = /\s(?:experience|volunteering|internships|involvement|activities|engagements|employment|history|projects|positions|publications|memberships|affiliations|awards|certificates|courses|workshops)$/i;
+// A place beside a title is not the company
+const PLACE_RE = /\b(?:remote|hybrid|on\s?site|full\s?time|part\s?time|contract|saudi|arabia|ksa|riyadh|jeddah|dammam|khobar|dhahran|jubail|makkah|mecca|madinah|medina|tabuk|abha|neom|uae|dubai|abu\s+dhabi|sharjah|egypt|cairo|giza|alexandria|qatar|doha|kuwait|bahrain|manama|oman|muscat|jordan|amman|lebanon|beirut|india|pakistan|uk|london|usa)\b/gi;
+const COMPANY_END_RE = /(?:\b(?:ltd|inc|corp|co|llc|plc|est)|\bw\.l\.l|\bl\.l\.c|\bs\.a)\.\s*$/i;
+const LICENSED_TITLE_RE = /^\s*(?:registered|chartered|certified|licen[sc]ed|qualified|embedded|advanced|applied|assisted|retired|associated|integrated|distributed|unified)\s/i;
+const isPlace = text => /\p{L}{2}/u.test(text) && !/\p{L}{2}/u.test(text.replace(PLACE_RE, ' '));
+const CLAIM_VERB_RE = /^(?:(?!united\b)\p{L}{2,}ed|led|ran|built|won|grew|cut|set|took|wrote|drove|oversaw)\s/iu;
+// "Head of Customer Experience" is a title, "Improved User Experience" a claim
+const NOT_HEADING_RE = /,|\b(?:of|for|to|the|head|manager|director|lead|leader|officer|specialist|coordinator|engineer|analyst|consultant|vp|president|chief|supervisor|associate|assistant|agent|executive|architect|designer|developer|advis[eo]r|representative|(?:customer|client|user|guest|employee|candidate|patient|visitor|passenger|digital|product)\s+experience)\b/iu;
+// Safe as a heading among skills, where "Communication Skills" and "Project Work" are items
+const LIST_HEADING_RE = /^(?:(?:(?:soft|hard|technical|core|key|other|additional|language|digital|computer)\s+)?skills|(?:[a-z]+\s+)?(?:languages|proficiencies|projects)|(?:[a-z]+\s+)?(?:certificates|qualifications|diplomas|workshops|seminars|courses|publications|memberships)|volunteering|internships?|awards|honou?rs|hobbies|interests|coursework|references|activities)$/i;
+const DATED_JOB_RE = /(?:19|20)\d{2}\s*(?:[–—-]|to\b)\s*(?:[a-z]{3,9}\.?\s+)?(?:(?:19|20)\d{2}|present|current|now)/i;
+const isBullet = line => /^\s*(?:[-•●▪◦‣·■➢✓\uF0B7]|[*–]\s)/.test(line);
+
+const headingText = line => line.replace(/\[CONFIRM\]|[*:]|\([^)\d]*\)/g, ' ').replace(/^\s*#+\s/, '').replace(/\s+(?:before|since|after|until)\s+\d{4}\s*$/i, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** 'sure' for a line made of heading words, 'loose' when it may also be a title or a company, '' otherwise. */
+function headingWords(text) {
+  const words = text.toLowerCase().split(' ');
+  if (words.length > 6 || !words.every(w => HEADING_NOUN_RE.test(w) || LOOSE_HEADING_WORD_RE.test(w) || HEADING_QUALIFIER_RE.test(w))) return '';
+  if (words.some(w => HEADING_NOUN_RE.test(w))) return 'sure';
+  if (!words.some(w => LOOSE_HEADING_WORD_RE.test(w))) return '';
+  return words.length > 1 && !/^(?:volunteer|internship|role)$/.test(words[words.length - 1]) ? 'sure' : 'loose';
+}
+
+/**
+ * What a marked line without "#" covers: 'section' for a heading, 'job' for a company or title written above
+ * its dates, '' for the line alone.
+ */
+function plainMarkerScope(line, kind, above, following) {
+  const previous = above[above.length - 1] || '';
+  if (isBullet(line) || DATED_JOB_RE.test(line)) return '';
+  const text = headingText(line);
+  const words = text.split(' ');
+  const isCapitals = text === text.toUpperCase() && /[A-Z]{4}/.test(text);
+  if (!text) return '';
+  const known = headingWords(text);
+  // "B2B Sales Manager", "Support Engineer Level 2": never a heading, but it may be the title of a job
+  const isTitleOnly = /\d/.test(text) || (!known && words.length > 6);
+  const isSentence = !known && words.some(w => w.length > 3 && /^\p{Ll}/u.test(w));
+  const opensBlock = !previous.trim() || PLAIN_SECTION_RE.test(previous) || /^\s*#/.test(previous);
+
+  const rest = following.filter(l => l.trim());
+  const end = rest.findIndex(l => isBullet(l) || /^\s*#/.test(l) || PLAIN_SECTION_RE.test(l));
+  const below = (end < 0 ? rest : rest.slice(0, end)).slice(0, 3);
+  const datedAt = below.findIndex(l => DATED_JOB_RE.test(l));
+  // A title and a company below the line: it cannot be either of them
+  const isFullJobBelow = datedAt >= 0 && below.slice(0, datedAt).length
+    + below[datedAt].replace(DATED_JOB_RE, ' ').replace(/[()[\]*]/g, ' ').split(/\s[–—-]\s|[|,@·•]|\sat\s/).filter(part => /\p{L}{2}/u.test(part) && !isPlace(part)).length >= 2;
+  // When the next job has more lines above its dates than there are below this line, this line is one of them
+  const later = following.slice(following.indexOf(below[datedAt]) + 1);
+  const nextDated = later.findIndex(l => (DATED_JOB_RE.test(l) && !isBullet(l)) || PLAIN_SECTION_RE.test(l) || /^\s*#/.test(l));
+  let nextLines = 0;
+  if (datedAt >= 0 && DATED_JOB_RE.test(later[nextDated] || '')) {
+    const above = later.slice(0, nextDated).reverse();
+    const gapAt = above.findIndex(l => !l.trim() || isBullet(l));
+    // With no gap between the jobs, a line that reads as a claim belongs to the job before
+    const claimAt = above.findIndex(l => (/[.;]\s*$/.test(l) && !COMPANY_END_RE.test(l)) || (CLAIM_VERB_RE.test(l.trim()) && !LICENSED_TITLE_RE.test(l)));
+    nextLines = [gapAt, claimAt, above.length].find(n => n >= 0);
+  }
+  const isJobHeading = isFullJobBelow && nextLines <= datedAt;
+  const mayBeHeading = !known && !/[.;]$/.test(text) && !NOT_HEADING_RE.test(text) && !CLAIM_VERB_RE.test(text) && !isPlace(text);
+  const isUnknownHeading = mayBeHeading && ((opensBlock && isJobHeading) || (HEADING_END_RE.test(text) && !isSentence));
+  const before = above.slice().reverse();
+  const lastDated = before.findIndex(l => DATED_JOB_RE.test(l) && !isBullet(l));
+  const run = before.slice(lastDated + 1);
+  const runEnd = run.findIndex(l => !l.trim() || isBullet(l) || DATED_JOB_RE.test(l) || PLAIN_SECTION_RE.test(l) || /^\s*#/.test(l));
+  const previousLines = lastDated < 0 ? 0 : runEnd < 0 ? run.length : runEnd;
+  const isLastJob = !DATED_JOB_RE.test(later[nextDated] || '');
+  // With no gap, as in a Word file, the line belongs to the next job when a job beside it also has lines above its dates
+  if (kind === 'work' && !known && previous.trim() && !opensBlock && (following[0] || '').trim() && !isPlace(text) && !/^\p{Ll}|[.;]$/u.test(text)
+    && (!CLAIM_VERB_RE.test(text) || LICENSED_TITLE_RE.test(text))) {
+    if (datedAt === 0 ? previousLines > 0 || nextLines > 0
+      : datedAt > 0 && (isBullet(previous) || DATED_JOB_RE.test(previous)) && previousLines === datedAt + 1 && (isLastJob || nextLines === datedAt + 1)) return 'job';
+  }
+  if (isTitleOnly) {
+    const isOnlyJob = lastDated < 0 && isLastJob;
+    return kind === 'work' && opensBlock && (previousLines > 0 || nextLines > 0 || isOnlyJob) && (datedAt === 0 || (datedAt === 1 && !isFullJobBelow)) && (following[0] || '').trim() && !isPlace(text)
+      && !/^\p{Ll}|[.;]$/u.test(text) && (!CLAIM_VERB_RE.test(text) || LICENSED_TITLE_RE.test(text)) ? 'job' : '';
+  }
+  // A sentence above a job is a claim of the job before it, unless it supplies the missing title or company
+  if (isSentence && !isUnknownHeading && (kind !== 'work' || !opensBlock || /[.;]$/.test(text) || (isFullJobBelow && CLAIM_VERB_RE.test(text)))) return '';
+  if (kind !== 'work') {
+    const isRecordHeading = (kind === 'record' && (/^(?:trainings?|diploma)$/i.test(text) || /^[A-Z]{5,}(?<!IC)S$/.test(text) || known === 'sure'));
+    const isCapitalHeading = isCapitals && (/^(?:training|other)$/i.test(text) || known === 'sure' || (words.length > 1 && /[A-Z]{6}/.test(text) && !/UNIVERSITY|COLLEGE|INSTITUTE|SCHOOL|ACADEMY/.test(text) && !LOOSE_HEADING_WORD_RE.test(words[words.length - 1].toLowerCase())));
+    return LIST_HEADING_RE.test(text) || isRecordHeading || isCapitalHeading
+      || (known === 'sure' && /\s(?:experience|roles|jobs|positions|employment|history|volunteering|activities|involvement)$/i.test(text))
+      || ((datedAt >= 0 || /\b(?:19|20)\d{2}\b/.test(rest[0] || '')) && (known || isUnknownHeading)) ? 'section' : '';
+  }
+  const isPartOfJob = /(?:achievements|accomplishments|projects|awards|activities)$/i.test(text);
+  if (isPartOfJob && DATED_JOB_RE.test(previous)) return '';
+  if (/(?:achievements|accomplishments)$/i.test(text) && !opensBlock && isFullJobBelow) return '';
+  if (isBullet(rest[0] || '')) return known === 'sure' && !isPartOfJob && !previous.trim() ? 'section' : '';
+  if (known === 'sure' || (known === 'loose' && words.length === 1 && (isCapitals || isJobHeading))) return 'section';
+  if (isUnknownHeading && (datedAt < 0 || isJobHeading)) return 'section';
+  // After a gap, or inside a job, a complete job below is the next one
+  if (isFullJobBelow && (!opensBlock || !(following[0] || '').trim())) return '';
+  return !DATED_JOB_RE.test(previous) && datedAt >= 0 && datedAt < 2 ? 'job' : '';
+}
+
+/**
+ * Prepares imported text so a [CONFIRM] marker is never lost to parsing. Every spelling becomes the plain
+ * marker (a note such as "[CONFIRM: which]" must not be split at its colon). A marker on a section heading is
+ * carried onto each line below it, and onto each item of a list section, until a heading of the same or a
+ * higher level.
+ */
+function carryConfirmMarkers(text) {
+  let kind = ''; // of the current "#", "##" or capitals section: 'work', 'record' or 'list'
+  let heldLevel = 0; // level of the heading whose marker is in force, 0 when none
+  let heldAsSkills = false;
+  let afterHeading = false;
+  let heldJob = false; // the marker sits above the dated line of one job
+  return String(text || '').replace(/\[\s*CONFIRM\b[^\]\n]{0,80}\]/gi, '[CONFIRM]').split(/\r?\n/).map((line, i, lines) => {
+    const nextLine = () => lines.slice(i + 1).find(l => l.trim()) || '';
+    const marked = hasConfirmMarker(line);
+    const named = NAMED_SECTION_RE.test(line);
+    const plain = line.match(PLAIN_SECTION_RE);
+    const isCapitals = Boolean(plain) && plain[1] === plain[1].toUpperCase();
+    const hashes = (line.match(/^\s*(#{1,6})\s/) || ['', ''])[1].length;
+    const lineKind = WORK_SECTION_RE.test(line) ? 'work' : (RECORD_SECTION_RE.test(line) ? 'record' : 'list');
+
+    if (isCapitals || hashes === 1 || hashes === 2 || (hashes === 3 && named && kind !== 'list')) {
+      const level = hashes || 2;
+      afterHeading = true;
+      // Capitals carry no level: "LANGUAGES" under a held "SKILLS" is still part of it, "SKILLS" after a held "LANGUAGES" is not
+      const staysHeld = heldLevel > 0 && !marked && (level > heldLevel || (isCapitals && heldAsSkills && lineKind === 'list' && !/skills/i.test(line)));
+      if (!staysHeld) {
+        heldLevel = marked && (hashes !== 1 || named) ? level : 0;
+        heldAsSkills = heldLevel > 0 && /skills|technolog|stack|tools|expertise|competenc/i.test(line);
+      }
+      if (!staysHeld || kind !== 'list') kind = hashes === 1 && !named ? '' : lineKind;
+      if (staysHeld) return kind === 'list' ? line : `${line} [CONFIRM]`;
+      return isCapitals && marked ? `## ${plain[1]} [CONFIRM]` : line;
+    }
+    if (hashes >= 3 && kind === 'list') {
+      if (marked && !heldLevel) heldLevel = hashes;
+      else if (!marked && heldLevel >= hashes) heldLevel = 0;
+      afterHeading = true;
+      // "### Mentor — Red Crescent" under a held "## Projects" is an entry of its own
+      return heldLevel && !marked ? `${line} [CONFIRM]` : line;
+    }
+    // "### Volunteering [CONFIRM]" inside a work section, with "####" entries under it
+    if (hashes >= 3 && kind === 'work') {
+      if (!marked && heldLevel >= hashes) heldLevel = 0;
+      // "### Analyst [CONFIRM]" above "Acme, Riyadh, 2015 – 2018" holds that job
+      else if (marked && !heldLevel && (headingWords(headingText(line)) === 'sure' || (DATED_JOB_RE.test(nextLine()) && !isBullet(nextLine())))) heldLevel = hashes;
+      else if (marked && !heldLevel && (nextLine().match(/^\s*(#+)\s/) || ['', ''])[1].length > hashes) heldLevel = hashes;
+    }
+    // A marker alone on the line under a heading covers the section
+    if (afterHeading && /^\s*\[CONFIRM\]\s*$/.test(line)) {
+      heldLevel = heldLevel || 2;
+      return '';
+    }
+    if (line.trim()) afterHeading = false;
+    if (marked && !hashes && kind && !heldLevel) {
+      const scope = plainMarkerScope(line, kind, lines.slice(Math.max(0, i - 40), i), lines.slice(i + 1, i + 40));
+      if (scope === 'section') {
+        heldLevel = 2;
+        heldAsSkills = kind === 'list' && /skills/i.test(line);
+        return `## ${headingText(line)} [CONFIRM]`;
+      }
+      heldJob = scope === 'job';
+      return line;
+    }
+    if (heldJob && line.trim()) {
+      heldJob = !DATED_JOB_RE.test(line);
+      return marked ? line : `${line} [CONFIRM]`;
+    }
+    if (!heldLevel || !line.trim()) return line;
+    if (kind === 'list') return `${line.replace(/\s*\[CONFIRM\]/g, '').replace(/\s*([,;·|])\s*/g, ' [CONFIRM]$1 ')} [CONFIRM]`;
+    return marked ? line : `${line} [CONFIRM]`;
+  }).join('\n');
+}
+
+/** Splits "Label: a, b" into items; a marker on the label, or opening the line, holds every item. */
+function splitHeldList(text, separator) {
+  const label = text.match(/^((?:\[CONFIRM\]\s*)?[^:]{2,60}):\s*(.+)$/i);
+  const held = hasConfirmMarker(label ? label[1] : '') || /^\s*\[CONFIRM\]/i.test(label ? label[2] : text);
+  const items = (label ? label[2] : text).split(separator).map(s => s.replace(/^\s*\[CONFIRM\]\s*/i, '').trim()).filter(Boolean)
+    .map(s => (held && !hasConfirmMarker(s) ? `${s} [CONFIRM]` : s));
+  return { label: label ? label[1] : '', items };
+}
+
 class CareerDossier {
   /**
    * @param {Object} data Raw dossier data object
@@ -30,15 +262,30 @@ class CareerDossier {
       phone: cand.phone || '',
       location: cand.location || '',
       workAuthorization: cand.workAuthorization || '',
-      noticePeriodDays: typeof cand.noticePeriodDays === 'number' ? cand.noticePeriodDays : 30,
+      noticePeriodDays: Number.isFinite(cand.noticePeriodDays) ? cand.noticePeriodDays : null,
       currentTitle: cand.currentTitle || '',
       summary: cand.summary || '',
-      ...(cand.labelStatus ? { labelStatus: String(cand.labelStatus) } : {}),
-      ...(cand.titleStatus ? { titleStatus: String(cand.titleStatus) } : {}),
-      ...(cand.currentTitleStatus ? { currentTitleStatus: String(cand.currentTitleStatus) } : {}),
-      ...(cand.summaryStatus ? { summaryStatus: String(cand.summaryStatus) } : {}),
-      ...(cand.skillsStatus ? { skillsStatus: String(cand.skillsStatus) } : {}),
-      ...(cand.skillsPendingConfirmation === true ? { skillsPendingConfirmation: true } : {}),
+      ...(cand.nameStatus !== undefined ? { nameStatus: cand.nameStatus === null ? '' : String(cand.nameStatus) } : {}),
+      ...(cand.headlineStatus !== undefined ? { headlineStatus: cand.headlineStatus === null ? '' : String(cand.headlineStatus) } : {}),
+      ...(cand.labelStatus !== undefined ? { labelStatus: cand.labelStatus === null ? '' : String(cand.labelStatus) } : {}),
+      ...(cand.titleStatus !== undefined ? { titleStatus: cand.titleStatus === null ? '' : String(cand.titleStatus) } : {}),
+      ...(cand.currentTitleStatus !== undefined ? { currentTitleStatus: cand.currentTitleStatus === null ? '' : String(cand.currentTitleStatus) } : {}),
+      ...(cand.summaryStatus !== undefined ? { summaryStatus: cand.summaryStatus === null ? '' : String(cand.summaryStatus) } : {}),
+      ...(cand.emailStatus !== undefined ? { emailStatus: cand.emailStatus === null ? '' : String(cand.emailStatus) } : {}),
+      ...(cand.phoneStatus !== undefined ? { phoneStatus: cand.phoneStatus === null ? '' : String(cand.phoneStatus) } : {}),
+      ...(cand.locationStatus !== undefined ? { locationStatus: cand.locationStatus === null ? '' : String(cand.locationStatus) } : {}),
+      ...(cand.linkedinStatus !== undefined ? { linkedinStatus: cand.linkedinStatus === null ? '' : String(cand.linkedinStatus) } : {}),
+      ...(cand.websiteStatus !== undefined ? { websiteStatus: cand.websiteStatus === null ? '' : String(cand.websiteStatus) } : {}),
+      ...(cand.noticePeriodStatus !== undefined ? { noticePeriodStatus: cand.noticePeriodStatus === null ? '' : String(cand.noticePeriodStatus) } : {}),
+      ...(cand.workAuthorizationStatus !== undefined ? { workAuthorizationStatus: cand.workAuthorizationStatus === null ? '' : String(cand.workAuthorizationStatus) } : {}),
+      ...(cand.skillsStatus !== undefined ? {
+        skillsStatus: (cand.skillsStatus && typeof cand.skillsStatus === 'object' && !Array.isArray(cand.skillsStatus))
+          ? { ...cand.skillsStatus }
+          : (cand.skillsStatus === null ? '' : String(cand.skillsStatus))
+      } : {}),
+      ...(cand.skillsPendingConfirmation !== undefined && cand.skillsPendingConfirmation !== false
+        ? { skillsPendingConfirmation: Array.isArray(cand.skillsPendingConfirmation) ? [...cand.skillsPendingConfirmation] : true }
+        : {}),
       ...(cand.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
       salaryFloor: cand.salaryFloor ? {
         currency: cand.salaryFloor.currency || 'SAR',
@@ -59,47 +306,53 @@ class CareerDossier {
     // 2. Employers
     const parseNullableYear = (val) => {
       if (val == null || val === '') return null;
+      if (typeof val === 'string' && /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(val)) return null;
       const n = typeof val === 'number' ? val : parseInt(val, 10);
       return Number.isFinite(n) ? n : null;
     };
-    this.employers = Array.isArray(raw.employers) ? raw.employers.map(e => ({
-      id: String(e.id || ''),
-      name: String(e.name || ''),
-      location: String(e.location || ''),
-      startYear: parseNullableYear(e.startYear),
-      endYear: e.isCurrent ? null : parseNullableYear(e.endYear),
-      isCurrent: Boolean(e.isCurrent),
-      title: String(e.title || ''),
-      ...(e.startDate ? { startDate: String(e.startDate) } : {}),
-      ...(e.endDate ? { endDate: String(e.endDate) } : {}),
-      ...(e.endDateUnknown === true ? { endDateUnknown: true } : {}),
-      ...(e.status ? { status: String(e.status) } : {}),
-      ...(e.pendingConfirmation === true ? { pendingConfirmation: true } : {})
-    })) : [];
+    this.employers = Array.isArray(raw.employers) ? raw.employers.map(e => {
+      const empHasConfirm = hasConfirmMarker(e);
+      return {
+        id: String(e.id || ''),
+        name: String(e.name || ''),
+        location: String(e.location || ''),
+        startYear: parseNullableYear(e.startYear),
+        endYear: e.isCurrent ? null : parseNullableYear(e.endYear),
+        isCurrent: Boolean(e.isCurrent),
+        title: String(e.title || ''),
+        ...(e.startDate ? { startDate: String(e.startDate) } : {}),
+        ...(e.endDate ? { endDate: String(e.endDate) } : {}),
+        ...(e.endDateUnknown === true ? { endDateUnknown: true } : {}),
+        ...(e.status !== undefined ? { status: empHasConfirm && String(e.status).trim().toUpperCase() === 'VERIFIED' ? 'CONFIRM' : (e.status === null ? '' : String(e.status)) } : (empHasConfirm ? { status: 'CONFIRM' } : {})),
+        ...(e.pendingConfirmation === true || empHasConfirm ? { pendingConfirmation: true } : {})
+      };
+    }) : [];
 
     // 3. Claims (Strictly bound to employerId)
     this.claims = Array.isArray(raw.claims) ? raw.claims.map(c => {
       const normalizedId = String(c.id || '').replace(/^\[|\]$/g, '').trim();
+      const claimHasMarker = claimHasConfirmMarker(c);
       return {
         id: normalizedId,
         employerId: String(c.employerId || ''),
         category: String(c.category || 'general'),
         text: String(c.text || ''),
+        ...(c.statement !== undefined ? { statement: String(c.statement) } : {}),
+        ...(c.summary !== undefined ? { summary: String(c.summary) } : {}),
         // Accept string metrics ("28%") and structured metrics ({type,value,unit})
-        metrics: Array.isArray(c.metrics) ? c.metrics.map(m =>
-          (m && typeof m === 'object') ? `${m.value}${m.unit ? ' ' + m.unit : ''}`.trim() : String(m)) : [],
+        metrics: Array.isArray(c.metrics) ? c.metrics.map(metricToText) : [],
         tools: Array.isArray(c.tools) ? c.tools.map(String)
           : (Array.isArray(c.technologies) ? c.technologies.map(String) : []),
         role: String(c.role || ''),
-        // Only VERIFIED (or a legacy claim with no status at all) is verified;
-        // any other value ("pending", "DRAFT", ...) stays gated as CONFIRM.
-        status: (c.status == null || c.status === 'VERIFIED') ? 'VERIFIED' : 'CONFIRM',
+        // Only VERIFIED (or a legacy claim with no status at all) without [CONFIRM] is verified;
+        // any other value ("pending", "DRAFT", ...) or marker stays gated as CONFIRM.
+        status: (!claimHasMarker && (c.status === undefined || c.status === 'VERIFIED')) ? 'VERIFIED' : 'CONFIRM',
         // Preserve per-claim outbound visibility verbatim (public | ask | hidden); unknown values stay unknown so filterVisibleClaims fails closed.
         visibility: (function () {
           if (c.visibility === undefined || c.visibility === null || String(c.visibility).trim() === '') return 'public';
           return String(c.visibility).trim().toLowerCase();
         })(),
-        ...(c.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
+        ...(c.pendingConfirmation === true || claimHasMarker ? { pendingConfirmation: true } : {}),
         evidence: c.evidence ? String(c.evidence) : null,
         clarificationPrompt: c.clarificationPrompt ? String(c.clarificationPrompt) : null,
         updatedAt: c.updatedAt || new Date().toISOString()
@@ -107,38 +360,87 @@ class CareerDossier {
     }) : [];
 
     // 4. Degrees & Certifications
-    this.degrees = Array.isArray(raw.degrees) ? raw.degrees.map(d => ({
-      degree: String(d.degree || ''),
-      institution: String(d.institution || ''),
-      year: parseNullableYear(d.year),
-      ...(parseNullableYear(d.startYear) !== null ? { startYear: parseNullableYear(d.startYear) } : {}),
-      ...(d.startDate ? { startDate: String(d.startDate) } : {}),
-      ...(d.endDate ? { endDate: String(d.endDate) } : {}),
-      thesis: d.thesis ? String(d.thesis) : undefined,
-      ...(d.status ? { status: String(d.status) } : {}),
-      ...(d.pendingConfirmation === true ? { pendingConfirmation: true } : {})
-    })) : [];
+    this.degrees = Array.isArray(raw.degrees) ? raw.degrees.map(d => {
+      const degHasConfirm = hasConfirmMarker(d);
+      return {
+        degree: String(d.degree || ''),
+        institution: String(d.institution || ''),
+        year: parseNullableYear(d.year),
+        ...(parseNullableYear(d.startYear) !== null ? { startYear: parseNullableYear(d.startYear) } : {}),
+        ...(parseNullableYear(d.endYear) !== null ? { endYear: parseNullableYear(d.endYear) } : {}),
+        ...(d.startDate ? { startDate: String(d.startDate) } : {}),
+        ...(d.endDate ? { endDate: String(d.endDate) } : {}),
+        ...(d.date ? { date: String(d.date) } : {}),
+        thesis: d.thesis ? String(d.thesis) : undefined,
+        ...(d.status !== undefined ? { status: degHasConfirm && String(d.status).trim().toUpperCase() === 'VERIFIED' ? 'CONFIRM' : (d.status === null ? '' : String(d.status)) } : (degHasConfirm ? { status: 'CONFIRM' } : {})),
+        ...(d.pendingConfirmation === true || degHasConfirm ? { pendingConfirmation: true } : {})
+      };
+    }) : [];
 
-    this.certifications = Array.isArray(raw.certifications) ? raw.certifications.map(crt => ({
-      name: String(crt.name || ''),
-      issuer: String(crt.issuer || ''),
-      year: parseNullableYear(crt.year),
-      ...(crt.date ? { date: String(crt.date) } : {}),
-      ...(crt.status ? { status: String(crt.status) } : {}),
-      ...(crt.pendingConfirmation === true ? { pendingConfirmation: true } : {})
-    })) : [];
+    this.certifications = Array.isArray(raw.certifications) ? raw.certifications.map(crt => {
+      const crtHasConfirm = hasConfirmMarker(crt);
+      return {
+        name: String(crt.name || ''),
+        issuer: String(crt.issuer || ''),
+        year: parseNullableYear(crt.year),
+        ...(crt.date ? { date: String(crt.date) } : {}),
+        ...(crt.status !== undefined ? { status: crtHasConfirm && String(crt.status).trim().toUpperCase() === 'VERIFIED' ? 'CONFIRM' : (crt.status === null ? '' : String(crt.status)) } : (crtHasConfirm ? { status: 'CONFIRM' } : {})),
+        ...(crt.pendingConfirmation === true || crtHasConfirm ? { pendingConfirmation: true } : {})
+      };
+    }) : [];
 
-    // 5. Skills Taxonomy
+    // 5. Skills Taxonomy (never coerce object skill entries to "[object Object]"; preserve flat arrays, custom buckets, and quarantine)
     const sk = raw.skills || {};
-    this.skills = {
-      languages: Array.isArray(sk.languages) ? sk.languages.map(String) : [],
-      frameworks: Array.isArray(sk.frameworks) ? sk.frameworks.map(String) : [],
-      infrastructure: Array.isArray(sk.infrastructure) ? sk.infrastructure.map(String) : [],
-      databases: Array.isArray(sk.databases) ? sk.databases.map(String) : [],
-      architecturalDomains: Array.isArray(sk.architecturalDomains) ? sk.architecturalDomains.map(String) : []
+    const pendingFromSkillObjs = [];
+    const normalizeSkillBucket = (arr) => {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      for (const item of arr) {
+        if (item === null || item === undefined) continue;
+        if (typeof item === 'object') {
+          const nm = String(item.name || '').trim();
+          if (!nm) continue;
+          const isUnconfObj = item.pendingConfirmation === true
+            || (item.status !== undefined && String(item.status === null ? '' : item.status).trim().toUpperCase() !== 'VERIFIED');
+          if (isUnconfObj) pendingFromSkillObjs.push(nm);
+          out.push(nm);
+        } else {
+          const s = String(item).trim();
+          if (s) out.push(s);
+        }
+      }
+      return out;
     };
-    if (raw.skillsStatus) this.skillsStatus = String(raw.skillsStatus);
-    if (raw.skillsPendingConfirmation === true) this.skillsPendingConfirmation = true;
+    const STANDARD_SKILL_BUCKETS = new Set(['languages', 'frameworks', 'infrastructure', 'databases', 'architecturalDomains']);
+    this.skills = {
+      languages: normalizeSkillBucket(sk.languages),
+      frameworks: normalizeSkillBucket(sk.frameworks),
+      infrastructure: normalizeSkillBucket(sk.infrastructure),
+      databases: normalizeSkillBucket(sk.databases),
+      architecturalDomains: normalizeSkillBucket(sk.architecturalDomains)
+    };
+    if (Array.isArray(sk)) {
+      const flatNormalized = normalizeSkillBucket(sk);
+      if (flatNormalized.length > 0) this.skills.general = flatNormalized;
+    } else if (sk && typeof sk === 'object') {
+      for (const [bucketKey, bucketVal] of Object.entries(sk)) {
+        if (STANDARD_SKILL_BUCKETS.has(bucketKey) || !Array.isArray(bucketVal)) continue;
+        const extraNormalized = normalizeSkillBucket(bucketVal);
+        if (extraNormalized.length > 0) this.skills[bucketKey] = extraNormalized;
+      }
+    }
+    if (raw.skillsStatus !== undefined) {
+      this.skillsStatus = (raw.skillsStatus && typeof raw.skillsStatus === 'object' && !Array.isArray(raw.skillsStatus))
+        ? { ...raw.skillsStatus }
+        : (raw.skillsStatus === null ? '' : String(raw.skillsStatus));
+    }
+    if (raw.skillsPendingConfirmation !== undefined && raw.skillsPendingConfirmation !== false) {
+      this.skillsPendingConfirmation = Array.isArray(raw.skillsPendingConfirmation)
+        ? [...new Set([...raw.skillsPendingConfirmation, ...pendingFromSkillObjs])]
+        : true;
+    } else if (pendingFromSkillObjs.length > 0) {
+      this.skillsPendingConfirmation = [...new Set(pendingFromSkillObjs)];
+    }
 
     // 6. Preferences
     const pref = raw.preferences || {};
@@ -329,9 +631,25 @@ class CareerDossier {
       if (value) scrubbedSummary = scrubbedSummary.replace(new RegExp(esc(value), 'gi'), label);
     }
 
-    // Only include verified, non-pending, visible (public or explicitly allowed ask) claims in blind review.
+    const isRecordConfirmed = (r) => Boolean(
+      r &&
+      r.pendingConfirmation !== true &&
+      (r.status === undefined || String(r.status === null ? '' : r.status).trim().toUpperCase() === 'VERIFIED') &&
+      !hasConfirmMarker(r)
+    );
+    const confirmedEmployers = this.employers.filter(isRecordConfirmed);
+    const unconfEmployerIds = new Set(this.employers.filter(e => !isRecordConfirmed(e)).map(e => e.id).filter(Boolean));
+    const confirmedDegrees = this.degrees.filter(isRecordConfirmed);
+    const confirmedCerts = this.certifications.filter(isRecordConfirmed);
+    const sq = resolveSkillQuarantine(this);
+
+    // Only include verified, non-pending, visible (public or explicitly allowed ask) claims without [CONFIRM] markers or unconfirmed employers in blind review.
     const visibleForReview = filterVisibleClaims({ claims: this.claims }).visible
-      .filter(c => c.status === 'VERIFIED' && c.pendingConfirmation !== true);
+      .filter(c => {
+        if (c.status !== 'VERIFIED' || c.pendingConfirmation === true) return false;
+        if (c.employerId && unconfEmployerIds.has(c.employerId)) return false;
+        return !claimHasConfirmMarker(c);
+      });
     const scrubbedClaims = visibleForReview.map(c => {
       // Remove tag brackets if present in text
       let text = c.text.replace(/\[(?:CLM|C|ALX|MV)-\d+\]/gi, '').trim();
@@ -342,46 +660,38 @@ class CareerDossier {
         category: c.category,
         text,
         metrics: [...c.metrics],
-        tools: [...c.tools],
+        tools: [...c.tools].filter(t => sq.isSkillItemAllowed(t)),
         role: c.role
       };
     });
-
-    const isRecordConfirmed = (r) => r && r.pendingConfirmation !== true && (!r.status || String(r.status).toUpperCase() === 'VERIFIED');
-    const confirmedEmployers = this.employers.filter(isRecordConfirmed);
-    const confirmedDegrees = this.degrees.filter(isRecordConfirmed);
-    const confirmedCerts = this.certifications.filter(isRecordConfirmed);
-    const quarantinedSkills = new Set(
-      (Array.isArray(this.skillsPendingConfirmation) ? this.skillsPendingConfirmation : [])
-        .map(s => String(s || '').toLowerCase())
-    );
     const scrubbedSkills = {};
     for (const [bucket, items] of Object.entries(this.skills || {})) {
+      if (/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(bucket) || sq.containsQuarantinedSkill(bucket)) continue;
       if (Array.isArray(items)) {
-        scrubbedSkills[bucket] = items.filter(s => {
-          const low = String(s || '').toLowerCase();
-          if (/\[confirm\]/i.test(low) || quarantinedSkills.has(low)) return false;
-          if (this.skillsStatus && typeof this.skillsStatus === 'object' && this.skillsStatus[s] !== undefined) {
-            const st = String(this.skillsStatus[s]).trim().toUpperCase();
-            if (st !== 'VERIFIED' && st !== 'CONFIRMED') return false;
-          }
-          return true;
-        });
+        scrubbedSkills[bucket] = sq.allBlocked
+          ? []
+          : items.filter(s => sq.isSkillItemAllowed(s)).map(s => sq.getSkillName(s)).filter(Boolean);
       } else {
-        scrubbedSkills[bucket] = items;
+        scrubbedSkills[bucket] = sq.allBlocked ? [] : items;
       }
     }
-    const titleSt = this.candidate.currentTitleStatus || this.candidate.titleStatus;
-    const safeTitle = (titleSt && String(titleSt).toUpperCase() !== 'VERIFIED') || /\[confirm\]/i.test(String(this.candidate.currentTitle || ''))
-      ? ''
-      : this.candidate.currentTitle;
-    const safeSummary = (this.candidate.summaryStatus && String(this.candidate.summaryStatus).toUpperCase() !== 'VERIFIED') || /\[confirm\]/i.test(String(scrubbedSummary || ''))
-      ? ''
-      : scrubbedSummary;
+    const titleBlocked = this.candidate.pendingConfirmation === true
+      || TITLE_STATUS_KEYS.map(k => this.candidate[k])
+        .some(s => s !== undefined && String(s === null ? '' : s).trim().toUpperCase() !== 'VERIFIED')
+      || /\[confirm\]/i.test(String(this.candidate.currentTitle || ''));
+    const safeTitle = titleBlocked ? '' : this.candidate.currentTitle;
+    const locationBlocked = this.candidate.pendingConfirmation === true
+      || (this.candidate.locationStatus !== undefined && String(this.candidate.locationStatus === null ? '' : this.candidate.locationStatus).trim().toUpperCase() !== 'VERIFIED')
+      || /\[confirm\]/i.test(String(this.candidate.location || ''));
+    const safeLocation = locationBlocked ? '' : this.candidate.location;
+    const summaryBlocked = this.candidate.pendingConfirmation === true
+      || (this.candidate.summaryStatus !== undefined && String(this.candidate.summaryStatus === null ? '' : this.candidate.summaryStatus).trim().toUpperCase() !== 'VERIFIED')
+      || /\[confirm\]/i.test(String(scrubbedSummary || ''));
+    const safeSummary = summaryBlocked ? '' : scrubbedSummary;
     return {
       candidate: {
         currentTitle: safeTitle,
-        location: this.candidate.location,
+        location: safeLocation,
         summary: safeSummary
       },
       employers: confirmedEmployers.map(e => ({
@@ -421,8 +731,8 @@ class CareerDossier {
       degrees: this.degrees,
       certifications: this.certifications,
       skills: this.skills,
-      ...(this.skillsStatus ? { skillsStatus: this.skillsStatus } : {}),
-      ...(this.skillsPendingConfirmation === true ? { skillsPendingConfirmation: true } : {}),
+      ...(this.skillsStatus !== undefined ? { skillsStatus: this.skillsStatus } : {}),
+      ...(this.skillsPendingConfirmation === true || Array.isArray(this.skillsPendingConfirmation) ? { skillsPendingConfirmation: this.skillsPendingConfirmation } : {}),
       ...(this.pendingFacts ? { pendingFacts: this.pendingFacts } : {}),
       preferences: this.preferences,
       claimVerificationAppendix: this.claimVerificationAppendix
@@ -433,18 +743,18 @@ class CareerDossier {
   toMarkdown() {
     const lines = [];
 
-    lines.push(`# Career Dossier — ${this.candidate.name}`);
+    lines.push(`# Career Dossier — ${held(this.candidate, this.candidate.name, 'nameStatus')}`);
     lines.push('');
     lines.push('> **Integrity Mode**: Clean-Room · Deterministic Claim-Verified · Zero PII');
     lines.push('');
     lines.push('## 1. Professional Summary');
-    lines.push(this.candidate.summary || 'No summary provided.');
+    lines.push(held(this.candidate, this.candidate.summary, 'summaryStatus') || 'No summary provided.');
     lines.push('');
     lines.push('## 2. Career Target & Compensation Policy');
-    lines.push(`- **Current Title**: ${this.candidate.currentTitle}`);
-    lines.push(`- **Location**: ${this.candidate.location}`);
-    lines.push(`- **Work Authorization**: ${this.candidate.workAuthorization}`);
-    lines.push(`- **Notice Period**: ${this.candidate.noticePeriodDays} Days`);
+    lines.push(`- **Current Title**: ${held(this.candidate, this.candidate.currentTitle, ...TITLE_STATUS_KEYS)}`);
+    lines.push(`- **Location**: ${held(this.candidate, this.candidate.location, 'locationStatus')}`);
+    lines.push(`- **Work Authorization**: ${held(this.candidate, this.candidate.workAuthorization, 'workAuthorizationStatus')}`);
+    lines.push(`- **Notice Period**: ${this.candidate.noticePeriodDays === null ? 'Not stated' : `${this.candidate.noticePeriodDays} Days`}`);
     if (this.candidate.salaryFloor) {
       lines.push(`- **Salary Floor**: [Confidential Floor: ${this.candidate.salaryFloor.currency} ${this.candidate.salaryFloor.minimumBase.toLocaleString()} / month base]`);
       lines.push(`- **Form Disclosure Policy**: ${this.candidate.salaryFloor.disclosurePolicy}`);
@@ -458,7 +768,7 @@ class CareerDossier {
       const dates = emp.isCurrent
         ? `${startLabel} – Present`
         : (emp.endYear != null ? `${startLabel} – ${emp.endYear}` : (emp.startYear != null ? `${startLabel} – Present` : 'Dates unlisted'));
-      lines.push(`### ${emp.name} (${dates})`);
+      lines.push(`### ${held(emp, emp.name, 'status')} (${dates})`);
       lines.push(`<!-- employer-id: ${emp.id} -->`);
       lines.push(`**${emp.title}** · ${emp.location}`);
       const empClaims = this.getClaimsByEmployer(emp.id);
@@ -475,7 +785,7 @@ class CareerDossier {
       for (const d of this.degrees) {
         const thesisStr = d.thesis ? ` — *Thesis: ${d.thesis}*` : '';
         const yearLabel = d.year != null ? ` (${d.year})` : '';
-        lines.push(`- **${d.degree}**, ${d.institution}${yearLabel}${thesisStr}`);
+        lines.push(`- **${held(d, d.degree, 'status')}**, ${d.institution}${yearLabel}${thesisStr}`);
       }
       lines.push('');
     }
@@ -483,7 +793,7 @@ class CareerDossier {
       lines.push('### Certifications');
       for (const c of this.certifications) {
         const yearLabel = c.year != null ? ` (${c.year})` : '';
-        lines.push(`- **${c.name}**, ${c.issuer}${yearLabel}`);
+        lines.push(`- **${held(c, c.name, 'status')}**, ${c.issuer}${yearLabel}`);
       }
       lines.push('');
     }
@@ -518,8 +828,8 @@ class CareerDossier {
     lines.push('|---|---|---|---|---|---|---|');
 
     for (const clm of this.claims) {
-      const statusIcon = clm.status === 'VERIFIED' ? '✅ VERIFIED' : '⏳ CONFIRM';
-      const metricsStr = clm.metrics.length > 0 ? clm.metrics.map(m => `\`${m}\``).join(', ') : 'None';
+      const statusIcon = clm.status === 'VERIFIED' && clm.pendingConfirmation !== true ? '✅ VERIFIED' : '⏳ CONFIRM';
+      const metricsStr = clm.metrics.length > 0 ? clm.metrics.map(m => `\`${metricToText(m)}\``).join(', ') : 'None';
       const toolsStr = clm.tools.length > 0 ? clm.tools.map(t => `\`${t}\``).join(', ') : 'None';
       const evidenceStr = clm.evidence || (clm.status === 'CONFIRM' ? `Pending: ${clm.clarificationPrompt || 'Needs review'}` : 'Verified via CV');
       lines.push(`| \`[${clm.id}]\` | \`${clm.employerId}\` | ${clm.category} | ${statusIcon} | ${metricsStr} | ${toolsStr} | ${evidenceStr} |`);
@@ -539,7 +849,7 @@ class CareerDossier {
   }
 
   static fromMarkdown(markdownString) {
-    const lines = markdownString.split('\n');
+    const lines = carryConfirmMarkers(markdownString).split('\n');
     const raw = {
       candidate: {},
       employers: [],
@@ -579,7 +889,7 @@ class CareerDossier {
         currentSection = 'skills';
       } else if (/^##\s+(?:6\.\s+)?Claim Verification Appendix/i.test(line) || /^##\s+Appendix/i.test(line)) {
         currentSection = 'appendix';
-      } else if (currentSection === 'summary' && line && !line.startsWith('>')) {
+      } else if (currentSection === 'summary' && line && !line.startsWith('>') && line !== 'No summary provided.') {
         raw.candidate.summary = (raw.candidate.summary ? raw.candidate.summary + ' ' : '') + line;
       } else if (currentSection === 'target') {
         if (line.includes('Current Title**:')) raw.candidate.currentTitle = line.split('Current Title**:')[1].trim();
@@ -587,7 +897,7 @@ class CareerDossier {
         if (line.includes('Work Authorization**:')) raw.candidate.workAuthorization = line.split('Work Authorization**:')[1].trim();
         if (line.includes('Notice Period**:')) {
           const match = line.match(/(\d+)/);
-          if (match) raw.candidate.noticePeriodDays = parseInt(match[1], 10);
+          if (match && !hasConfirmMarker(line)) raw.candidate.noticePeriodDays = parseInt(match[1], 10);
         }
         if (line.includes('Salary Floor**:')) {
           const m = line.match(/(SAR|AED|USD|GBP|EUR)\s*([\d,]+)/i);
@@ -620,7 +930,8 @@ class CareerDossier {
             startYear,
             endYear,
             isCurrent,
-            title: ''
+            title: '',
+            ...(hasConfirmMarker(dates) ? { status: 'CONFIRM' } : {})
           };
           raw.employers.push(currentEmployer);
         } else if (line.startsWith('<!-- employer-id:') && currentEmployer) {
@@ -635,7 +946,7 @@ class CareerDossier {
           // "- Scaled regional operations ... [C-01]." (legacy style).
           let claimId = null;
           let text = null;
-          const startMatch = line.match(/^-\s*\[([A-Za-z0-9_-]+)\]\s*(.*)$/);
+          const startMatch = line.match(/^-\s*\[(?!(?:[a-z-]*CONFIRM(?:ED)?|TODO|TBD|TBC|DRAFT|PENDING|UNVERIFIED|WIP|NEW|x)\])([A-Za-z0-9_-]+)\]\s*(.*)$/i);
           if (startMatch) {
             claimId = startMatch[1];
             text = startMatch[2].trim();
@@ -655,7 +966,8 @@ class CareerDossier {
               metrics: [],
               tools: [],
               role: currentEmployer.title,
-              status: 'VERIFIED'
+              // "[C-01]" is a claim id; a bare word such as "[CHECK]" is a note, held unless the status table verifies it
+              status: /\d/.test(claimId) ? 'VERIFIED' : 'CONFIRM'
             });
           }
         }
@@ -717,7 +1029,7 @@ class CareerDossier {
           else if (/interview|defen[cs]e/.test(h)) appendixColumns.evidence = idx;
           else if (/employer/.test(h)) appendixColumns.employer = idx;
           else if (/categor/.test(h)) appendixColumns.category = idx;
-          else if (/status/.test(h)) appendixColumns.status = idx;
+          else if (/status|^verified\??$|^verification$|^state$/.test(h)) appendixColumns.status = idx;
           else if (/metric/.test(h)) appendixColumns.metrics = idx;
           else if (/tool|technolog/.test(h)) appendixColumns.tools = idx;
           else if (/evidence|verif/.test(h)) appendixColumns.evidence = idx;
@@ -743,7 +1055,8 @@ class CareerDossier {
           const id = normCols[0].replace(/[`[\]]/g, '').trim();
           const rawEmployer = normCols[1].replace(/[`]/g, '').trim();
           const category = normCols[2];
-          const status = normCols[3].includes('CONFIRM') ? 'CONFIRM' : 'VERIFIED';
+          // Legacy tables without a status column list only claims the candidate already defended.
+          const status = hasHeaderMap && cmap.status === undefined ? 'VERIFIED' : parseClaimStatusCell(normCols[3]);
           cols.length = 0; cols.push(...normCols);
           let metrics = [];
           if (isVerbatimMetrics) {
@@ -967,7 +1280,165 @@ function filterVisibleClaims(dossier, options = {}) {
   return { visible, blocked, filteredDossier: { ...(dossier || {}), claims: visible } };
 }
 
+/**
+ * Single source of truth for skill-level and bulk skill quarantine across
+ * both top-level dossier fields and nested `dossier.candidate.*` fields.
+ * Merges per-skill status maps case-insensitively and fails closed whenever
+ * either level marks a skill non-VERIFIED.
+ */
+function normSkillKey(s) {
+  return String(s || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function resolveSkillQuarantine(dossier = {}) {
+  const d = (dossier && typeof dossier === 'object') ? dossier : {};
+  const cand = (d.candidate && typeof d.candidate === 'object') ? d.candidate : {};
+  const isScalarStatusBlocked = (st) => (
+    st !== undefined &&
+    (st === null || typeof st !== 'object') &&
+    String(st === null ? '' : st).trim().toUpperCase() !== 'VERIFIED'
+  );
+  const isBulkPending = (val) => val !== undefined && val !== false && !Array.isArray(val);
+  const allBlocked = Boolean(
+    isBulkPending(d.skillsPendingConfirmation) ||
+    isBulkPending(cand.skillsPendingConfirmation) ||
+    isScalarStatusBlocked(d.skillsStatus) ||
+    isScalarStatusBlocked(cand.skillsStatus)
+  );
+  const quarantinedSet = new Set([
+    ...(Array.isArray(d.skillsPendingConfirmation) ? d.skillsPendingConfirmation : []),
+    ...(Array.isArray(cand.skillsPendingConfirmation) ? cand.skillsPendingConfirmation : [])
+  ].map(normSkillKey).filter(Boolean));
+
+  const scanSkillItems = Array.isArray(d.skills)
+    ? d.skills
+    : (d.skills && typeof d.skills === 'object' ? Object.values(d.skills).flat() : []);
+  for (const item of scanSkillItems) {
+    if (!item || typeof item !== 'object') continue;
+    const nm = normSkillKey(item.name);
+    if (!nm) continue;
+    if (
+      item.pendingConfirmation === true ||
+      (item.status !== undefined && String(item.status === null ? '' : item.status).trim().toUpperCase() !== 'VERIFIED')
+    ) {
+      quarantinedSet.add(nm);
+    }
+  }
+
+  // A [CONFIRM] marker on a bucket label holds every skill listed only under that label.
+  if (d.skills && typeof d.skills === 'object' && !Array.isArray(d.skills)) {
+    const names = (held) => Object.entries(d.skills)
+      .filter(([label]) => hasConfirmMarker(label) === held)
+      .flatMap(([, items]) => (Array.isArray(items) ? items : [items]))
+      .map(item => normSkillKey(item && typeof item === 'object' ? item.name : item))
+      .filter(Boolean);
+    const clean = new Set(names(false));
+    for (const nm of names(true)) if (!clean.has(nm)) quarantinedSet.add(nm);
+  }
+
+  const statusMap = new Map();
+  const mergeStatusMap = (obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+    for (const [k, v] of Object.entries(obj)) {
+      const key = normSkillKey(k);
+      if (!key) continue;
+      const norm = String(v === null || v === undefined ? '' : v).trim().toUpperCase();
+      if (!statusMap.has(key)) {
+        statusMap.set(key, norm);
+      } else if (norm !== 'VERIFIED') {
+        statusMap.set(key, norm);
+      }
+    }
+  };
+  mergeStatusMap(cand.skillsStatus);
+  mergeStatusMap(d.skillsStatus);
+
+  const getSkillName = (item) => {
+    if (item === null || item === undefined) return '';
+    return String(typeof item === 'object' ? (item.name || '') : item).trim();
+  };
+
+  const explicitQuarantinedKeys = new Set([
+    ...quarantinedSet,
+    ...[...statusMap.entries()].filter(([, v]) => v !== 'VERIFIED').map(([k]) => k)
+  ]);
+  if (allBlocked) {
+    for (const item of scanSkillItems) {
+      const nm = normSkillKey(getSkillName(item));
+      if (nm) explicitQuarantinedKeys.add(nm);
+    }
+  }
+
+  const escSkill = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const containsQuarantinedSkill = (rawText) => {
+    const norm = normSkillKey(rawText);
+    if (!norm) return false;
+    if (explicitQuarantinedKeys.has(norm)) return true;
+    const parts = norm.split(/(?:[,|/;•·&]+|\s+\+\s+|(?<=[a-z0-9])\+(?=[a-z0-9])|\s+(?:and|or)\s+)/i).map(p => p.trim()).filter(Boolean);
+    if (parts.some(p => explicitQuarantinedKeys.has(p))) return true;
+    for (const key of explicitQuarantinedKeys) {
+      if (!key) continue;
+      const re = key.length === 1
+        ? new RegExp(`(?<![\\p{L}\\p{N}+#-])${escSkill(key)}(?![\\p{L}\\p{N}+#-])`, 'iu')
+        : new RegExp(`(?<![\\p{L}\\p{N}+#])${escSkill(key)}(?![\\p{L}\\p{N}+#])`, 'iu');
+      if (re.test(norm)) return true;
+    }
+    return false;
+  };
+
+  const isSkillNameAllowed = (rawName) => {
+    const nm = String(rawName || '').trim();
+    if (!nm || /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(nm)) return false;
+    if (allBlocked) return false;
+    const low = normSkillKey(nm);
+    if (quarantinedSet.has(low)) return false;
+    if (statusMap.has(low) && statusMap.get(low) !== 'VERIFIED') return false;
+    if (containsQuarantinedSkill(nm)) return false;
+    return true;
+  };
+
+  const isSkillItemAllowed = (item, opts = {}) => {
+    if (item === null || item === undefined) return false;
+    if (typeof item === 'object') {
+      if (item.pendingConfirmation === true) return false;
+      if (opts.requireExplicitObjectVerified === true) {
+        if (item.status !== 'VERIFIED') return false;
+      } else if (item.status !== undefined && String(item.status === null ? '' : item.status).trim().toUpperCase() !== 'VERIFIED') {
+        return false;
+      }
+      return isSkillNameAllowed(item.name);
+    }
+    return isSkillNameAllowed(item);
+  };
+
+  const isSkillExplicitlyQuarantined = (rawName) => {
+    const low = normSkillKey(rawName);
+    if (!low) return false;
+    return explicitQuarantinedKeys.has(low);
+  };
+
+  return {
+    allBlocked,
+    quarantinedSet,
+    statusMap,
+    explicitQuarantinedKeys,
+    getSkillName,
+    isSkillNameAllowed,
+    isSkillItemAllowed,
+    isSkillExplicitlyQuarantined,
+    containsQuarantinedSkill
+  };
+}
+
 module.exports = {
   CareerDossier,
-  filterVisibleClaims
+  filterVisibleClaims,
+  resolveSkillQuarantine,
+  hasConfirmMarker,
+  parseClaimStatusCell,
+  carryConfirmMarkers,
+  splitHeldList,
+  claimHasConfirmMarker,
+  metricToText,
+  TITLE_STATUS_KEYS
 };

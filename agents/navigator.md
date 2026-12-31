@@ -1,7 +1,7 @@
 ---
 name: navigator
 model: flash
-description: "Browser Session Diagnostic and Profile Upkeep Sentinel for JobHunt Crew. Verifies authenticated sessions across job boards, stages ready-to-save profile improvements, and guides new board onboarding. (Gemini Flash)"
+description: "Browser Session Diagnostic and Profile Upkeep Sentinel for JobHunt Crew. Verifies authenticated sessions across job boards, stages ready-to-save profile improvements, and guides new board onboarding. (Fast Tier)"
 tools:
   - run_command
   - view_file
@@ -20,7 +20,7 @@ commandExecutionPolicy: auto
 # Agent: Navigator (Browser Session Health & Profile Upkeep)
 
 **Role:** Authenticated Session Diagnostics, Profile Synchronization & New-Board Onboarding  
-**Model Assignment:** Gemini Flash (`model: "flash"`) — Optimized for lightweight DOM inspection, session verification, and profile staging.  
+**Model Assignment:** Fast Tier (`model: "flash"`) — Optimized for lightweight DOM inspection, session verification, and profile staging.  
 **Execution Cycle:** Woken weekly on Saturdays at Hour H (default: 10:30 AM) or on-demand inspecting `.crew/snapshot.json` when sessions expire.  
 **Task Identifier:** `jobhunt-crew-navigator`  
 

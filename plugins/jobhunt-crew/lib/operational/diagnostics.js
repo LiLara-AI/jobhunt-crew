@@ -432,6 +432,27 @@ async function runDiagnostics(options = {}) {
     message: portalHealthMsg
   });
 
+  // Optional external Turbo capabilities probe (Core passes regardless of Turbo state)
+  let turboMsg = 'CORE ONLY (optional Turbo not installed)';
+  try {
+    const { detectTurboCapabilities } = require('../turbo/loader');
+    const caps = detectTurboCapabilities();
+    const enabledPkgs = Object.entries(caps.packages).filter(([, ok]) => ok).map(([k]) => k);
+    const parts = [];
+    parts.push(enabledPkgs.length > 0 ? `TURBO (${enabledPkgs.join(', ')})` : 'CORE');
+    parts.push(`browser=${caps.browser.available ? 'found' : 'none'}`);
+    const byokCount = Object.values(caps.connectorsConfigured).filter(Boolean).length;
+    if (byokCount > 0) parts.push(`connectors=${byokCount}`);
+    turboMsg = parts.join(' · ');
+  } catch (_) {}
+  results.push({
+    name: 'Turbo Capabilities',
+    probeId: 'TURBO_CAPABILITIES',
+    critical: false,
+    pass: true,
+    message: turboMsg
+  });
+
   const hasCriticalFailure = results.some(r => r.critical && !r.pass);
   const overallPass = !hasCriticalFailure && (ledgerPass);
 
