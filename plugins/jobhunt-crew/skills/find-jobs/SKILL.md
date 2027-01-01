@@ -59,7 +59,9 @@ Work through the plan:
 1. **`generalSearches`**: run each one as a web search. Read the first two pages
    of results. If your search tool ignores `site:`, write the site's name as an
    ordinary word instead.
-2. **`web`**: open each address in `open`. Read the whole result list and go to
+2. **`web`**: open each address in `open`. Begin with those that cover many employers at once
+   (`freehire` is one): for senior posts and in the Gulf they often hold the best jobs of the whole
+   search, because agencies post there. Read the whole result list and go to
    the next pages while new fitting jobs keep coming. If a page needs a script
    to show its results, use the search text in `search` instead. If a site says
    no to automatic reading, stop there and treat it as `browser`.
@@ -69,7 +71,8 @@ Work through the plan:
    page, or search for the employer's name with the job title.
 5. **The trade's own boards.** Search for the job board of the professional
    association, union or chamber for this work in this country, and for the
-   large staffing firms there. They often carry posts nobody else has.
+   large staffing firms there. They often carry posts nobody else has. Senior posts go through
+   agencies: search for two or three that place this level in this city and read their own job pages.
 6. **Employers you know.** List the main employers for this work in this city,
    including public bodies, hospitals and schools. Search the
    career page of each one that has not come up yet.

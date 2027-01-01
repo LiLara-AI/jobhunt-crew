@@ -134,11 +134,11 @@ function makeEnglishDossier(title = 'Senior Platform Engineer', location = 'Riya
 }
 
 // ============================================================================
-// 1. 6 VISUAL TEMPLATES + 2 ALIASES + RESOLVE / RECOMMEND
+// 1. 7 VISUAL TEMPLATES + 2 ALIASES + RESOLVE / RECOMMEND
 // ============================================================================
 
 describe('CV visual templates, aliases, resolveTemplate & recommendTemplate', () => {
-  test('registry exposes 6 distinct single-column ATS-safe templates + 2 aliases', () => {
+  test('registry exposes 7 distinct single-column ATS-safe templates + 2 aliases', () => {
     const ids = Object.keys(CV_TEMPLATES).sort();
     assert.deepEqual(ids, [
       'arabic-rtl',
@@ -146,12 +146,13 @@ describe('CV visual templates, aliases, resolveTemplate & recommendTemplate', ()
       'executive-modern',
       'harvard-classic',
       'jake-engineering',
+      'long-career',
       'minimal-clean'
     ]);
     assert.equal(TEMPLATE_ALIASES.compact, 'jake-engineering');
     assert.equal(TEMPLATE_ALIASES.standard, 'executive-modern');
     const listed = listCvTemplates();
-    assert.equal(listed.length, 6);
+    assert.equal(listed.length, 7);
     assert.ok(listed.every(t => t.singleColumn === true && t.atsSafe === true));
   });
 
@@ -173,7 +174,7 @@ describe('CV visual templates, aliases, resolveTemplate & recommendTemplate', ()
         assert.ok(html.includes('background:#f2f4f7'), 'board-brief HTML must include shaded summary band');
       }
     }
-    assert.equal(seenClasses.size, 6);
+    assert.equal(seenClasses.size, 7);
   });
 
   test('resolveTemplate handles auto, aliases, raw HTML, safe templates/ path, traversal & unknown IDs', () => {
@@ -436,7 +437,7 @@ describe('Adversarial hardening fixes', () => {
       const listRes = spawnSync(process.execPath, [CLI, 'list-templates', '--json', '--title', 'CTO'], { encoding: 'utf8' });
       assert.equal(listRes.status, 0, listRes.stderr);
       const listJson = JSON.parse(listRes.stdout);
-      assert.equal(listJson.templates.length, 6);
+      assert.equal(listJson.templates.length, 7);
       assert.equal(listJson.recommendation.template, 'board-brief');
     } finally {
       fs.rmSync(ws, { recursive: true, force: true });
@@ -452,7 +453,7 @@ describe('Adversarial hardening fixes', () => {
         /Dossier file not found/
       );
       const tplRes = await server.callTool('crew_list_cv_templates', { language: 'ar' });
-      assert.equal(tplRes.templates.length, 6);
+      assert.equal(tplRes.templates.length, 7);
       assert.equal(tplRes.recommendation.template, 'arabic-rtl');
     } finally {
       fs.rmSync(ws, { recursive: true, force: true });

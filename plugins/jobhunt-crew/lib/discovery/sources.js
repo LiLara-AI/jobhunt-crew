@@ -20,7 +20,7 @@ const { countryName, nutsForCity, nutsName, nutsWithin } = require('./places');
 
 // Requests per second and burst per host family. Company subdomains share one entry.
 const PACE = {
-  'boards-api.greenhouse.io': [5, 5], 'api.ashbyhq.com': [4, 4], 'api.lever.co': [1, 1], 'recruitee.com': [4, 4], 'jobs.personio.de': [1, 2], 'teamtailor.com': [4, 4],
+  'boards-api.greenhouse.io': [5, 5], 'api.ashbyhq.com': [4, 4], 'api.lever.co': [1, 1], 'recruitee.com': [4, 4], 'jobs.personio.de': [1, 2], 'teamtailor.com': [4, 4], 'www.careers-page.com': [0.4, 2],
   'bamboohr.com': [4, 4], 'pinpointhq.com': [2, 2], 'api.rippling.com': [3, 3], 'myworkdayjobs.com': [2, 3], 'oraclecloud.com': [2, 3],
   'jobs.workable.com': [1, 2], 'apply.workable.com': [1, 2], 'jobs.smartrecruiters.com': [3, 4], 'europa.eu': [3, 4], 'www.jobbank.gc.ca': [0.2, 1], 'wuzzuf.net': [3, 4], 'arbeidsplassen.nav.no': [1, 2], 'berlinstartupjobs.com': [0.1, 1], 'teaching-vacancies.service.gov.uk': [4, 4]
 };
@@ -434,6 +434,8 @@ async function leverPages(slug) {
   return rows;
 }
 
+let agenciesRefused = false;
+
 const BOARDS = {
   workable: async (slug, company) => markdownRows(String(await request(`https://apply.workable.com/${enc(slug)}/jobs.md`, { accept: 'text/markdown' }))).map(cells => {
     const page = (cells[cells.length - 1].match(/\((https:[^)]+)\.md\)/) || [])[1] || '';
@@ -454,8 +456,23 @@ const BOARDS = {
     return job('personio', { title: xmlTag(head + tail, 'name'), company: xmlTag(head, 'subcompany') || company, location: offices.filter(Boolean).join(' / '), url: `https://${slug}.jobs.personio.de/job/${xmlTag(head, 'id')}`, id: xmlTag(head, 'id'), postedAt: xmlTag(tail || head, 'createdAt'), description: body.replace(/<!\[CDATA\[|\]\]>/g, ' ') });
   }),
   teamtailor: async (slug, company) => {
-    const xml = String(await request(`https://${slug}.teamtailor.com/jobs.rss`, { accept: 'application/rss+xml' }));
+    // Some employers serve the same list under their own address: "careers.example.com".
+    const xml = String(await request(`https://${slug.includes('.') ? slug : `${slug}.teamtailor.com`}/jobs.rss`, { accept: 'application/rss+xml' }));
     return xml.split('<item>').slice(1).map(block => job('teamtailor', { title: xmlTag(block, 'title'), company: company || xmlTag(xml, 'title'), location: join(/fully/.test(xmlTag(block, 'remoteStatus')) ? 'Remote' : '', block.split('<tt:location>').slice(1).map(l => join(xmlTag(l, 'tt:city'), xmlTag(l, 'tt:country'))).join(' / ')), url: xmlTag(block, 'link'), id: xmlTag(block, 'guid'), postedAt: xmlTag(block, 'pubDate'), description: xmlTag(block, 'description') }));
+  },
+  // Recruitment agencies, above all in the Gulf. The list carries the whole advert, 20 to a page.
+  // All agencies share one site, and it refuses a visitor who asks often: read slowly, and after one refusal not at all.
+  // shortcut: the first 160 openings of an agency, raise it if the site ever offers a search by country.
+  manatal: async (slug, company) => {
+    const rows = [];
+    for (let page = 1; page <= 8; page++) {
+      if (agenciesRefused) throw new Error('the site asked us to slow down');
+      const data = await request(`https://www.careers-page.com/api/v1.0/c/${enc(slug)}/jobs/?page=${page}&page_size=20`)
+        .catch(err => { if (err.statusCode === 403) agenciesRefused = true; throw err; });
+      rows.push(...data.results);
+      if (!data.next) break;
+    }
+    return rows.map(j => job('manatal', { title: j.position_name, company, location: j.location_display || join(j.city, j.state, j.country), url: `https://www.careers-page.com/${slug}/job/${j.hash}`, id: j.hash, description: j.description }));
   },
   bamboohr: async (slug, company) => (await request(`https://${slug}.bamboohr.com/careers/list`)).result.map(j => {
     const [a, l] = [j.atsLocation || {}, j.location || {}];

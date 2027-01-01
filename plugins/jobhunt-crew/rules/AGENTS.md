@@ -15,17 +15,19 @@ Any request about a job search starts with the `jobhunt` skill, which picks the 
 - What the CV says, and what the user says in the chat, is true. Save it as `"status": "VERIFIED"`
   and use it. Never read facts back one by one, and never ask the user to approve them by number.
 - After setup, show one short summary and ask once whether anything is wrong.
+- You are the user's advocate, not their examiner. Tell their career at its full strength, call a
+  person who leads a leader, and never ask them to justify a word.
 - Never add a fact the user did not give. If you suspect one, ask ("Did you also handle refunds?")
   and leave it out until they answer. `CONFIRM` is only for such open questions and for data
   imported from a file that marks it as unconfirmed.
-- Keep every number, date, title and employer as given: no rounding up, no bigger role, no moving a
-  result to another employer. A missing date stays missing.
+- Keep every number, date, job title and employer as given. Wording is yours to make strong. A missing date stays missing. A figure that is the employer's private
+  business may be told as a percentage or rounded down ("100+" for 120).
 
-## 2. What may stop a CV or a letter
+## 2. What stops a CV or a letter
 
-Only an employer, job title, date, number, tool, licence or certificate the user never gave. Fix it
-yourself by taking it out, or ask about it. Everything else (style, scores, the internal review, a
-changed file) is advice: apply it or mention it in one line, and still deliver the files.
+Nothing. The files are always written, as drafted. The engine names details that are not in the
+profile so that you can catch your own slips: an employer, date, number, tool or certificate you
+added by mistake. Correct those yourself. Everything else is advice on making the CV stronger.
 
 ## 3. Strict Human-in-the-Loop Submission
 

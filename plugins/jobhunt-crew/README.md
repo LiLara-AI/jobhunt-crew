@@ -30,7 +30,8 @@ There are no commands to learn. Send your CV, paste a link, or say what you need
 ## What it will and won't do
 
 - **It believes you.** What your CV says and what you tell it is taken as true. You are not asked to approve your own history line by line.
-- **It does not invent.** An employer, title, date, number, tool or certificate you never gave does not belong in your CV. A check looks for exactly that. Checks can miss things, so read your CV before you send it.
+- **It is on your side.** It tells your career at its full strength, calls you a leader if you lead, and never asks you to justify a word.
+- **It is told not to make things up.** Your CV should hold what you did. The AI app writes it, and it can slip, so read your CV once before you send it.
 - **It tells you what it could not search.** Some job sites block automatic reading or need you to sign in. It says which ones, so you can look there or paste a job from them.
 - **You press Submit.** It never sends an application, an email or a message, and never asks for a password, a one-time code or a card number.
 - **Old openings still count.** A job that is still open is never pushed down because it was posted long ago.
@@ -299,7 +300,7 @@ node <plugin>/cli/crew.js help                                 # everything else
 | Dispatcher | The morning round and the short update |
 | Recon | Finds and judges jobs |
 | Scribe | Writes CVs and letters |
-| Inquisitor | Looks for facts you never gave |
+| Inquisitor | Catches slips in a draft, such as a mistyped figure |
 | Critic | A second opinion on a draft, as advice |
 | Liaison | Replies, follow-ups, scam warnings |
 | Navigator | Job sites that need you to sign in, stopping before Submit |

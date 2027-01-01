@@ -188,7 +188,7 @@ function isRtl(options = {}) {
 }
 
 // ============================================================================
-// 2a. SINGLE-COLUMN ATS-SAFE TEMPLATE REGISTRY (6 templates + 2 aliases)
+// 2a. SINGLE-COLUMN ATS-SAFE TEMPLATE REGISTRY (7 templates + 2 aliases)
 // ============================================================================
 
 const TEMPLATES_DIR = path.resolve(__dirname, '..', '..', 'templates');
@@ -349,6 +349,39 @@ const CV_TEMPLATES = Object.freeze({
     singleColumn: true,
     atsSafe: true
   }),
+  'long-career': Object.freeze({
+    id: 'long-career',
+    label: 'Long Career',
+    description: 'Compact centred layout for many jobs: dates under each title, room for a line about the job, page numbers.',
+    direction: 'ltr',
+    defaultPageSize: 'A4',
+    docxFont: 'Calibri',
+    docxHeadingFont: 'Calibri',
+    docxCsFont: 'Arial',
+    docxSize: 21,
+    docxTitleSize: 38,
+    docxHeadingSize: 23,
+    docxHeadingBorderColor: '1F3864',
+    docxHeadingBorderSz: 6,
+    docxCenterHeader: true,
+    docxSpacingAfter: 30,
+    docxHeadingBefore: 160,
+    docxHeadingAfter: 60,
+    docxShadedSummary: false,
+    cssFont: 'Calibri,Carlito,"Inter",Arial,sans-serif',
+    cssHeadingFont: 'Calibri,Carlito,"Inter",Arial,sans-serif',
+    cssBodySize: '10.5pt',
+    cssMargin: '15mm',
+    cssAccent: '#1f3864',
+    cssHeaderAlign: 'center',
+    cssSummaryBand: false,
+    cssRuleStyle: '1px solid #1f3864',
+    cssLineHeight: '1.22',
+    // Dates under the title, results before skills, the title in colour, and a name with the page number below.
+    longCareer: true,
+    singleColumn: true,
+    atsSafe: true
+  }),
   'arabic-rtl': Object.freeze({
     id: 'arabic-rtl',
     label: 'Arabic RTL',
@@ -409,6 +442,13 @@ function listCvTemplates() {
   }));
 }
 
+/** Five jobs or more with a full page of results behind them: the roomy looks would spread this over four pages. */
+function isLongCareer(cv) {
+  if (!cv || typeof cv !== 'object') return false;
+  const jobs = Array.isArray(cv.experience) ? cv.experience : [];
+  return jobs.length >= 5 && jobs.reduce((n, job) => n + ((job && job.bullets) || []).length, 0) >= 20;
+}
+
 /**
  * Recommends a template deterministically based on document language (NEVER nationality)
  * and candidate role title.
@@ -428,6 +468,9 @@ function recommendTemplate(dossierOrOpts = {}) {
       pageSize: obj.pageSize || 'A4',
       rationale: 'Document language is Arabic/RTL; selected native arabic-rtl template.'
     };
+  }
+  if (isLongCareer(obj.dossier || obj)) {
+    return { template: 'long-career', pageSize, rationale: 'Five or more jobs with many results; selected the compact long-career template.' };
   }
   if (EXECUTIVE_TITLE_RE.test(titleText)) {
     return {
@@ -557,6 +600,7 @@ function buildCvModel(cvData, options = {}) {
         location: isUnconfStr(e.location) ? '' : String(e.location || '').trim(),
         dateRange: isUnconfStr(dateRange) ? '' : dateRange,
         meta: [e.location, dateRange].map(v => String(v || '').trim()).filter(v => v && !isUnconfStr(v)).join(' | '),
+        intro: isUnconfStr(e.intro) ? '' : String(e.intro || '').trim(),
         bullets: (e.bullets || [])
           .filter(b => !isObjUnconfirmed(b))
           .map(b => String(typeof b === 'object' ? b.text : b || '').trim())
@@ -595,7 +639,7 @@ function buildCvModel(cvData, options = {}) {
       certifications: (cvData.certifications || []).map(v => formatAstCredItem(v, 'cert')).filter(Boolean),
       gaps: (Array.isArray(cvData.gaps) ? cvData.gaps : []).filter(g => g && !hasConfirmMarker(g)),
       sections: (Array.isArray(cvData.sections) ? cvData.sections : [])
-        .map(x => ({ ...x, items: (x.items || []).map(i => String((i && typeof i === 'object' ? i.text : i) || '').trim()).filter(t => t && !isUnconfStr(t)) }))
+        .map(x => ({ ...x, items: (x.items || []).map(i => (i && typeof i === 'object' ? { text: String(i.text || '').trim(), lead: i.lead } : { text: String(i || '').trim() })).filter(i => i.text && !isUnconfStr(i.text)) }))
         .filter(x => x.items.length),
       language: langOf(options, cvData),
       skillsFirst: cvData.skillsFirst === true,
@@ -749,10 +793,11 @@ function cvBlocks(model, options = {}) {
   };
   const addSections = before => (model.sections || []).filter(x => (x.before === 'experience') === before).forEach(x => {
     add('heading', x.heading);
-    x.items.forEach((t, i) => add('bullet', t, { index: i, of: x.items.length }));
+    x.items.forEach(({ text, lead }, i) => add('bullet', text, { index: i, of: x.items.length, ...(lead && text.startsWith(lead) ? { lead } : {}) }));
   });
+  if (options.longCareer) addSections(true);
   if (model.skillsFirst) addSkills();
-  addSections(true);
+  if (!options.longCareer) addSections(true);
   if (model.experience.length) {
     add('heading', labels.experience);
     const { parseDate } = require('./fact-check');
@@ -763,7 +808,10 @@ function cvBlocks(model, options = {}) {
     for (const job of model.experience) {
       const started = month(String(job.dateRange || '').split(/\s[–-]\s/)[0]);
       while (gaps.length && started && month(gaps[0].from) > started) addGap(gaps.shift());
-      if (job.heading && job.dateRange) {
+      if (options.longCareer) {
+        add('job', job.heading, { lead: job.title });
+        add('meta', [job.dateRange, job.location].filter(Boolean).join(' | '));
+      } else if (job.heading && job.dateRange) {
         add('job', `${job.heading}\t${job.dateRange}`, {
           roleTitle: job.heading,
           location: job.location || '',
@@ -774,6 +822,7 @@ function cvBlocks(model, options = {}) {
         add('job', job.heading);
         add('meta', job.meta);
       }
+      add('intro', job.intro);
       job.bullets.forEach((t, i) => add('bullet', t, { index: i, of: job.bullets.length }));
     }
     gaps.forEach(addGap);
@@ -849,6 +898,7 @@ const DOCX_KINDS = {
   summary: { keepLines: true },
   job: { keepNext: true, keepLines: true, bold: true },
   meta: { keepNext: true, italic: true },
+  intro: { keepNext: true, keepLines: true },
   gap: { keepLines: true },
   para: {},
   skillGroup: {},
@@ -861,7 +911,7 @@ function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
     const rtl = isRtl(opts);
     const language = langOf(opts, dossier);
     if (opts.spec && opts.spec.id) {
-      return { rtl: rtl || opts.spec.direction === 'rtl', spec: opts.spec, pageSize: opts.pageSize || opts.spec.defaultPageSize || 'A4', fit: opts.fit, language };
+      return { rtl: rtl || opts.spec.direction === 'rtl', spec: opts.spec, pageSize: opts.pageSize || opts.spec.defaultPageSize || 'A4', fit: opts.fit, language, footer: opts.footer };
     }
     const resolveInput = (dossier && typeof dossier === 'object' && !opts.dossier) ? { ...opts, dossier } : opts;
     const requestedTpl = opts.template || 'auto';
@@ -890,7 +940,7 @@ function scaleDocxSpec(spec, fit) {
  * { kind, text } blocks produced by cvBlocks().
  */
 function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = null) {
-  const { rtl: isArabicRtl, spec: baseSpec, pageSize, fit, language } = resolveDocxOptions(isArabicRtlOrOptions);
+  const { rtl: isArabicRtl, spec: baseSpec, pageSize, fit, language, footer } = resolveDocxOptions(isArabicRtlOrOptions);
   const spec = scaleDocxSpec(baseSpec, fit);
   const blocks = Array.isArray(content) ? content.slice()
     : String(content).split('\n').map(line => line.trim()).filter(Boolean).map(text => ({ kind: 'body', text }));
@@ -962,9 +1012,13 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
       ? '<w:jc w:val="center"/>'
       : (isArabicRtl ? '<w:jc w:val="start"/>' : '<w:jc w:val="left"/>');
 
-    const pPr = composePPr(pParts);
     const baseSize = kind === 'name' ? spec.docxTitleSize
       : (kind === 'heading' ? spec.docxHeadingSize : Math.max(16, spec.docxSize + (k.sizeOffset || 0)));
+    if (spec.longCareer) { // Word's own line height is looser than the PDF's and would push this look onto another page
+      const line = `w:line="${Math.round(baseSize * 10 * parseFloat(spec.cssLineHeight))}" w:lineRule="exact"/>`;
+      pParts.spacing = pParts.spacing ? pParts.spacing.replace('/>', ` ${line}`) : `<w:spacing ${line}`;
+    }
+    const pPr = composePPr(pParts);
     const szTag = `<w:sz w:val="${baseSize}"/><w:szCs w:val="${baseSize}"/>`;
     const runFont = kind === 'heading' || kind === 'name' ? headingFonts : fonts;
     const accent = kind === 'heading' || kind === 'name' ? `<w:color w:val="${spec.docxHeadingBorderColor === 'D0D5DD' ? '344054' : spec.docxHeadingBorderColor}"/>` : (kind === 'title' ? '<w:color w:val="334155"/>' : '');
@@ -975,6 +1029,10 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     if (kind === 'skillGroup' && block.category && Array.isArray(block.items)) {
       runsXml = renderTextRuns(`${block.category}: `, `${runFont}<w:b/><w:bCs/>${szTag}`) +
         renderTextRuns(block.items.join(isArabicRtl ? '، ' : ', '), `${runFont}${szTag}`);
+    } else if (block.lead && fullText.startsWith(block.lead)) {
+      const cut = block.lead.length + (kind === 'bullet' ? 1 : 0); // a bullet's label keeps its colon
+      runsXml = renderTextRuns(fullText.slice(0, cut), `${runFont}<w:b/><w:bCs/>${kind === 'job' ? `<w:color w:val="${spec.docxHeadingBorderColor}"/>` : ''}${szTag}`) +
+        renderTextRuns(fullText.slice(cut), `${runFont}${styleTags}${szTag}`);
     } else if ((kind === 'job' || kind === 'meta' || kind === 'gap') && fullText.includes('\t')) {
       const [leftPart, rightPart] = fullText.split('\t');
       runsXml = renderTextRuns(leftPart, `${runFont}${styleTags}${szTag}`) +
@@ -1007,14 +1065,14 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     `<w:document ${langAttr} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ${rNs}>`,
     `  <w:body>`,
     xmlParagraphs,
-    `    <w:sectPr><w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`,
+    `    <w:sectPr>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ''}<w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`,
     `  </w:body>`,
     `</w:document>`
   ].join('\n');
 }
 
 class DocxGenerator {
-  static createContentTypesXml() {
+  static createContentTypesXml(footer = '') {
     return [
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
       `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`,
@@ -1023,6 +1081,7 @@ class DocxGenerator {
       `  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`,
       `  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`,
       `  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>`,
+      ...(footer ? ['  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'] : []),
       `</Types>`
     ].join('\n');
   }
@@ -1036,7 +1095,13 @@ class DocxGenerator {
     ].join('\n');
   }
 
-  static createDocumentRelsXml(hyperlinks = []) {
+  static createFooterXml(name, spec) {
+    const rPr = `<w:rPr><w:rFonts w:ascii="${spec.docxFont}" w:hAnsi="${spec.docxFont}" w:cs="${spec.docxCsFont}"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>` +
+      `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(name)} | </w:t></w:r><w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rPr}<w:instrText>PAGE</w:instrText></w:r><w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
+  }
+
+  static createDocumentRelsXml(hyperlinks = [], footer = '') {
     const hlXml = (Array.isArray(hyperlinks) ? hyperlinks : []).map(h =>
       `  <Relationship Id="${escapeXml(h.id)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXml(h.target)}" TargetMode="External"/>`
     );
@@ -1045,6 +1110,7 @@ class DocxGenerator {
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`,
       `  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`,
       `  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>`,
+      ...(footer ? ['  <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'] : []),
       ...hlXml,
       `</Relationships>`
     ].join('\n');
@@ -1109,7 +1175,8 @@ class DocxGenerator {
   static buildDocxBuffer(contentOrCv, isArabicRtlOrOptions = false) {
     const resolvedOpts = resolveDocxOptions(isArabicRtlOrOptions, contentOrCv);
     const model = buildCvModel(contentOrCv, { rtl: resolvedOpts.rtl, language: resolvedOpts.language, allowAsk: resolvedOpts.allowAsk });
-    return DocxGenerator.zipBlocks(cvBlocks(model, { rtl: resolvedOpts.rtl }), resolvedOpts);
+    const { longCareer } = resolvedOpts.spec;
+    return DocxGenerator.zipBlocks(cvBlocks(model, { rtl: resolvedOpts.rtl, longCareer }), { ...resolvedOpts, footer: longCareer ? model.name : '' });
   }
 
   static zipBlocks(blocks, resolvedOpts) {
@@ -1117,9 +1184,10 @@ class DocxGenerator {
     const documentXml = buildDocxXml(blocks, resolvedOpts, hyperlinks);
 
     const zip = new MiniZipBuilder();
-    zip.addFile('[Content_Types].xml', DocxGenerator.createContentTypesXml());
+    zip.addFile('[Content_Types].xml', DocxGenerator.createContentTypesXml(resolvedOpts.footer));
     zip.addFile('_rels/.rels', DocxGenerator.createRelsXml());
-    zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml(hyperlinks));
+    zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml(hyperlinks, resolvedOpts.footer));
+    if (resolvedOpts.footer) zip.addFile('word/footer1.xml', DocxGenerator.createFooterXml(resolvedOpts.footer, resolvedOpts.spec));
     zip.addFile('word/styles.xml', DocxGenerator.createStylesXml(scaleDocxSpec(resolvedOpts.spec, resolvedOpts.fit)));
     zip.addFile('word/numbering.xml', DocxGenerator.createNumberingXml(resolvedOpts.rtl));
     zip.addFile('word/document.xml', documentXml);
@@ -1464,15 +1532,18 @@ function loadBundledFontFaceCss(rtl) {
   return rules.join('');
 }
 
-function buildTemplateCss(spec, pageSize, rtl, fit) {
+const cssString = text => `"${String(text).replace(/["\\<\n\r]/g, ch => `\\${ch.charCodeAt(0).toString(16)} `)}"`;
+
+function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
   const pg = pageSize || spec.defaultPageSize || 'A4';
   const fontFaces = loadBundledFontFaceCss(rtl);
   const bodyFont = rtl
     ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
-    : (spec.id === 'harvard-classic' ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+    : spec.longCareer ? spec.cssFont // the narrow font of the Word file keeps a long CV short
+      : (spec.id === 'harvard-classic' ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
   const headingFont = rtl
     ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
-    : ((spec.id === 'harvard-classic' || spec.id === 'board-brief') ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+    : spec.longCareer ? spec.cssHeadingFont : ((spec.id === 'harvard-classic' || spec.id === 'board-brief') ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
   const bodySize = rtl ? 10.5 : parseFloat(spec.cssBodySize);
   const lineHeight = rtl ? '1.60' : spec.cssLineHeight;
   const headingCase = rtl ? 'text-transform:none;letter-spacing:0;' : 'text-transform:uppercase;letter-spacing:.05em;';
@@ -1483,6 +1554,11 @@ function buildTemplateCss(spec, pageSize, rtl, fit) {
     ? `.summary{background:#f2f4f7;border-inline-start:3px solid ${spec.cssAccent};padding:8px 12px;margin:${gap(4)} 0 ${gap(8)}}`
     : '';
   const t = `.tpl-${spec.id}`;
+  const longCareerCss = spec.longCareer ? [
+    name ? `@page{@bottom-right{content:${cssString(name)} " | " counter(page);font:8pt ${bodyFont};color:#334155}}` : '',
+    `body{font-variant-ligatures:none}`, // joined letters come out wrong in some text readers
+    `${t} h3{color:#0f172a;margin:${gap(7)} 0 0}`, `${t} h2+h3{margin-top:0}`, `${t} h3 .lead{color:${spec.cssAccent}}`, `${t} .meta{color:#1a1a1a;margin:0}`
+  ].join('') : '';
   return [
     fontFaces,
     `:root{--font:${fit ? fit.font : 1};--space:${fit ? fit.space : 1}}`,
@@ -1510,7 +1586,9 @@ function buildTemplateCss(spec, pageSize, rtl, fit) {
     // A job never leaves its first bullet, or its last one, alone on a page.
     `${t} li:first-child:not(:last-child){break-after:avoid}`,
     `${t} li:last-child:not(:first-child){break-before:avoid}`,
+    `${t} .intro{margin:0 0 ${gap(2)};break-inside:avoid;break-after:avoid}`,
     `[dir="rtl"]{letter-spacing:0}`,
+    longCareerCss,
     summaryCss
   ].filter(Boolean).join('');
 }
@@ -1539,7 +1617,8 @@ function blocksToHtml(blocks, options = {}) {
       out.push(`<p class="skill-row"><strong>${escText(block.category)}:</strong> ${escText(block.items.join(rtl ? '، ' : ', '))}</p>`);
       continue;
     }
-    const content = escText(text);
+    const cut = block.lead ? block.lead.length + (kind === 'bullet' ? 1 : 0) : 0;
+    const content = cut ? `<strong class="lead">${escText(text.slice(0, cut))}</strong>${escText(text.slice(cut))}` : escText(text);
     const tag = HTML_TAGS[kind];
     out.push(tag ? `<${tag}>${content}</${tag}>` : `<p class="${kind}">${content}</p>`);
   }
@@ -1558,11 +1637,11 @@ function renderCvHtml(cvData, options = {}) {
   const rtl = isRtl(options) || (resolved.kind === 'builtin' && resolved.spec.direction === 'rtl');
   const model = buildCvModel(cvData, { rtl, language: options.language || options.lang, allowAsk: options.allowAsk });
   const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
-  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit);
+  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit, model.name);
   return [
     '<!DOCTYPE html>', `<html lang="${model.language}" dir="${rtl ? 'rtl' : 'ltr'}">`, '<head><meta charset="utf-8">',
     `<title>${escapeHtml(options.title || model.name || 'Curriculum Vitae')}</title>`, `<style>${css}</style></head><body class="tpl-${spec.id}">`,
-    blocksToHtml(cvBlocks(model, { rtl }), { rtl }),
+    blocksToHtml(cvBlocks(model, { rtl, longCareer: spec.longCareer }), { rtl }),
     '</body></html>'
   ].join('\n');
 }

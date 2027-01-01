@@ -23,7 +23,7 @@ description: "Looks at the user's present CV against the jobs they want, says wh
 6. **Go on** to `honest-cv` and write the new version for a job they choose.
 
 Never invent a figure, a tool, a title or a certificate, and never write one into the
-CV because the posting asks for it. Keep the user's part exact: "helped", "with the team".
+CV because the posting asks for it. Wording is another matter: tell what they did at its full strength.
 
 Read `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md` first. Without MCP, call the tools with
 `node "${CLAUDE_PLUGIN_ROOT}/bin/crew.js" tool <name> --workspace "<job-hunt folder>" --args '<json>'`.

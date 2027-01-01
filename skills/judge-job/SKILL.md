@@ -42,6 +42,9 @@ Work in this order. The first three decide most jobs.
      is a blocker when they also have no right to work there, and a question when they do.
    - **Right to work:** "no sponsorship", "must already have the right to work in ...".
    - **Years:** far out of reach, such as 9 against 15. Nine against ten is a gap.
+   - **Who stands behind it.** An agency, a brand or a new name often belongs to a group the user has
+     already applied to. Look at the agency's own site for its owner, compare with the applications
+     already sent (`crew_cadence`), and say it in one line. Not a blocker, but the user should know.
    - **The user's own refusals:** night work, commission only, a kind of employer.
    A plain statement is a requirement even without a "Requirements" heading or the
    word "must". Words such as "preferred", "a plus" or "an asset" make it a wish.

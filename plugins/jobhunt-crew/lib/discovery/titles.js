@@ -45,6 +45,8 @@ const LEVELS = [
   [3, /\b(?:senior|sr|snr|experienced|expert)\b|اول\b/]
 ];
 const LEVEL_NAMES = ['a trainee or internship post', 'a junior post', 'a post without staff to lead', 'a senior post', 'a team-lead post', 'a manager post', 'a director post', 'a top executive post'];
+// Said of a post with no people to lead. Too common in manager-level searches to rule out there, never a director's post.
+const SUPPORT_POST_RE = /\b(?:coordinator|specialist|administrator|analyst|officer|executive assistant|koordinator(?:in)?|spezialist(?:in)?|coordinateur|coordinatrice|coordinador|especialista)\b|منسق|اخصايي|أخصائي/;
 const NO_STAFF_RE = /\b(?:agent|representative|clerk|advisor|adviser|cashier|assistant|receptionist|operator|associate|mitarbeiter(?:in)?|conseiller|technicien(?:ne)?|operateur|operatrice|preparat(?:eur|rice)|receptionnaire|employee?|cariste|magasinier|teleoperador|agente|asesor)\b|موظف|ممثل|وكيل/;
 
 /** Ladder position named in a title (0 trainee ... 7 executive), or null when it names none. */
@@ -58,7 +60,7 @@ function levelOf(title) {
 const CHEF_RE = /\bchef(?:fe|\.fe|·fe|\(fe\))?s? (?=d['’ ]|de |du |des )(?!d[eu]s? (?:cuisine|partie|rang|salle|bar)\b)/gi;
 
 function tokensOf(title) {
-  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net'))
+  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net').replace(/\bCX\b/g, 'customer experience').replace(/\bCOO\b/g, 'chief operating officer'))
     .split(' ')
     .map(t => (/^ال[\u0600-\u06ff]{3,}$/.test(t) ? t.slice(2) : t))
     .filter(t => t && !NOISE.has(t));
@@ -207,10 +209,22 @@ function widenTitles(titles, languages, extra = []) {
   };
 }
 
+/** A "specialist" or a "clerk" names no rung, but it is none that a person who leads others is looking for. */
+function supportLevel(title, target) {
+  const text = fold(title);
+  return (target.min >= 4 && NO_STAFF_RE.test(text)) || (target.min >= 6 && SUPPORT_POST_RE.test(text)) ? 2 : null;
+}
+
 /** Search words for sources that take a free-text query: the user's own first, then each language in turn. */
 function searchTerms(widened, languages, max = 12) {
   const own = widened.terms.filter(t => t.from === 'user' || t.from === 'assistant');
-  const queues = languages.map(lang => widened.terms.filter(t => t.lang === lang && t.tokens.length <= 4));
+  // A director's search does not spend its few words on "operations supervisor".
+  const inReach = t => {
+    if (!widened.level) return true;
+    const level = levelOf(t.text) === null ? supportLevel(t.text, widened.level) : levelOf(t.text);
+    return level === null || (level >= widened.level.min - 1 && level <= widened.level.max + 1);
+  };
+  const queues = languages.map(lang => widened.terms.filter(t => t.lang === lang && t.tokens.length <= 4 && inReach(t)));
   const out = own.map(t => t.text);
   // The shared root ("customer service") finds the adverts whose last word nobody guessed.
   const roots = {};
@@ -283,7 +297,8 @@ function matchTitle(jobTitle, widened, targetLevel = null) {
 
   const target = targetLevel === null ? widened.level : { min: targetLevel, max: targetLevel };
   let level = levelOf(jobTitle);
-  if (level === null && target && target.min >= 4 && NO_STAFF_RE.test(fold(jobTitle))) level = 2;
+  if (level === null && target) level = supportLevel(jobTitle, target);
+  if (level === null && target && target.min === 5 && SUPPORT_POST_RE.test(fold(jobTitle)) && kind.fit === 'yes') return { fit: 'check', why: 'may be a post without staff to lead' };
   if (level === null) return kind;
   if (!target) return level === 0 || (level >= 5 && !(full && levelOf(full.text) === level)) ? { fit: 'check', why: LEVEL_NAMES[level] } : kind;
   if (level - target.max >= 2 || target.min - level >= 2) return { fit: 'no', why: `${LEVEL_NAMES[level]}, not your level` };
