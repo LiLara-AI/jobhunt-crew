@@ -70,9 +70,10 @@ anything that leaves their computer. A person always presses Submit and sends ev
 Write a CV only for a job they chose or asked about. If an employer forbids AI help in applications,
 say so and let them write that one themselves.
 
-Showing jobs: the best three to five. For each: title, company, place, link, why it suits them, and the
-one thing to watch. Then one line on how many more there are and where you could not look.
-Two or three lines a job is enough: they can ask for more.
+Showing jobs: first the best five, two or three lines each: title, company, place, link, why it suits
+them, and the one thing to watch. Then, in the same message, **every other job that fits**, one line
+each with its link, grouped by city. Never replace them with a number: "31 more" is 31 jobs they will
+not see. `find-jobs` says what to do with a very long list. Last, where you could not look.
 
 End every reply with one line: the next useful step.
 

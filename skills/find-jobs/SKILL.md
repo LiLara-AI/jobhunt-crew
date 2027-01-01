@@ -50,8 +50,8 @@ in silence.
 
 ## 3. Your own search
 
-This is as important as step 2. Small employers and national job boards are
-found only here, and in many countries and trades that is most of the jobs.
+This is as important as step 2, and you do it before you answer. Small employers and national job
+boards are found only here, and in many countries and trades that is most of the jobs.
 
 Work through the plan:
 
@@ -72,6 +72,10 @@ Work through the plan:
 6. **Employers you know.** List the main employers for this work in this city,
    including public bodies, hospitals and schools. Search the
    career page of each one that has not come up yet.
+
+When a site or an index gives a long list, save every job whose title and place could fit, as
+`partial`, before you read any of them in full. Jobs you only mention in the chat, or only count,
+are lost for the next time. Then read the closest ones.
 
 For every job that could fit, open the advert and copy its full text. Prefer the
 employer's own page over a board. Read the small box beside the text too: "For Saudis
@@ -121,8 +125,8 @@ test, and never copy pages from behind a login on your own.
 ## 5. The answer
 
 First ask for coverage [action: coverage], `crew discover coverage --json`. Its
-`fits` is every job of this search that matches by title and place. Account for
-each one:
+`fits` is every job of this search that matches by title and place, `toCheck` the
+unclear ones with the reason. Account for each one in this answer, without waiting to be asked:
 
 - **Fits:** best first, each in one line with a link: title, employer, city, and
   one reason it fits.
@@ -134,9 +138,17 @@ each one:
   hard rule in the advert (closed, a nationality or licence they cannot have).
   One closing line with the number and the reasons, and offer the list.
 
-A long list is fine: group it by city or employer, and do not cut it in silence.
-Then the jobs to check, with what is unclear. The age of an advert never counts
-against it.
+A long list is fine: group it by city or employer. The same job in several cities is one line
+with all its cities and links. Then the jobs to check, with what is unclear. The age of an advert
+never counts against it.
+
+With more than about 40 lines, write the strongest 40 and say that the rest are in `All jobs.html` in
+their folder: every saved job with its link, kept up to date by the search. Name that file in every
+answer with jobs. It is sorted by title and place only, so say that conditions inside the adverts are
+not checked there.
+
+Before you send: does every entry of `fits` appear in your message, in a reason for leaving it out, or
+in the part you said is only in the file?
 
 Close with the coverage in three short lines:
 

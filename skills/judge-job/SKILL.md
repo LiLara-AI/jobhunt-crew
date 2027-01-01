@@ -96,7 +96,7 @@ Read `judge`: `verdict`, `blockers` with quotes, `fits`, `gaps`, `confidence`,
 3. Read every other one yourself, starting with "apply", then "maybe" and those with no
    description. If there are too many to read now, say how many you read and how many
    are left. Never pass off an unread job as judged.
-4. Show the best first. For the skipped ones give one line: how many, and the usual
+4. Show the best first, then every other apply and maybe, one line each. For the skipped ones give one line: how many, and the usual
    reasons.
 
 ## What the user sees

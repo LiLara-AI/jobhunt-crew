@@ -216,7 +216,8 @@ function printSearch(result, limit = 40) {
   for (const j of newJobs.slice(0, limit)) console.log(`  ${j.fit === 'yes' ? '+' : '?'} ${j.title} | ${j.company || 'employer not named'} | ${j.location || 'place not stated'}${j.check ? ` | check: ${j.check}` : ''}\n    ${j.id} ${j.url}`);
   if (result.newInThisRound > limit) console.log(`  ... and ${result.newInThisRound - limit} more, all saved (${result.allNewJobsFile})`);
   console.log(`Set aside: ${setAside.total} (${Object.entries(setAside.reasons).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}). See them with: crew discover aside --about <word>`);
-  printCoverage(result.coverage);
+  if (result.coverage.notSearched) printCoverage(result.coverage);
+  console.log(`\n${result.next}\nEvery saved job: ${result.listed.file}`);
   console.log(result.finished ? '\nThe automatic part is finished.' : `\n${result.progress.done} of ${result.progress.total} searches done. ${result.goOn ? 'Run the same command again to go on.' : 'What is left rarely brings anything; running it again would still read it.'}`);
 }
 
@@ -239,7 +240,8 @@ async function runDiscover(subcommand, rawArgs = []) {
 }
 
 async function runSearchCommand(subcommand, targetDir, flags, isJson) {
-  const print = value => console.log(JSON.stringify(value, null, 2));
+  // One job per line: with a field per line, a normal search is longer than most apps show of a command's output.
+  const print = value => console.log(`{\n${Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) => `${JSON.stringify(k)}: ${Array.isArray(v) && v.length > 0 ? `[\n${v.map(x => JSON.stringify(x)).join(',\n')}\n]` : JSON.stringify(v)}`).join(',\n')}\n}`);
   if (subcommand === 'aside') {
     const { listAside } = require('../../discovery/search');
     const rows = listAside(targetDir, typeof flags.about === 'string' ? flags.about : '');
