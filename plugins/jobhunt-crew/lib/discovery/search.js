@@ -19,6 +19,9 @@ const { fold, countryName, resolvePlace, distanceKm, kmToNuts, neighboursOf } = 
 const { matchTitle, tokensOf } = require('./titles');
 const sources = require('./sources');
 const { refusedByName, refusedByBusiness } = require('./job-judge');
+const { bestFirst } = require('./best-first');
+const { writeJobPage } = require('./job-page');
+const { learnBoards } = require('./own-boards');
 
 const NEAR_KM = 50;
 const COMMUTE_KM = 100;
@@ -60,8 +63,7 @@ function matchPlace(job, plan) {
     return Math.min(...away) <= COMMUTE_KM ? { fit: 'check', why: `in a district nearby (${job.location}), check the town` } : { fit: 'no', why: `in ${job.location}` };
   }
   if (place.spots.length === 0) {
-    const names = place.countries.map(c => fold(countryName(c)));
-    const named = String(job.location || '').split(/[,/]/).map(s => s.trim()).filter(s => s && !names.includes(fold(s)));
+    const named = String(job.location || '').split(/[,/()]/).map(s => s.trim()).filter(s => s && resolvePlace(s).countries.length === 0 && !/^[A-Z]{2,3}$/.test(s));
     return { fit: 'check', why: named.length > 0 ? `check the distance to ${named[0]}` : `the city is not stated (${where})` };
   }
   let nearest = Infinity;
@@ -260,7 +262,7 @@ async function runSearch(workspace, plan, options = {}) {
   }
   if (!options.only || options.only.includes('employers')) {
     const byAts = {};
-    for (const e of employers) (byAts[e.ats] = byAts[e.ats] || []).push({ key: `${e.ats}:${e.slug}`, source: 'employers', name: 'Employer job boards', employer: e.company || e.slug, tier: e.tier, run: async () => ({ jobs: (await readers.readEmployer({ ...e, terms: ctx.terms })).map(j => ({ ...j, hiresIn: e.hiresIn })) }) });
+    for (const e of employers) (byAts[e.ats] = byAts[e.ats] || []).push({ key: `${e.ats}:${e.slug}`, source: 'employers', name: 'Employer job boards', employer: e.company || e.slug, tier: e.tier, run: async () => ({ jobs: (await readers.readEmployer({ ...e, terms: ctx.terms, countries: ctx.countries, cities: (plan.cities.length > 0 ? plan.cities : plan.countries).map(c => c.name) })).map(j => ({ ...j, hiresIn: e.hiresIn })) }) });
     for (const units of Object.values(byAts)) lanes.push({ workers: 5, units });
     lanes.push({ workers: 4, units: careerSites.map(s => ({ key: `site:${s.host}`, source: 'employers', name: 'Employer job boards', employer: s.company, tier: 1, run: async () => ({ jobs: await readers.readCareerSite(s) }) })) });
   }
@@ -419,50 +421,33 @@ async function runSearch(workspace, plan, options = {}) {
 
   const coverage = coverageReport(plan, state, allUnits);
   save(workspace, 'coverage.json', coverage);
-  const ranked = rankFound(workspace, found);
+  const ranked = rankFound(workspace, found, plan);
   save(workspace, 'new-jobs.json', ranked);
-  const listed = writeJobList(workspace);
+  const listed = writeJobList(workspace, plan);
   const { notSearched, ...readSoFar } = coverage;
   const next = goOn
     ? 'Tell the user the best few so far, then run the same command again.'
-    : `${listed.fits} saved jobs fit and ${listed.toCheck} need a look. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have, then run coverage and name every job in "fits".`;
+    : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have, then run coverage and name every job in "strong".`;
   return {
     next, listed, finished: state.finished, goOn, progress: { done: allUnits.length - left.length, total: allUnits.length, adsToRead: unread }, seconds, totalSeconds: state.seconds, firstResultSeconds: state.firstResultSeconds,
     newInThisRound: ranked.length, newJobs: ranked.slice(0, options.show || 60), allNewJobsFile: '.crew/search/new-jobs.json', newInThisSearch: state.shown.length, knownBefore: before.length, setAside: summariseAside(state.aside), coverage: goOn ? readSoFar : coverage
   };
 }
 
-/** Every open job saved so far, as a page the user can open: a long list must not depend on what fits in a chat message. */
-function writeJobList(workspace) {
-  const open = knownJobs(workspace).filter(j => j.status !== 'closed');
-  const esc = s => String(s || '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const part = (heading, jobs) => `<h2>${heading} (${jobs.length})</h2>\n<ol>\n${jobs
-    .sort((a, b) => String(a.location || '').localeCompare(String(b.location || '')) || String(a.title).localeCompare(String(b.title)))
-    .map(j => `<li dir="auto">${/^https?:/i.test(j.url || '') ? `<a href="${esc(j.url)}">${esc(j.title)}</a>` : esc(j.title)} | ${esc(j.company)} | ${esc(j.location)}</li>`).join('\n')}\n</ol>`;
-  const fits = open.filter(j => j.fit === 'yes');
-  const toCheck = open.filter(j => j.fit === 'check');
-  const file = 'All jobs.html';
-  writeFileAtomicWithRetry(path.join(workspace, file), `<!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>All jobs</title>
-<style>body{font:16px/1.6 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}</style>
-${part('Title and place fit · المسمى والمكان مناسبين', fits)}
-${part('Need a look · محتاجة مراجعة', toCheck)}
-`, 'utf8');
-  return { fits: fits.length, toCheck: toCheck.length, file };
+/** Every open job saved so far, best first, as a page the user can open: a long list must not depend on what fits in a chat message. */
+function writeJobList(workspace, plan = null) {
+  const groups = bestFirst(workspace, knownJobs(workspace).filter(j => j.status !== 'closed'), plan);
+  const count = Object.fromEntries(Object.entries(groups).map(([g, jobs]) => [g, jobs.length]));
+  return { ...count, file: writeJobPage(workspace, groups, { arabic: groups.arabic }) };
 }
 
-/** Clear fits first, then by the workspace's own scorer. */
-function rankFound(workspace, jobs) {
-  let score = () => null;
-  try {
-    const { loadTriageProfile } = require('../cli/commands/job');
-    const { JobScorer } = require('./job-scorer');
-    const { preferences, skills } = loadTriageProfile(workspace);
-    score = job => JobScorer.scoreVacancy(job, preferences, skills).score;
-  } catch (_) { /* without a profile the order is by fit and date only */ }
-  return jobs
-    .map(j => ({ id: j.id, title: j.title, company: j.company, location: j.location, country: j.country, workMode: j.workMode, url: j.url, source: j.source, postedAt: j.postedAt, fit: j.fit, check: j.why || undefined, descriptionStatus: j.descriptionStatus, score: score(j), alsoOn: j.alsoOn }))
-    .sort((a, b) => (a.fit === b.fit ? 0 : a.fit === 'yes' ? -1 : 1) || (b.score || 0) - (a.score || 0) || String(b.postedAt || '').localeCompare(String(a.postedAt || '')));
+/** The jobs of this round in the order a good adviser would show them. */
+function rankFound(workspace, jobs, plan) {
+  const groups = bestFirst(workspace, jobs.map(j => ({ ...j, fitNote: j.why })), plan);
+  return Object.entries(groups).flatMap(([group, list]) => list.map(j => ({
+    group, id: j.id, title: j.title, company: j.company, location: j.location, country: j.country, workMode: j.workMode, url: j.url, source: j.source, postedAt: j.postedAt, fit: j.fit, check: j.fitNote || undefined,
+    doubt: j.doubt || undefined, quote: j.quote || undefined, applied: j.applied, appliedThere: j.appliedThere, sameAs: j.sameAs, workedThere: j.workedThere, descriptionStatus: j.descriptionStatus, descriptionError: j.descriptionError
+  })));
 }
 
 function summariseAside(aside) {
@@ -495,6 +480,7 @@ function coverageReport(plan, state, units) {
   for (const s of [...plan.web, ...plan.browser]) if (imported[s.id]) searched.push({ source: s.name, id: s.id, by: 'assistant', found: imported[s.id].found, fitting: imported[s.id].kept });
   return {
     at: new Date().toISOString(), finished: Boolean(state.finished), searched, failed,
+    ...(plan.internal.leftOut > 0 ? { employersLeftOut: plan.internal.leftOut } : {}),
     notSearched: {
       assistantCanSearch: plan.web.filter(s => !imported[s.id]).map(open),
       userCanSearch: plan.browser.filter(s => !imported[s.id]).map(s => ({ ...open(s), why: s.why })),
@@ -509,12 +495,13 @@ function readCoverage(workspace, plan) {
   const state = readJson(path.join(searchDir(workspace), 'state.json'), { done: {}, reports: {} });
   const fresh = coverageReport(plan, state, []);
   const report = readJson(path.join(searchDir(workspace), 'coverage.json'), fresh);
-  // Every job of this search that fits by title and place, so that none is forgotten in the answer.
+  // Every job of this search, best first, so that none is forgotten in the answer.
   const mine = new Set(state.shown || []);
   const kept = knownJobs(workspace).filter(j => mine.has(j.id));
-  const row = j => ({ id: j.id, title: j.title, company: j.company, location: j.location, url: j.url });
+  const groups = bestFirst(workspace, kept, plan);
+  const row = j => ({ id: j.id, title: j.title, company: j.company, location: j.location, url: j.url, postedAt: j.postedAt, ...(j.doubt ? { doubt: j.doubt } : {}), ...(j.quote ? { quote: j.quote } : {}), ...(j.applied ? { applied: j.applied } : {}), ...(j.appliedThere ? { appliedThere: j.appliedThere } : {}), ...(j.sameAs ? { sameAs: j.sameAs } : {}), ...(j.workedThere ? { workedThere: true } : {}) });
   return {
-    listed: writeJobList(workspace), fits: kept.filter(j => j.fit === 'yes').map(row), toCheck: kept.filter(j => j.fit === 'check').map(j => ({ ...row(j), why: j.fitNote })),
+    listed: writeJobList(workspace, plan), strong: groups.strong.map(row), look: groups.look.map(row), blocked: groups.blocked.map(row), unlikely: groups.unlikely.length,
     ...report, searched: [...report.searched.filter(s => s.by !== 'assistant'), ...fresh.searched], notSearched: fresh.notSearched
   };
 }
@@ -575,7 +562,17 @@ async function importJobs(workspace, rows, plan = null, searchedSources = []) {
   });
   await recordJobs(workspace, record);
   save(workspace, 'state.json', state);
-  return { ...out, listed: writeJobList(workspace) };
+  // The next search reads the whole board each of these jobs came from.
+  const boards = learnBoards(workspace, record, plan ? plan.internal.employers : []);
+  if (boards.length > 0) out.newBoards = boards.map(b => b.company || b.slug);
+  return { ...out, listed: writeJobList(workspace, plan) };
+}
+
+/** The saved job this one is, or null. */
+function findSaved(workspace, job) {
+  const set = new JobSet();
+  for (const j of knownJobs(workspace)) set.add(j);
+  return set.find(job);
 }
 
 /** Jobs set aside in the current search, newest reason first, filtered by a word when given. */
@@ -585,4 +582,4 @@ function listAside(workspace, word = '') {
   return state.aside.filter(a => !w || fold(`${a.title} ${a.company} ${a.why} ${a.location}`).includes(w)).map(({ key, ...a }) => a);
 }
 
-module.exports = { matchPlace, judgeFit, sameJobKey, JobSet, runSearch, importJobs, listAside, coverageReport, readCoverage, searchDir };
+module.exports = { matchPlace, judgeFit, sameJobKey, JobSet, runSearch, importJobs, findSaved, listAside, coverageReport, readCoverage, searchDir };

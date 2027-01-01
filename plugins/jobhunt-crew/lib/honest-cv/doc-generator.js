@@ -2159,9 +2159,24 @@ function extractTextFromPdfBuffer(buf) {
     pos = eIdx + 9;
   }
 
-  const pieces = [];
+  // Word cuts "Operations" into "Op" "er" "ations" to adjust the spacing. Only a wide gap, or a move to another spot, is a space.
+  let text = '';
   for (const st of streams) {
     let i = 0;
+    let last = -1;
+    let before = '';
+    let size = 12;
+    const add = (piece, start, end) => {
+      const between = last < 0 ? 'T' : st.slice(last, start);
+      // Browsers step sideways after each letter ("6.1 0 Td") and write real spaces, so that step is none.
+      size = Number((st.slice(Math.max(0, last), start).match(/([\d.]+)\s+Tf/g) || []).pop()?.split(/\s/)[0]) || size;
+      const step = between.match(/^[>\])\s]*T[jJ]\s+([\d.]+)\s+0\s+Td[\s[]*$/);
+      const sideways = Boolean(step) && Number(step[1]) / Math.max(1, before.length) <= size * (before.length > 1 ? 0.7 : 1.05);
+      const wide = !sideways && /[A-Za-z*'"]/.test(between) || (between.match(/-?\d+(?:\.\d+)?/g) || []).some(n => Number(n) < -180);
+      text += (text && wide ? ' ' : '') + piece;
+      last = end;
+      before = piece;
+    };
     while (i < st.length) {
       const ch = st[i];
       if (ch === '(') {
@@ -2173,14 +2188,14 @@ function extractTextFromPdfBuffer(buf) {
           else if (st[j] === ')') depth--;
           j++;
         }
-        pieces.push(decodePdfLiteralString(st.slice(i + 1, j - 1)));
+        add(decodePdfLiteralString(st.slice(i + 1, j - 1)), i, j);
         i = j;
       } else if (ch === '<' && st[i + 1] !== '<') {
         const end = st.indexOf('>', i + 1);
         if (end === -1) break;
         const inner = st.slice(i + 1, end);
         if (/^[0-9A-Fa-f\s]+$/.test(inner) && inner.trim().length > 0) {
-          pieces.push(decodePdfHexWithCMap(inner, mergedCMap));
+          add(decodePdfHexWithCMap(inner, mergedCMap), i, end + 1);
         }
         i = end + 1;
       } else {
@@ -2188,7 +2203,7 @@ function extractTextFromPdfBuffer(buf) {
       }
     }
   }
-  return pieces.join(' ');
+  return text;
 }
 
 /**

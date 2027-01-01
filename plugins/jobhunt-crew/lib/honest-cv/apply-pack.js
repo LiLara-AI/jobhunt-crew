@@ -643,6 +643,9 @@ class ApplyPackGenerator {
     const notSaid = found.filter(b => !fixes.includes(b));
     const warnings = [...cvCheck.warnings, ...letterCheck.warnings.map(w => ({ ...w, where: 'letter' }))];
     save('notes.md', Buffer.from(composeNotes({ company, roleTitle, language, doc: cleanDoc, fixes, messages, ...packData }), 'utf8'));
+    // Adverts disappear, and the interview comes weeks later.
+    const advert = String(packData.jobDescription || '').trim();
+    if (advert.length > 200) save('Posting.md', Buffer.from(`# ${roleTitle}, ${company}\n${packData.jobUrl ? `\n${packData.jobUrl}\n` : ''}\nSaved on ${new Date().toISOString().slice(0, 10)}\n\n${advert}\n`, 'utf8'));
     fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, files: written }, null, 2) + '\n', 'utf8');
 
     return {
@@ -685,7 +688,7 @@ function packFolder(workspaceDir, company, roleTitle, jobId) {
 
 const NOTES_LABELS = {
   en: { emphasis: 'What this CV puts first', gaps: 'Honest gaps', questions: 'Questions they are likely to ask', form: 'Ready answers for the form', left: 'Left out because it is still a question for you', check: 'Good to know', notice: 'Notice period', work: 'Right to work', salary: 'Salary', move: 'Relocation', submit: 'Read the files once, then submit them yourself.', none: 'None found against the posting.', said: 'You said' },
-  ar: { emphasis: 'ما تبرزه هذه السيرة أولًا', gaps: 'فجوات حقيقية', questions: 'أسئلة متوقعة في المقابلة', form: 'إجابات جاهزة للنموذج', left: 'لم يُكتب لأنه ما زال سؤالًا لك', check: 'للعلم', notice: 'مدة الإشعار', work: 'حق العمل', salary: 'الراتب', move: 'الانتقال', submit: 'اقرأ الملفات مرة واحدة ثم أرسلها بنفسك.', none: 'لا توجد فجوات مقارنة بالإعلان.', said: 'ما قلته' }
+  ar: { emphasis: 'ما تبرزه هذه السيرة أولًا', gaps: 'فجوات حقيقية', questions: 'أسئلة متوقعة في المقابلة', form: 'إجابات جاهزة للنموذج', left: 'لم يُكتب لأنه ما زال سؤالًا لك', check: 'للعلم', notice: 'مدة الإشعار', work: 'حق العمل', salary: 'الراتب', move: 'الانتقال', submit: 'الملفات جاهزة: قراءة سريعة، ثم الإرسال بيدك.', none: 'لا توجد فجوات مقارنة بالإعلان.', said: 'ما قلته' }
 };
 
 /** notes.md: what was emphasised, honest gaps, likely questions, and nothing internal. */
@@ -700,7 +703,11 @@ function composeNotes({ company, roleTitle, language, doc, fixes, messages, note
   section(t.emphasis, list(notes.emphasis).length ? list(notes.emphasis) : first);
   if (notes.gaps !== undefined) section(t.gaps, list(notes.gaps).length ? list(notes.gaps) : [t.none]);
   section(t.questions, list(notes.questions));
-  const a = screeningAnswers || {};
+  const a = { ...(screeningAnswers || {}) };
+  if (t.notice === NOTES_LABELS.ar.notice) {
+    a.noticePeriod = String(a.noticePeriod || '').replace(/^(\d+) Days$/, '$1 يومًا');
+    if (/^Leave blank if optional/.test(a.salaryExpectations || '')) a.salaryExpectations = 'يُترك فارغًا إن كان اختياريًا. وإن كان إلزاميًا فالأفضل رقم من أعلى المدى المكتوب في الإعلان، من غير ذكر أقل رقم تقبله.';
+  }
   section(t.form, [[t.notice, a.noticePeriod], [t.work, a.workAuthorization], [t.move, a.relocation], [t.salary, a.salaryExpectations]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`));
   section(t.left, fixes.map(f => `"${f.words}"${f.yours ? `. ${t.said}: ${f.yours}` : ''}`));
   section(t.check, list(messages));

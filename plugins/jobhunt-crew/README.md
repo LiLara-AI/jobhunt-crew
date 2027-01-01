@@ -23,9 +23,19 @@ There are no commands to learn. Send your CV, paste a link, or say what you need
 | A link or the text of a job | An honest answer: does it fit, what is missing, and anything in it that rules you out |
 | *"Write me a CV for this one"* | A CV made for that job, as PDF and Word, and a letter |
 | *"Anything new?"* | Jobs that opened since last time, and what is waiting for you |
+| *"Why didn't you show me this one?"* and a link | The reason, the job saved, and that employer's whole board read from then on |
 | *"I have an interview on Sunday"* | The likely questions, your own stories ready to tell, and practice |
 | *"They offered 12,000, is that good?"* | What you would take home, what to watch for, and a polite message to ask for more |
 | *"Nobody answers me"* | The most likely reason, and what to change |
+
+## Where it looks
+
+- **Employers themselves, over 60,000 of them.** It reads the job pages of companies, hospitals, schools and recruitment agencies, and asks large groups for your country only. In Saudi Arabia that is more than 600 employers and about 100 agencies.
+- **Public job services** in Europe, North America and Asia, and the large remote-work boards.
+- **The web**, through your AI app, for local boards and small employers.
+- **Every job you show it teaches it.** The employer behind the link joins your own list, and the next search reads all its openings.
+
+It reads each advert before showing it. You get the strong ones first, then those worth a look, and apart from them the ones with a condition you may not meet, in the advert's own words ("Saudi nationals only"). Nothing is hidden: a page in your folder has every job, with a filter.
 
 ## What it will and won't do
 

@@ -247,7 +247,7 @@ function installTurbo(options = {}) {
   const pkgSpec = {
     name: 'jobhunt-crew-turbo',
     private: true,
-    version: '0.8.1',
+    version: '0.9.0',
     description: 'Optional external Turbo runtime dependencies for JobHunt Crew',
     dependencies: { ...profile.packages }
   };

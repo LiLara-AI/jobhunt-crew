@@ -490,7 +490,7 @@ test('Seal #2.11: evaluate HTML newline preservation, User-Agent 0.5.0, seed hel
   assert.ok(evalSrc.includes('\\n'), 'evaluate.js must convert HTML block tags to newlines');
 
   const pdSrc = fs.readFileSync(path.resolve(__dirname, '../../lib/discovery/portal-discovery.js'), 'utf8');
-  assert.ok(/JobHuntCrew\/0\.(?:5|6|7|8)\.[0-9]+/.test(pdSrc), 'DEFAULT_USER_AGENT must be bumped to 0.5.0+');
+  assert.ok(/JobHuntCrew\/0\.(?:5|6|7|8|9)\.[0-9]+/.test(pdSrc), 'DEFAULT_USER_AGENT must be bumped to 0.5.0+');
   assert.ok(!pdSrc.includes('JobHuntCrew/0.4.0'), 'Stale JobHuntCrew/0.4.0 UA must be removed');
 
   const seeds = loadEmployerSeeds();

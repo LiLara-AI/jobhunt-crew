@@ -76,7 +76,7 @@ class BaseAtsAdapter {
       ? requestOptions.maxBytes
       : DEFAULT_MAX_RESPONSE_BYTES;
     const headers = {
-      'User-Agent': 'JobHuntCrew/0.8.1 (Job Discovery Engine)',
+      'User-Agent': 'JobHuntCrew/0.9.0 (Job Discovery Engine)',
       'Accept': 'application/json, text/plain, */*',
       ...(requestOptions.headers || {})
     };
