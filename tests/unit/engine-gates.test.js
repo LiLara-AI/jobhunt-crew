@@ -34,7 +34,7 @@ async function workspace() {
   return { ws, server };
 }
 
-test('apply pack always writes the files, leaves out what was never said, and keeps a hand-edited letter', async () => {
+test('apply pack always writes the files as drafted, names what the profile does not hold, and keeps a hand-edited letter', async () => {
   const { ws, server } = await workspace();
   try {
     // Nothing drafted and nothing reviewed: a plain CV from the profile still arrives.
@@ -43,16 +43,17 @@ test('apply pack always writes the files, leaves out what was never said, and ke
     assert.ok(plain.messages.some(m => /not tailored/.test(m)));
     for (const name of ['CV.docx', 'CV.pdf', 'notes.md']) assert.ok(fs.statSync(plain.files[name]).size > 0, name);
 
-    // A failed check is reported, and the invented facts never reach a file.
+    // Details the profile does not hold are named for the assistant; the text stays as written.
     assert.equal((await server.callTool('crew_verify_draft', { draft_path: BAD, job_id: 'job_1' })).passed, false);
     const letterText = `Dear hiring team,\n\n${GOOD}\n\n${BAD}`;
     const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: letterText });
-    assert.equal(pack.status, 'ready-with-fixes');
-    assert.ok(pack.fixes.length > 0 && pack.fixes.every(f => f.where === 'letter' && f.words && f.fix));
+    assert.equal(pack.status, 'ready');
+    assert.deepEqual(pack.fixes, []);
+    assert.ok(pack.notSaid.length > 0 && pack.notSaid.every(f => f.where === 'letter' && f.words && f.fix));
     const letter = pack.files['Letter.docx'];
     const letterBody = extractDocxOoxmlText(fs.readFileSync(letter));
     assert.match(letterBody, /12,000 requests/);
-    assert.doesNotMatch(letterBody, /900%|Nowhere|Chief Executive/);
+    assert.match(letterBody, /900%/);
     // The CLI command delivers the same way.
     const cli = spawnSync(process.execPath, [CLI, 'apply-pack', '--job-id', 'job_1', '--workspace', ws], { encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);

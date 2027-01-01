@@ -104,6 +104,14 @@ function getVerifiedCurrentTitle(dCand = {}) {
   return t && !/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(t) ? t : '';
 }
 
+/** An item of an extra section. `lead` is its opening label ("Process efficiency"), part of the text and shown in bold. */
+function sectionItem(item) {
+  const own = item && typeof item === 'object' ? item : { text: item };
+  const text = String(own.text || '');
+  const lead = String(own.lead || '').trim().replace(/[:.]$/, '');
+  return { text: lead && text.trim() && !text.startsWith(lead) ? `${lead}: ${text}` : text, claimIds: own.claimIds || [], ...(lead ? { lead } : {}) };
+}
+
 function normalizeSkillGroups(rawSkills, options = {}) {
   const preserveUnconfirmed = options && options.preserveUnconfirmed === true;
   const keepItem = (i) => {
@@ -221,6 +229,7 @@ function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
             ? formatDatePart(exp.endDate, lang)
             : (exp.endYear ? formatDatePart(exp.endYear, lang) : (exp.isCurrent ? cvLabels(lang).present : '')),
           isCurrent: Boolean(exp.isCurrent),
+          ...(String(exp.intro || '').trim() && (preserve || !hasConfirmMarker(exp.intro)) ? { intro: String(exp.intro).trim() } : {}),
           ...(preserve && exp && exp.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
           ...(preserve && exp && exp.status !== undefined ? { status: exp.status } : {}),
           bullets: (Array.isArray(exp.bullets) ? exp.bullets : [])
@@ -359,7 +368,7 @@ function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
       .map(g => ({ from: String(g.from), to: String(g.to || ''), note: stripTagsText(g.note), ...(g.label ? { label: stripTagsText(g.label) } : {}) })),
     sections: (Array.isArray(input.sections) ? input.sections : [])
       .filter(x => x && x.heading && Array.isArray(x.items))
-      .map(x => ({ heading: stripTagsText(x.heading), before: x.before === 'experience' ? 'experience' : null, items: x.items.map(i => (i && typeof i === 'object' ? { text: String(i.text || ''), claimIds: i.claimIds || [] } : { text: String(i || ''), claimIds: [] })).filter(i => i.text.trim()) })),
+      .map(x => ({ heading: stripTagsText(x.heading), before: x.before === 'experience' ? 'experience' : null, items: x.items.map(sectionItem).filter(i => i.text.trim()) })),
     ...(input.skillsFirst === true ? { skillsFirst: true } : {}),
     evidenceMatrix: Array.isArray(input.evidenceMatrix) ? input.evidenceMatrix : []
   };
@@ -640,6 +649,7 @@ function stripClaimTagsForRender(doc) {
       employer: stripTagsText(exp.employer),
       title: stripTagsText(exp.title),
       location: stripTagsText(exp.location),
+      ...(exp.intro ? { intro: stripTagsText(exp.intro) } : {}),
       bullets: (exp.bullets || []).map(b => ({
         ...b,
         text: stripTagsText(b.text)
@@ -676,7 +686,8 @@ const CODE_BY_KIND = Object.freeze({
 });
 
 function codeOf(b) {
-  if (b.kind === 'open question') return 'UNCONFIRMED_PLACEHOLDER';
+  const heldSkill = b.kind === 'open question' && /skill/.test(b.fix);
+  if (b.kind === 'open question' && !heldSkill) return 'UNCONFIRMED_PLACEHOLDER';
   if (b.where === 'candidate.headline') return 'UNVERIFIED_HEADLINE';
   if (/\.category$/.test(b.where)) return 'UNVERIFIED_CATEGORY';
   if (/^skillGroups/.test(b.where)) return 'UNVERIFIED_SKILL';
@@ -684,7 +695,7 @@ function codeOf(b) {
   if (/^certifications/.test(b.where)) return 'UNVERIFIED_CERTIFICATION';
   if (/belongs to/.test(b.fix)) return 'MISATTRIBUTED_CLAIM';
   if (/different unit/.test(b.fix)) return 'UNIT_MISMATCH';
-  return CODE_BY_KIND[b.kind];
+  return CODE_BY_KIND[heldSkill ? 'tool' : b.kind];
 }
 
 /**

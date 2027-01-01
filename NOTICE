@@ -71,6 +71,8 @@ or reference the following permissively licensed libraries and frameworks:
     Further Lever board names from "job-board-aggregator",
     https://github.com/Riley-Dorrington/job-board-aggregator.
     License: MIT, Copyright (c) 2026 Riley Dorrington.
+    Recruitment agencies on careers-page.com: page names found through
+    Common Crawl, https://commoncrawl.org, each checked on 2027-01-01.
   - occupations.json.gz: job titles in 18 languages from ESCO, the European
     classification of Skills, Competences, Qualifications and Occupations.
     This service uses the ESCO classification of the European Commission,

@@ -112,14 +112,14 @@ test('Seal 02: crew_apply_pack verifies overrides, blocks stale/mismatched draft
       type: 'JOB_DISCOVERED',
       payload: { id: 'j1', title: 'Staff Engineer', company: 'Orbit', url: 'https://boards.greenhouse.io/orbit/1' }
     });
-    // Invented CV text is left out of the files and named in the result; the files still arrive.
+    // What the profile does not hold is named in the result; the files arrive as drafted.
     const invented = await mcp.callTool('crew_apply_pack', {
       job_id: 'j1',
       cv_text: 'Experience\nCTO | NASA\n- Raised $4B for Mars rockets [C-99].'
     });
-    assert.equal(invented.status, 'ready-with-fixes');
-    assert.ok(invented.fixes.some(f => f.words === 'NASA' && f.kind === 'employer'));
-    assert.ok(!extractDocxOoxmlText(fs.readFileSync(invented.files['CV.docx'])).includes('NASA'));
+    assert.equal(invented.status, 'ready');
+    assert.ok(invented.notSaid.some(f => f.words === 'NASA' && f.kind === 'employer'));
+    assert.ok(extractDocxOoxmlText(fs.readFileSync(invented.files['CV.docx'])).includes('NASA'));
 
     // Nothing written yet: the plain CV comes from the profile, and says so.
     const plain = await mcp.callTool('crew_apply_pack', { job_id: 'j1', claims_used: [], cv_text: '' });
@@ -556,8 +556,10 @@ test('Seal 07: empty dossier verify, strict dates, headline/contact/loc/category
       }
     });
     const text = extractDocxOoxmlText(fs.readFileSync(pack.files['CV.docx']));
-    assert.doesNotMatch(text, /Fake|PhD|NASA|CTO|Magic/);
+    assert.doesNotMatch(text, /Fake|PhD|Magic/, 'a wrong name and an open question are never printed');
     assert.match(text, /Jordan Patel/);
+    assert.match(text, /NASA/, 'a job told in the chat is printed even before the profile holds it');
+    assert.ok(pack.notSaid.some(n => n.words === 'NASA'));
   } finally {
     fs.rmSync(wsEmpty, { recursive: true, force: true });
   }
@@ -630,12 +632,11 @@ test('Seal 07: empty dossier verify, strict dates, headline/contact/loc/category
     const both = await mcp.callTool('crew_verify_draft', { job_id: 'jc', draft_path: JSON.stringify(okAst), cover_letter_text: okCl });
     assert.equal(both.passed, true);
     assert.equal(both.draftHash, computeDraftHash('', okCl, okAst));
-    // A fact that turned into an open question no longer reaches the files
+    // A fact that turned into an open question is named, so it is settled before sending
     const mutDossier = { ...BASE_DOSSIER, claims: BASE_DOSSIER.claims.map(c => c.id === 'C-01' ? { ...c, status: 'CONFIRM' } : c) };
     fs.writeFileSync(path.join(wsComb, 'dossier.json'), JSON.stringify(mutDossier), 'utf8');
     const late = await mcp.callTool('crew_apply_pack', { job_id: 'jc' });
-    assert.equal(late.status, 'ready-with-fixes');
-    assert.doesNotMatch(extractDocxOoxmlText(fs.readFileSync(late.files['CV.docx'])), /20%/);
+    assert.ok(late.notSaid.some(n => /20%/.test(n.words)));
   } finally {
     fs.rmSync(wsComb, { recursive: true, force: true });
   }

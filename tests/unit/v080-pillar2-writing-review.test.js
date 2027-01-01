@@ -95,7 +95,7 @@ test('P2-1: TailoredCvDocument drives apply-pack artifacts, replaces older files
   }
 });
 
-test('P2-2: Deterministic per-bullet grounding warns on ownership, blocks invented awards, figures and [CONFIRM], and needs no tags', () => {
+test('P2-2: Deterministic per-bullet grounding never questions ownership, names invented awards, figures and [CONFIRM], and needs no tags', () => {
   const validDraft = parseDraftTextToCvDocument([
     'Alex Rivera',
     'Staff Engineer',
@@ -115,8 +115,8 @@ test('P2-2: Deterministic per-bullet grounding warns on ownership, blocks invent
     '- Led migration of legacy batch jobs to Kubernetes [C-02].'
   ].join('\n'), DOSSIER);
   const inflatedRes = verifyTailoredCvDocument(inflated, DOSSIER);
-  assert.equal(inflatedRes.passed, true, 'ownership is advice, with the user\'s own words');
-  assert.ok(inflatedRes.warnings.some(w => w.kind === 'ownership' && /Assisted with migration/.test(w.yours)));
+  assert.equal(inflatedRes.passed, true);
+  assert.deepEqual(inflatedRes.warnings, [], 'a stronger verb is the writer\'s choice');
 
   // Unrelated invented sentence hiding behind valid [C-01]
   const unrelated = parseDraftTextToCvDocument([

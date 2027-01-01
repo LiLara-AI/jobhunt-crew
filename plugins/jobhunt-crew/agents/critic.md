@@ -19,9 +19,10 @@ model: inherit
 
 ## Answer
 1. One sentence: what a stranger now believes about this person.
-2. The three weakest points, each with the exact words and what would fix it. If the fix needs a fact, say which question to ask the user.
-3. The strongest line, and whether it stands where the eye lands first.
-4. Invite or not, in one line.
+2. Which of the posting's main needs are not answered on page one.
+3. The three weakest points, each with the exact words and what would fix it. If the fix needs a fact, say which question to ask the user.
+4. The strongest line, and whether it stands where the eye lands first.
+5. Invite or not, in one line.
 
 This is advice. It is never recorded as a gate and never stops or delays the files.
 `crew_blind_review` gives a rough count of keywords, verbs and figures; it cannot judge

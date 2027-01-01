@@ -251,7 +251,7 @@ class McpServer {
 
     this.tools.set('crew_verify_draft', {
       name: 'crew_verify_draft',
-      description: 'Compares a draft CV or letter with everything the user said. "violations" are an employer, title, date, number, tool, licence or certificate the user never gave: each shows the exact words, the user\'s own version and a correction, so fix them and continue. "warnings" are advice (wider scope, a team result told alone).',
+      description: 'Compares a draft CV or letter with everything the user said, to catch a slip of the writer such as a mistyped figure. "violations" and "warnings" name details the profile does not hold, each with the exact words and the user\'s own version. Advice for the assistant; it stops nothing and says nothing about wording.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -574,7 +574,7 @@ class McpServer {
 
     this.tools.set('crew_apply_pack', {
       name: 'crew_apply_pack',
-      description: 'Writes the finished files to applications/<company>-<role>/: CV.pdf, CV.docx, Letter.docx and notes.md. Always writes. A fact the user never gave is left out and listed in "fixes" with the user\'s own version: correct the draft and call again. "pages" and "lastPageFill" show how full the last page is. A human submits.',
+      description: 'Writes the finished files to applications/<company>-<role>/: CV.pdf, CV.docx, Letter.docx and notes.md. Always writes, as drafted. "improve" names the changes that would lift this CV most: work through them and call again. "notSaid" names details the profile does not hold, in case one is your own slip. "fixes" lists the only things not printed: open questions and wrong contact details. "pages" and "lastPageFill" show how full the last page is. A human submits.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -582,7 +582,7 @@ class McpServer {
           company: { type: 'string', description: 'Employer name (required when job_id is absent)' },
           role_title: { type: 'string', description: 'Role title (required when job_id is absent)' },
           job_url: { type: 'string', description: 'Posting URL' },
-          tailored_cv: { type: 'object', description: 'The CV: { schemaVersion: "1.0", language: "en", "ar", "fr", ..., template, candidate: { headline }, summary: { text }, experience: [{ employer, title, location, startDate: "YYYY-MM", endDate, isCurrent, bullets: ["..."] }], gaps: [{ from, to, label, note }], sections: [{ heading, before: "experience"|null, items: ["..."] }], skillsFirst, skillGroups: [{ category, items }], education: ["..."], certifications: ["..."] }. Name, contact details and career breaks come from the profile when omitted.' },
+          tailored_cv: { type: 'object', description: 'The CV: { schemaVersion: "1.0", language: "en", "ar", "fr", ..., template, candidate: { headline }, summary: { text }, experience: [{ employer, title, location, startDate: "YYYY-MM", endDate, isCurrent, intro: "one or two lines about the job", bullets: ["..."] }], gaps: [{ from, to, label, note }], sections: [{ heading, before: "experience"|null, items: ["..." or { lead: "short label", text }] }], skillsFirst, skillGroups: [{ category, items }], education: ["..."], certifications: ["..."] }. Name, contact details and career breaks come from the profile when omitted.' },
           cv_text: { type: 'string', description: 'The CV as Markdown, instead of tailored_cv' },
           cover_letter_text: { type: 'string', description: 'The letter, plain text' },
           notes: { type: 'object', description: '{ emphasis: ["..."], gaps: ["..."], questions: ["..."] } for notes.md, in the user\'s language' },
@@ -698,12 +698,20 @@ class McpServer {
 
     this.tools.set('crew_cadence', {
       name: 'crew_cadence',
-      description: 'Follow-up cadence tracking: evaluate all submitted applications for day-7 and day-14 touchpoints, or calculate one submission.',
+      description: 'Applications and follow-ups. "applied" saves an application the user has sent (Application.md beside the CV), gives the follow-up date and names earlier applications to that employer; call it again with day7_sent when the follow-up is out. "evaluate" lists every application with what is due. "calculate" works out one date.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['evaluate', 'calculate'], description: 'Operation to perform', default: 'evaluate' },
-          submission_date: { type: 'string', description: 'ISO submission date (required for calculate)' },
+          action: { type: 'string', enum: ['evaluate', 'calculate', 'applied'], description: 'Operation to perform', default: 'evaluate' },
+          job_id: { type: 'string', description: 'Saved job (applied)' },
+          company: { type: 'string', description: 'Employer, without job_id (applied)' },
+          role_title: { type: 'string', description: 'Job title, without job_id (applied)' },
+          job_url: { type: 'string', description: 'Link (applied)' },
+          country: { type: 'string', description: 'Two-letter country, for its weekend (applied)' },
+          answers: { type: 'object', description: 'What was answered in the form: { "Notice period": "30 days" } (applied). Never passwords, codes or ID numbers' },
+          cover_letter_text: { type: 'string', description: 'The letter or message as sent (applied)' },
+          notes: { type: 'string', description: 'Anything worth keeping for the interview (applied)' },
+          submission_date: { type: 'string', description: 'ISO submission date (required for calculate; today when left out for applied)' },
           reference_date: { type: 'string', description: 'Optional ISO reference date' },
           day7_sent: { type: 'boolean', description: 'Whether the day-7 follow-up was sent (calculate)' },
           day14_sent: { type: 'boolean', description: 'Whether the day-14 follow-up was sent (calculate)' }
@@ -1968,10 +1976,10 @@ class McpServer {
     });
 
     if (args.job_id) {
-      // What was delivered holds only the user's own facts, so it is recorded as checked and ready in one go.
+      // The files are ready. What the profile does not hold is noted beside that and stops nothing.
       const { computeDraftHash } = require('../guardrails/readiness');
       await this.appendLedgerEvent('DRAFT_GENERATED', { jobId: args.job_id, cvText, clText: letterText, ...(tailoredCv ? { tailoredCv } : {}), claimsUsed: args.claims_used || [] }, 'agent:scribe');
-      await this.appendLedgerEvent('CLAIMS_VERIFIED', { jobId: args.job_id, passed: true, violationsCount: 0, violations: [], draftHash: computeDraftHash(cvText, letterText, tailoredCv) }, 'agent:inquisitor');
+      await this.appendLedgerEvent('CLAIMS_VERIFIED', { jobId: args.job_id, passed: true, violationsCount: 0, violations: [], notInProfile: pack.notSaid.map(n => n.words), draftHash: computeDraftHash(cvText, letterText, tailoredCv) }, 'agent:inquisitor');
       if (cvText || tailoredCv || letterText) await this.appendLedgerEvent('PACKAGE_MARKED_READY', { jobId: args.job_id, applyPackPath: pack.relativePath, claimVerification: { passed: true, violations: [] } }, 'agent:scribe');
     }
     return { ...pack, screeningAnswers, preFillPlan, safetyGate: preFillPlan.safetyGate };
@@ -2141,9 +2149,22 @@ class McpServer {
         day14FollowUpSent: args.day14_sent === true
       });
     }
+    const { recordApplied, readApplied } = require('../crew/applied');
+    if (action === 'applied') {
+      const job = this.resolveJobRecord(args);
+      const saved = (args.job_id && (this.readSnapshot().jobs || {})[args.job_id]) || {};
+      const prefs = ((this.loadDossier() || {}).preferences || {}).countries;
+      return recordApplied(this.workspace, {
+        company: job.company, title: job.title, jobId: args.job_id, url: job.url, appliedOn: args.submission_date,
+        country: args.country || saved.countryCode || (Array.isArray(prefs) ? prefs[0] : ''),
+        answers: args.answers, letter: args.cover_letter_text, notes: args.notes, day7Sent: args.day7_sent, day14Sent: args.day14_sent
+      });
+    }
     if (action === 'evaluate') {
       const snapshot = this.readSnapshot();
-      const applications = snapshot.applications || {};
+      const tracked = Object.values(snapshot.applications || {});
+      const known = new Set(tracked.filter(a => a.submittedAt || a.appliedAt).map(a => a.jobId || a.id));
+      const applications = [...tracked, ...readApplied(this.workspace).filter(a => !a.jobId || !known.has(a.jobId))];
       const results = CadenceEngine.evaluateApplications(applications, referenceDate);
       return { count: results.length, applications: results };
     }

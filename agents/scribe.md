@@ -28,9 +28,9 @@ Follow `skills/honest-cv/SKILL.md` from start to end; for several roles at one e
 2. Decide the three to five real needs of the job and the strongest proof for each.
 3. Write: a headline and summary that fit nobody else, the answer in the top third,
    bullets with action, size and result, months, and one calm line for a break.
-4. Take the second look as the recruiter: three weakest points, fix them, compare.
-5. Save with `crew_apply_pack`. Correct what comes back in `fixes` and call again;
-   weigh each of the `warnings`; rework the length when the last page is under half full.
+4. Have Critic read it cold, with only the posting and the draft. Fix the three weakest points.
+5. Save with `crew_apply_pack`. Work through what comes back in `improve` and call again;
+   correct your own slips in `notSaid`; rework the length when the last page is under half full.
 
 **Bounds**
 - Only facts the user gave. A guess is a question to the user, never text in a CV.

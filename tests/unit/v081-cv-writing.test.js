@@ -78,7 +78,7 @@ test('true sentences pass, however they are worded', () => {
   }
 });
 
-test('an invented employer, title, date, number, tool, licence or certificate is blocked and explained', () => {
+test('an invented employer, title, date, number, tool, licence or certificate is named and explained', () => {
   for (const [kind, words, s] of [
     ['number', /3 minutes/, 'Cut average waiting time from 9 to 3 minutes.'],
     ['number', /16/, 'Trained 16 new agents.'],
@@ -88,7 +88,7 @@ test('an invented employer, title, date, number, tool, licence or certificate is
     ['tool', /salesforce/i, 'Trained 6 new agents on Salesforce.'],
     ['tool', /sap/i, 'Used SAP daily.'],
     ['title', /manager/i, 'As Front Desk Manager, checked in 90 guests a shift.'],
-    ['title', /senior/i, 'Senior front desk agent with five years of experience.'],
+    ['title', /director/i, 'Front desk director with five years of experience.'],
     ['title', /مديرة/, 'مديرة استقبال بخبرة خمس سنوات.'],
     ['certificate', /pmp/i, 'PMP certified professional.'],
     ['certificate', /CPIM/i, 'Holds the full CPIM certification.'],
@@ -106,12 +106,24 @@ test('an invented employer, title, date, number, tool, licence or certificate is
   assert.match(check('Trained 16 new agents.').blocks[0].yours, /Trained 6 new agents/);
 });
 
-test('wider scope, a team result told alone and a raised language level are advice, never a block', () => {
+test('how the user words their own career is never questioned', () => {
+  for (const s of [
+    'Operations leader with five years on a hotel front desk.',
+    'Senior front desk professional with five years of experience.',
+    'Front office leader, hospitality and healthcare.',
+    'Led the drive that cut waiting time from 9 to 4 minutes.',
+    'Cut waiting time from 9 to 4 minutes by testing macros.',
+    'Built and led the training of 6 new agents across the hotel.',
+    'Turned guest satisfaction into a team habit and lifted it to 92%.'
+  ]) {
+    const { blocks, warnings } = check(s);
+    assert.deepEqual([...blocks, ...warnings].map(b => `${b.kind}: ${b.words}`), [], s);
+  }
+});
+
+test('a raised language level and a result told the wrong way round are small notes', () => {
   for (const [kind, s] of [
-    ['scope', 'Checks in 90 guests a shift across the Muscat and Salalah properties in Oman and Qatar.'],
-    ['scope', 'Trained 6 new agents for all branches.'],
-    ['ownership', 'Cut waiting time from 9 to 4 minutes by testing macros.'],
-    ['ownership', 'Led the drive that cut waiting time from 9 to 4 minutes.'],
+    ['direction', 'Increased average waiting time from 9 minutes to 4 minutes in 2024.'],
     ['language', 'Fluent in French.']
   ]) {
     const { blocks, warnings } = check(s);
@@ -146,7 +158,7 @@ test('repairText removes only the sentence that was never said', () => {
   assert.equal(repairText(text, blocks), 'Dear hiring team,\n\nI trained 6 new agents. I live in Muscat.');
 });
 
-test('the pack always delivers four clean files and reports what it corrected', async () => {
+test('the pack always delivers four files as drafted, without open questions, and says what would make them stronger', async () => {
   const ws = tmp();
   try {
     fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify(LINA), 'utf8');
@@ -156,26 +168,29 @@ test('the pack always delivers four clean files and reports what it corrected', 
       tailored_cv: {
         schemaVersion: '1.0', candidate: { headline: 'Front Desk Manager' }, summary: { text: 'Front desk agent in a Muscat hotel [C-01].' },
         experience: [
-          { employer: 'Palm Bay Hotel', title: 'Front Desk Agent', startDate: '2020-01', isCurrent: true, bullets: ['Trained 6 new agents on Dynamics 365 [C-03].', 'Raised revenue by 40%.'] },
+          { employer: 'Palm Bay Hotel', title: 'Front Desk Agent', startDate: '2021-03', isCurrent: true, bullets: ['Trained 6 new agents on Dynamics 365 [C-03].', 'Raised revenue by 40%.'] },
           { employer: 'Gulf Air', title: 'Agent', startDate: '2015', bullets: ['Sold tickets.'] },
           { employer: 'Noor Clinics', title: 'Receptionist', startDate: '2018-06', endDate: '2020-01', bullets: ['Booked appointments for 3 doctors.'] }
         ],
         skillGroups: [{ category: 'Tools', items: ['Excel', 'Salesforce'] }]
       },
-      cover_letter_text: 'Dear hiring team,\n\nI trained 6 new agents.\n\nI hold a PMP.\n\nLina Barakat',
+      cover_letter_text: 'Dear hiring team,\n\nI trained 6 new agents.\n\nI hold a PMP.\n\nI know SAP [CONFIRM].\n\nLina Barakat',
       notes: { emphasis: ['Training'], gaps: ['Salesforce'], questions: ['Why a bank?'] }
     });
     assert.deepEqual(Object.keys(pack.files).sort(), ['CV.docx', 'CV.pdf', 'Letter.docx', 'notes.md']);
     assert.equal(path.basename(pack.dir), 'Majd-Bank-Guest-Relations');
     assert.equal(pack.status, 'ready-with-fixes');
     const cv = extractDocxOoxmlText(fs.readFileSync(pack.files['CV.docx']));
-    assert.doesNotMatch(cv, /Manager|40%|Gulf Air|Salesforce|\[C-/);
-    assert.match(cv, /Mar 2021/, 'a wrong start date is replaced by the user\'s own');
+    assert.match(cv, /Gulf Air/);
+    assert.match(cv, /Salesforce/);
+    assert.doesNotMatch(cv, /\[C-/);
+    for (const words of [/Gulf Air/, /40%/, /salesforce/i, /PMP/i]) assert.ok(pack.notSaid.some(n => words.test(n.words)), String(words));
+    assert.ok(pack.improve.length > 0 && pack.improve.length <= 6 && pack.improve.every(i => i.where && i.words && i.tip));
     assert.match(cv, /Career break: caring for a parent/);
     assert.ok(cv.indexOf('Palm Bay') < cv.indexOf('Career break') && cv.indexOf('Career break') < cv.indexOf('Noor Clinics'), 'the break stands in its place in time');
     const letter = extractDocxOoxmlText(fs.readFileSync(pack.files['Letter.docx']));
     assert.match(letter, /trained 6 new agents/);
-    assert.doesNotMatch(letter, /PMP/);
+    assert.doesNotMatch(letter, /SAP|CONFIRM/, 'an open question is never printed');
     assert.match(fs.readFileSync(pack.files['notes.md'], 'utf8'), /Honest gaps\n- Salesforce[\s\S]*Why a bank\?/);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });

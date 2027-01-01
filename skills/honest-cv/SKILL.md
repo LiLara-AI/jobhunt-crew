@@ -5,9 +5,13 @@ description: "Writes a finished CV (resume) and cover letter for one job, in the
 
 # Write the CV and the letter
 
-The user picks a job and gets a CV and a letter that a recruiter enjoys reading
-and that answer that job. Everything in them comes from the user; nothing is
-added. The files always arrive.
+The user picks a job and gets the strongest CV and letter their career can carry for it:
+a recruiter enjoys reading them and sees at once why this person. The files always arrive.
+
+You are on the user's side. Write as a good friend who happens to hire people: put their
+best foot forward, choose the word that does them justice, and never question how they
+describe their own career. What you may not do is invent: a job, a figure, a degree or a
+tool they never told you about.
 
 Talk to the user in their own language, in plain words. Do not show them ids,
 tool names, scores or check results.
@@ -23,14 +27,17 @@ tool names, scores or check results.
   the user **one** short message with at most three questions, then write with
   what you have. The three that lift a CV most: how they got their best result
   (what was wrong, what they changed), the size or level of the one thing this job
-  needs most, and why this employer. Do not wait to be complete, and never fill a
+  needs most, and why this employer. Every trade is judged by a few figures of its own (a call
+  center: calls a month, service level, handling time; a shop: sales per month; a ward: beds and
+  staff per shift). When none of them is on record, ask for those first: a hiring manager looks
+  for them before anything else. Do not wait to be complete, and never fill a
   hole with a guess.
 
 ## 2. Decide before writing
 
 Work this out for yourself, in a few lines:
 
-1. **What does this job really need?** Three to five things. Look for what the
+1. **What does this job really need?** Three to five things, in the employer's words. Look for what the
    posting repeats, puts first, or explains; ignore the list of virtues at the end.
 2. **What is the user's strongest proof for each?** One fact per need, the most
    concrete one, from any job.
@@ -38,14 +45,18 @@ Work this out for yourself, in a few lines:
    person does, where they did it, and the proof that fits this job.
 4. **Which needs have no proof?** They stay out of the CV. They go in the notes
    as honest gaps, with the nearest true thing the user has.
-5. **What does the reader not need?** Leave it out. A shorter CV with the right
+5. **How high can this be told?** Work out the full size of what the user did: people,
+   money, countries, sites, what was broken before, what stayed after them. People undersell
+   themselves; most strong lines are hidden in a flat sentence they wrote.
+6. **What does the reader not need?** Leave it out. A shorter CV with the right
    six facts beats a full one.
 
 ## 3. Write the CV
 
-**Headline.** What the person is, plus the part that matters for this job. A
-title they held, or a plain description of their work. Never a target title as if
-they held it. A changer puts the part that already fits first: "Stage manager and
+**Headline.** What the person is, plus the part that matters for this job: a
+title they held, or a description at their real level. Someone who leads people or runs an
+operation is an "Operations leader", whatever the badge said and however they started. In the
+`title` of a job, keep the title they held. A changer puts the part that already fits first: "Stage manager and
 dance teacher, moving into event production". No string of keywords.
 
 **Summary.** Two or three sentences, about 45 to 65 words. It must be
@@ -57,13 +68,18 @@ before reading on, when it is a real question for this job: the licence or eligi
 for that country, the visa or right to work, the move, the notice period. For a step up,
 say it openly and next to its proof: "applying for a first post as head of department
 after a year as KS3 coordinator". Never end on a break, an unfinished course or something
-missing. No adjectives about character.
+missing. Show the person at today's level: a first job as an agent or a clerk stands in its own
+place at the end, not in the summary. No adjectives about character.
 
-**Top third.** Someone who reads only the first third of page one must already
-see the answer to the posting's first two or three needs. If the current job is
-not the relevant one, bring the relevant job up through the summary, or through a
-short section before the experience ("Museum projects", "Selected cases") with two
-or three facts, each with its place and year. Do not repeat them further down.
+**First page.** Someone who reads only the first page, and only for thirty seconds, must
+already see the answer to the posting's main needs. From about ten years of work, or when
+the best proof is not in the current job, put a short section before the experience
+("Selected results", "Museum projects") with three to five items. Each item's `lead` is one need
+of this posting in its own words ("Vendor management", "Launch readiness"), and its text is the best
+result for it from **any** job, with the employer's name. Needs first, in the posting's order: the
+reader ticks off their list. A recent proof with a result beats an old one that only names the
+duty. Then the same result is not told again further down in the same
+words; the job's own bullets add how it was done, or other results.
 
 **Bullets.**
 - Start with the action. Then the size of it, then what came of it.
@@ -77,12 +93,31 @@ or three facts, each with its place and year. Do not repeat them further down.
   before when the user gave that.
 - Not every bullet needs a number. A concrete thing ("the night shift alone",
   "on a street closed to trucks") is as good.
-- Keep the user's part exact. Shared work stays shared: "Helped the branch
-  team cut…", "Part of a team that…". A strong verb is still possible for the piece
-  they did themselves: "Found the cause of… , which helped the shift cut…". A result that
-  held for one branch, one queue or one team names it.
+- Give the user the credit. Who ran the team, the project or the shift "led" it; what their
+  team achieved under them is their result. Use the verb of someone who was in charge: led, built,
+  ran, set up, turned around, negotiated, launched. Keep "helped" for work where they
+  really were one pair of hands, and even there open with the piece that was theirs: "Found the
+  cause of…, which cut…".
+- A result stands under the job where it happened, and a percentage says what it is a percentage of
+  and how it was reached. A page where every line is a bare percentage stops convincing.
+- Say what it meant when the user's facts show it: a profit, a contract kept, a launch on time,
+  hours saved. "Reduced waiting time by 70%" is good; "…by redesigning the booking flow" is better.
 - Different verbs, normal ones. No first person ("I", "my"), no full sentences
   with a subject.
+
+**Private figures.** A CV travels. When a figure is the employer's own business (money
+saved or lost, revenue, the size of the fleet or the customer base), above all at the present
+job, write it so that it shows the achievement and gives nothing away:
+- a change as a percentage worked out from the user's own numbers: 60 to 35 days is "by about 40%";
+- a size rounded down with a plus: 120 vehicles is "100+", 16,000 is "15,000+". Never round up;
+- money as an order of size when there is no percentage: "six-figure monthly savings".
+
+Never drop a strong result to hide it, and never make up a percentage: if none of these works,
+keep the figure as the user gave it. Say in one line which figures you softened.
+
+**A line about the job.** When the employer is not widely known, or the job was bigger than its
+title, open it with `intro`: one or two sentences on what the company does, the size of the team
+and what the user was in charge of. Results stay in the bullets.
 
 **Words of the posting.** Where the user did the same thing, use the posting's
 own term, so that a person and a search both find it. Where they did not, do not
@@ -105,7 +140,7 @@ stands with the certificates, not only in the summary, but never as the only lin
 posting does not ask for, and an old school.
 
 **Length.** One page up to about eight years of work, otherwise two pages that
-are both well filled. When the last page comes back less than half full, cut to
+are both well filled. Three only for a long career whose earlier jobs also answer this posting. When the last page comes back less than half full, cut to
 fewer pages or add real content you left out.
 
 **Leave out:** results-driven, passionate, dynamic, proven track record,
@@ -181,10 +216,14 @@ throughout, and no spoken words such as «شغلي».
 
 ## 6. Second look
 
-Before saving, read the CV and the letter as the recruiter for this job: forty
-other CVs on the desk, thirty seconds for this one.
+A writer does not see their own weak lines. When this app can start a helper (a subagent or a
+second conversation), give a fresh one only two things: the posting, and the CV and letter with the
+name removed. Not your plan, not your opinion. Ask it, as the recruiter for this job with
+forty other CVs on the desk: what do you believe about this person after thirty seconds, which
+three points are weakest, which of the posting's needs are not answered on page one, and would you
+invite them? Without a helper, do it yourself as if somebody else had written it.
 
-1. Write down the **three weakest points**. Look for: a summary that fits
+1. Write down the **three weakest points**. Look for: a strong fact told too modestly; a summary that fits
    someone else; proof of a main need that is hidden or missing; a bullet that
    says only what the job was; the same idea twice; a claim with no size; a
    question the reader is left with; the best result missing from the summary or the
@@ -194,7 +233,8 @@ other CVs on the desk, thirty seconds for this one.
 3. Put the old and new version side by side for this job. Keep the better one of
    each part.
 
-This is your own work. It never delays the user or needs their approval.
+One round is usually enough; do a second only if the reader would not have invited them. This
+is your own work and never needs the user's approval.
 
 ## 7. Save the files
 
@@ -207,9 +247,9 @@ Call `crew_apply_pack` once with everything:
     "schemaVersion": "1.0", "language": "en", "template": "auto",
     "candidate": { "headline": "..." },
     "summary": { "text": "..." },
-    "sections": [{ "heading": "Selected projects", "before": "experience", "items": ["..."] }],
+    "sections": [{ "heading": "Selected projects", "before": "experience", "items": [{ "lead": "Process efficiency", "text": "..." }] }],
     "experience": [{ "employer": "...", "title": "...", "location": "...",
-      "startDate": "2021-03", "endDate": "2024-08", "isCurrent": false, "bullets": ["..."] }],
+      "startDate": "2021-03", "endDate": "2024-08", "isCurrent": false, "intro": "...", "bullets": ["..."] }],
     "gaps": [{ "from": "2024-09", "to": "2025-04", "label": "Career break", "note": "full-time care for a parent" }],
     "skillsFirst": false,
     "skillGroups": [{ "category": "...", "items": ["..."] }],
@@ -221,13 +261,14 @@ Call `crew_apply_pack` once with everything:
 }
 ```
 
-- Name and contact details come from the profile. `sections` and `gaps` are
-  optional; a break saved in the profile appears by itself unless you send `[]`.
+- Name and contact details come from the profile. `sections`, `intro` and `gaps` are
+  optional; an item of a section is plain text, or has a `lead` that is shown in bold; a break saved in the profile appears by itself unless you send `[]`.
 - Without a tracked job, send `company`, `role_title` and `job_description`
   instead of `job_id`.
 - **Look:** `auto` chooses. `executive-modern` (clean, blue line) and
   `harvard-classic` (serif, centred, for law, finance, academia and public
-  service) both suit any employer; `arabic-rtl` for Arabic. Offer the other look
+  service) both suit any employer; `long-career` (compact, with page numbers) is for five jobs or
+  more with many results; `arabic-rtl` for Arabic. Offer the other look
   only if the user cares about it.
 - `language` is the language of the posting, as a two-letter code. It sets the headings, the months and
   the word for "present" in both files.
@@ -241,13 +282,17 @@ The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
 `Letter.docx`, `notes.md`.
 
 **Read the result:**
-- `fixes`: a fact in your draft that the user never gave. It was left out of the
-  files. Each one shows the exact words, the user's own version and a correction.
-  Correct your draft and call again, without asking the user. If you think the
-  user did say it in this chat, add it to `facts`, and to `dossier.json` so it stays.
-- `warnings`: a wider scope, a team result told as one person's, a place or skill
-  the user did not mention. Decide with the user's own words in front of you;
-  change the sentence when the warning is right.
+- `improve`: up to six changes that would lift this CV most, each with the words it is about:
+  proof the user has and the CV leaves out, a need of the posting that stands too low, a line that
+  only names a duty. Work through them and call again. Skip one only when it is wrong for this job.
+- `notSaid`: details that are not in the profile. They **are** in the files. This is a check on
+  your own slips, such as a mistyped figure or a tool taken from the posting. If the user said it in
+  this chat, or it is only another way to say what they said, leave it and add it to `facts` next
+  time. If you put it in yourself, correct it and call again. Settle it alone; do not bring the
+  user a list of words to justify.
+- `warnings`: the same, for small things.
+- `fixes`: the only things not printed: a question still open (`[CONFIRM]`), and a name, phone or
+  email that differs from the user's own.
 - `pages` and `lastPageFill`: under 0.5 on the last page means rework the length.
 - `messages`: things to pass on to the user in plain words.
 - An Arabic CV goes into an online form as `CV.docx`: some systems read the letters
@@ -262,7 +307,8 @@ one gap worth knowing about. Offer to change anything.
 If the user wants help with the form, fill only plain text and choice fields from
 the profile and stop. The user attaches the files and presses Submit. Never touch
 passwords, one-time codes, Nafath, CAPTCHA or payment. When the user says it is
-sent, record that with their confirmation.
+sent, save it with `crew_cadence`, `action: "applied"`, `job_id` (or `company` and `role_title`),
+`answers` and the letter, and tell them the day to follow up. Offer the follow-up message as a draft.
 
 ## Running the tools
 
