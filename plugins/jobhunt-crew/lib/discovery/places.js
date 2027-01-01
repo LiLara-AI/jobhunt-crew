@@ -84,7 +84,7 @@ function loadIndex() {
       if (key && !countries.has(key)) countries.set(key, cc);
     }
   }
-  index = { byName, countries, codes: new Set(codes), nuts: data.nuts };
+  index = { byName, countries, codes: new Set(codes), nuts: data.nuts, nutsAt: data.nutsAt };
   return index;
 }
 
@@ -207,12 +207,31 @@ function nutsName(code) {
   return loadIndex().nuts[String(code || '').toUpperCase()] || '';
 }
 
-/** Region codes that carry the city's name, e.g. Munich -> DE212, DE21H. */
-function nutsForCity(city, cc) {
-  const names = cityNames(city, cc);
-  return Object.entries(loadIndex().nuts)
-    .filter(([code, name]) => code.startsWith(cc === 'GR' ? 'EL' : cc) && names.some(n => n.length > 3 && ` ${fold(name)} `.includes(` ${n} `)))
-    .map(([code]) => code);
+/** Kilometres from a city to the middle of a district, or null when its position is not known. */
+function kmToNuts(city, code) {
+  const at = loadIndex().nutsAt[String(code || '').toUpperCase()];
+  return at ? distanceKm(city, { lat: at[0], lon: at[1] }) : null;
 }
 
-module.exports = { fold, readPacked, countryName, countryCode, languagesOf, cityNames, resolvePlace, distanceKm, nutsName, nutsForCity, neighboursOf, REGIONS };
+/** Districts of the same country whose middle is within this distance of a city. */
+function nutsWithin(city, cc, km) {
+  return Object.keys(loadIndex().nutsAt).filter(code => code.startsWith(cc === 'GR' ? 'EL' : cc) && kmToNuts(city, code) <= km);
+}
+
+/** Districts a city belongs to: Munich -> DE212, DE21H by name, Lyon -> FRK26 (Rhône) by position. */
+function nutsForCity(city, cc) {
+  const names = cityNames(city, cc);
+  const spot = (loadIndex().byName.get(fold(city)) || []).find(c => c.cc === cc);
+  const own = [];
+  let nearest = null;
+  for (const [code, name] of Object.entries(index.nuts)) {
+    if (!code.startsWith(cc === 'GR' ? 'EL' : cc)) continue;
+    const km = spot ? kmToNuts(spot, code) : null;
+    // The town of Vienne is near Lyon, the district of Vienne is not.
+    if ((km === null || km <= 100) && names.some(n => n.length > 3 && ` ${fold(name)} `.includes(` ${n} `))) own.push(code);
+    if (km !== null && km <= 60 && (!nearest || km < nearest.km)) nearest = { code, km };
+  }
+  return own.length > 0 || !nearest ? own : [nearest.code];
+}
+
+module.exports = { fold, readPacked, countryName, countryCode, languagesOf, cityNames, resolvePlace, distanceKm, nutsName, nutsForCity, nutsWithin, kmToNuts, neighboursOf, REGIONS };

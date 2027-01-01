@@ -79,6 +79,7 @@ or reference the following permissively licensed libraries and frameworks:
     License: CC BY 4.0. Changes: reduced to names, country and position.
     Names of the EU statistical regions (NUTS 2021): Eurostat / GISCO,
     https://ec.europa.eu/eurostat/web/gisco.
+    Positions of these regions: Wikidata, https://www.wikidata.org. License: CC0.
 
 * Bundled OFL Fonts (assets/fonts/)
   - Inter, Source Serif 4, and IBM Plex Sans Arabic

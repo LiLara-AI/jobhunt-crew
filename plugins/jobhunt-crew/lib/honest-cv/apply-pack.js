@@ -348,7 +348,7 @@ class ApplyPackGenerator {
     } else if (!minBase) {
       salaryAnswer = 'Leave blank if optional. If the field is mandatory, decide the figure yourself.';
     } else if (policy === 'mandatory_only' || policy === 'leave_blank_if_optional') {
-      salaryAnswer = `Leave blank if optional. If mandatory numeric field, enter ${minBase} (${currency}). That is your minimum: a higher figure leaves room to agree.`;
+      salaryAnswer = `Leave blank if optional. If a figure is mandatory, use the upper part of the posting's range, or a figure above your own minimum, ${minBase} (${currency}). Keep that minimum to yourself.`;
     } else {
       salaryAnswer = `${minBase} ${currency} / month base minimum.`;
     }
@@ -630,7 +630,7 @@ class ApplyPackGenerator {
         messages.push('CV.pdf needs Chrome or Edge on this computer. Open CV.docx and save it as PDF.');
       }
     }
-    if (letter) save('Letter.docx', DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, { ...fit.options, language: hasArabic(letter) ? 'ar' : 'en' }));
+    if (letter) save('Letter.docx', DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, { ...fit.options, language: hasArabic(letter) ? 'ar' : language === 'ar' ? 'en' : language }));
 
     const pages = fit.pages || null;
     const limit = resolvePageLengthPolicy({ statedPageLimit: packData.statedPageLimit, destination: packData.destination, market: packData.market, userPageLimit: packData.userPageLimit }).hardLimit;
@@ -685,7 +685,9 @@ const NOTES_LABELS = {
 
 /** notes.md: what was emphasised, honest gaps, likely questions, and nothing internal. */
 function composeNotes({ company, roleTitle, language, doc, fixes, messages, notes = {}, jobUrl, screeningAnswers }) {
-  const t = NOTES_LABELS[language === 'ar' ? 'ar' : 'en'];
+  // The notes are for the user, whose language may not be the language of the CV.
+  const said = Object.values(notes).flat().filter(x => typeof x === 'string').join(' ');
+  const t = { ...NOTES_LABELS[(said ? hasArabic(said) : language === 'ar') ? 'ar' : 'en'], ...(notes.labels || {}) };
   const list = v => (Array.isArray(v) ? v : (v ? [v] : [])).map(x => stripTags(String(x))).filter(Boolean);
   const lines = [`# ${roleTitle}, ${company}`, ...(jobUrl ? ['', jobUrl] : [])];
   const section = (heading, items) => { if (items.length) lines.push('', `## ${heading}`, ...items.map(i => `- ${i}`)); };

@@ -5,9 +5,13 @@
  * Rebuilds the packed reference data next to this file from its open sources.
  * Maintainers run it by hand; the engine only reads the results.
  *
- *   node lib/discovery/data/refresh.js cities   <cities15000.txt> <NUTS_AT_2021.csv>
+ *   node lib/discovery/data/refresh.js cities   <cities15000.txt> <NUTS_AT_2021.csv> <district-points.csv>
+ *   node lib/discovery/data/refresh.js points   <district-points.csv>     (only the district positions)
  *   node lib/discovery/data/refresh.js titles   <esco.jsonl>
  *   node lib/discovery/data/refresh.js boards   <folder with crawl-*.jsonl>
+ *
+ * district-points.csv has the columns code,lat,lon,names (names joined by "|"): every Wikidata item with a
+ * five-letter NUTS code (P605), its position (P625) and its labels.
  *
  * Sources and licences are listed in NOTICE, section 3.
  */
@@ -27,7 +31,7 @@ const pack = (name, value) => {
 const ARABIC_COUNTRIES = new Set(['SA', 'AE', 'QA', 'KW', 'BH', 'OM', 'EG', 'JO', 'LB', 'IQ', 'SY', 'YE', 'PS', 'MA', 'DZ', 'TN', 'LY', 'SD', 'MR']);
 
 /** GeoNames columns: 1 name, 2 ascii, 3 alternates, 4 and 5 position, 7 feature, 8 country, 10 region, 14 population. */
-function cities(geoFile, nutsFile) {
+function cities(geoFile, nutsFile, pointsFile) {
   const { fold } = require('../places');
   const rows = fs.readFileSync(geoFile, 'utf8').split('\n').map(l => l.split('\t')).filter(c => c.length > 14 && c[7] !== 'PPLX');
   rows.sort((a, b) => Number(b[14]) - Number(a[14]));
@@ -48,7 +52,34 @@ function cities(geoFile, nutsFile) {
     const m = line.match(/^(\w\w),(\w+),("(?:[^"]|"")*"|[^,]*),/);
     if (m && m[2].length === 5) nuts[m[2]] = m[3].replace(/^"|"$/g, '').split('/')[0].trim();
   }
-  pack('cities.json.gz', { cities: out, nuts });
+  pack('cities.json.gz', { cities: out, nuts, nutsAt: districtPoints(nuts, pointsFile) });
+}
+
+/** Middle of each district. Many items still carry an older code, so the name inside the same country comes first. */
+function districtPoints(nuts, pointsFile) {
+  const { fold } = require('../places');
+  const plain = s => fold(s).replace(/\b(?:podregion|departement|department|province|provincia|judetul|judet|county|landkreis|kreisfreie stadt|regional unit|of|de|du|la|le|region|zupanija)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const byCode = {};
+  const byName = {};
+  for (const line of fs.readFileSync(pointsFile, 'utf8').trim().split(/\r?\n/).slice(1)) {
+    const m = line.match(/^(\w{5}),([^,]+),([^,]+),"?(.*?)"?$/);
+    if (!m) continue;
+    const at = [Math.round(m[2] * 10) / 10, Math.round(m[3] * 10) / 10];
+    byCode[m[1]] = byCode[m[1]] || at;
+    for (const name of m[4].split('|')) byName[m[1].slice(0, 2) + plain(name)] = at;
+  }
+  const out = {};
+  for (const [code, name] of Object.entries(nuts)) {
+    const at = byName[code.slice(0, 2) + plain(name)] || byCode[code];
+    if (at) out[code] = at;
+  }
+  console.log(`${Object.keys(out).length} of ${Object.keys(nuts).length} districts have a position`);
+  return out;
+}
+
+function points(pointsFile) {
+  const data = require('../places').readPacked('cities.json.gz');
+  pack('cities.json.gz', { ...data, nutsAt: districtPoints(data.nuts, pointsFile) });
 }
 
 /** Input rows: {u: id, c: ESCO code, L: {lang: [labels]}}. */
@@ -121,9 +152,9 @@ function boards(folder) {
 
 if (require.main === module) {
   const [step, ...args] = process.argv.slice(2);
-  const steps = { cities, titles, boards };
+  const steps = { cities, points, titles, boards };
   if (!steps[step]) {
-    console.error('Usage: refresh.js cities|titles|boards <input files>');
+    console.error('Usage: refresh.js cities|points|titles|boards <input files>');
     process.exit(1);
   }
   steps[step](...args);

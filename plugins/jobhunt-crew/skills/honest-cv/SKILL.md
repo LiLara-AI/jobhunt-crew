@@ -1,6 +1,6 @@
 ---
 name: honest-cv
-description: "Writes a finished CV (resume) and cover letter for one job, in English or Arabic, and saves them as PDF and Word files. Use when the user picks a job, asks to apply, wants a CV, resume or cover letter written or tailored, or pastes a job description. اكتب سيرة ذاتية، سي في، خطاب تقديم."
+description: "Writes a finished CV (resume) and cover letter for one job, in the language of the posting (17 languages, Arabic included), and saves them as PDF and Word files. Use when the user picks a job, asks to apply, wants a CV, resume or cover letter written or tailored, or pastes a job description. اكتب سيرة ذاتية، سي في، خطاب تقديم."
 ---
 
 
@@ -230,9 +230,13 @@ Call `crew_apply_pack` once with everything:
   `harvard-classic` (serif, centred, for law, finance, academia and public
   service) both suit any employer; `arabic-rtl` for Arabic. Offer the other look
   only if the user cares about it.
+- `language` is the language of the posting, as a two-letter code. It sets the headings, the months and
+  the word for "present" in both files.
 - `notes` is for the user, in their language, short: three things the CV puts
   first, the honest gaps with the nearest true answer, and three to five
-  questions they are likely to hear.
+  questions they are likely to hear. For a language other than English and Arabic add
+  `"labels"` with your translation of its headings: `emphasis`, `gaps`, `questions`, `form`, `check`,
+  `left`, `said`, `notice`, `work`, `salary`, `move`, `none`, `submit`.
 
 The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
 `Letter.docx`, `notes.md`.
