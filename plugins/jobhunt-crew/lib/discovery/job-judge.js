@@ -581,6 +581,8 @@ function checkLanguages(lines, title, text, me, found) {
   for (const line of [{ text: title, title: true, hard: true, section: 'none' }, ...lines]) {
     if (line.noise || line.heading) continue;
     if (/\b(?:classes|courses?|lessons|speaking (?:countr|market)|market)\b|sprachkurs|\bno need to (?:speak|know)/iu.test(line.text) || /\band polish\b/u.test(line.text)) continue;
+    // "Fluency in Spanish, written and verbal, is preferred": the last word softens the whole line.
+    const wish = line.soft && /\b(?:preferred|a plus|an asset|an advantage|advantageous|desirable|optional|a bonus|nice to have)\W*$/i.test(line.text) || /\b(?:additional|extra|higher) (?:compensation|pay)\b/i.test(line.text);
     const parts = clauses(line);
     const lineContext = LANGUAGE_CONTEXT_RE.test(line.text);
     const hits = [];
@@ -590,7 +592,7 @@ function checkLanguages(lines, title, text, me, found) {
         if (line.title ? !/speak|native|fluent|sprach|muttersprache|language|parl|bilingual|ناطق/iu.test(line.text) : !lineContext) continue;
         const strong = /fluen|native|mother tongue|proficien|bilingual|\b[bc][12]\b|fließend|verhandlungssicher|mutterspra|kenntnis|إجادة|اجادة|بطلاقة|courant|command of/iu.test(line.text);
         // A duty such as "talk to French-speaking clients" is not a demand unless it says so.
-        if (part.soft || (line.soft && line.section === 'preferred')) { hits.push({ name, soft: true }); continue; }
+        if (wish || part.soft || (line.soft && line.section === 'preferred')) { hits.push({ name, soft: true }); continue; }
         if (!(line.hard || line.title || strong || insists(part.text))) continue;
         hits.push({ name, soft: false, need: Math.min(levelOf(part.text) === 4 && !LEVELS[5][1].test(part.text) ? levelOf(line.text) : levelOf(part.text), 5) });
       }
@@ -627,7 +629,7 @@ const ON_ARRIVAL_RE = /\b(?:MMUP|UPDA|SOCPA)\b|saudi council of engineers|societ
 const LICENCE_RE = /\b(?:licen[cs]e[ds]?|licensure|registration (?:with|as|number)|registered (?:with|as|nurse|midwife|pharmacist|architect|teacher|professional)|registrable|admitted to (?:the )?bar|bar admission|chartered|board[- ]certified)\b|ترخيص|رخصة|تصنيف مهني|führerschein|zulassung|carnet de conducir|permis b/iu;
 const OBTAINABLE_RE = /\b(?:eligib\p{L}*|able to (?:obtain|get)|ability to obtain|obtain|willing(?:ness)?|in (?:the )?process|working towards?|or equivalent|upon (?:hire|joining)|dataflow|within \p{L}+ (?:months|weeks))\b/iu;
 
-function checkLicences(lines, jobCodes, me, found) {
+function checkLicences(lines, title, jobCodes, me, found) {
   const mine = me.certificates.join(' \n ');
   for (const line of lines) {
     if (line.noise || line.heading || line.soft || !line.hard) continue;
@@ -640,6 +642,8 @@ function checkLicences(lines, jobCodes, me, found) {
       continue;
     }
     if (!regulator && !licence) continue;
+    // In France a "licence" is a bachelor's degree.
+    if (!regulator && /\bbac\s?\+|\blicence (?:pro|en|de|ou)\b|\b(?:formation|dipl[oô]me|master|niveau)\b/iu.test(t) && !/licen[cs]ed\b|\blicense\b/i.test(t)) continue;
     // "Ensure compliance with Ministry of Health regulations" is a duty, not a paper the person holds.
     if (/\bcompl(?:y|ies|iance|iant)\b/i.test(t) && !/\b(?:hold\p{L}*|valid|registered|registration|licen[cs]ed?)\b/iu.test(t)) continue;
     // Talk about licensing as a subject ("software licences", "licence fees") is not a demand on the person.
@@ -653,7 +657,12 @@ function checkLicences(lines, jobCodes, me, found) {
       else { found.checks.push(`Check: it needs a driving licence ("${quoteOf(quote)}").`); }
       continue;
     }
-    const match = regulator ? lower(mine).includes(lower(regulator[0])) : me.certificates.some(x => /licen|regist|charter|ترخيص|رخصة/iu.test(x) && titleTokens(t).some(w => w.length > 4 && !/licen|regis|valid|curre|profe|requi/.test(w) && lower(x).includes(w.slice(0, 4))));
+    // A state licence is held when the user's own paper, or home, names that state.
+    const state = regulator && /^state of (.+)$/i.exec(regulator[0]);
+    const papers = me.certificates.filter(x => /licen|regist|charter|ترخيص|رخصة/iu.test(x));
+    // "Current RN licence" asked of a nurse who has one: the same trade, whatever the wording.
+    const ownTrade = papers.length > 0 && titleTokens(title).some(w => w.length > 3 && me.pastTitles.some(p => titleTokens(p).includes(w)));
+    const match = state ? ownTrade && lower(`${mine} ${me.homeText}`).includes(lower(state[1])) : regulator ? lower(mine).includes(lower(regulator[0])) : ownTrade || me.certificates.some(x => /licen|regist|charter|ترخيص|رخصة/iu.test(x) && titleTokens(t).some(w => w.length > 4 && !/licen|regis|valid|curre|profe|requi/.test(w) && lower(x).includes(w.slice(0, 4))));
     if (match) {
       const ownPlaces = placesIn(mine).codes;
       const abroad = !regulator && jobCodes.size && ownPlaces.size && ![...jobCodes].some(c => ownPlaces.has(c));
@@ -855,7 +864,9 @@ function checkWork(job, lines, me, found) {
     const missing = new Map();
     for (const l of lines) {
       if (!l.hard || l.noise || l.heading || (l.section === 'other' && !l.must) || l.text === l.text.toUpperCase()) continue;
-      const named = uniq([...l.text.matchAll(TOOL_RE)].map(m => m[0])).filter(t => !NOT_TOOLS.test(t) && !has(t, String(job.company || '')));
+      // "LE CANDIDAT IDEAL" is a loud heading, not three tools.
+      const calm = l.text.replace(/\p{Lu}{2,}(?:[\s:'’-]+\p{Lu}{2,}){2,}/gu, ' ');
+      const named = uniq([...calm.matchAll(TOOL_RE)].map(m => m[0])).filter(t => !NOT_TOOLS.test(t) && !has(t, String(job.company || '')));
       const lacking = named.filter(t => !has(t, me.evidence));
       const examples = /\b(?:such as|e\.g\.|like|similar|equivalent|one of|any of|or)\b/i.test(l.text);
       if (examples && lacking.length < named.length) continue;
@@ -918,7 +929,7 @@ function judgeJob(job = {}, person = readPerson()) {
   const jobView = { ...job, location };
   checkNationality(lines, String(job.title || ''), jobPlaces.codes, me, found);
   checkLanguages(lines, String(job.title || ''), text, me, found);
-  checkLicences(lines, jobPlaces.codes, me, found);
+  checkLicences(lines, String(job.title || ''), jobPlaces.codes, me, found);
   checkRightToWork(lines, jobPlaces.codes, me, found);
   checkPlace(jobView, lines, jobPlaces, remote, me, found);
   checkYears(lines, me, found);

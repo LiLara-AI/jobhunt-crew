@@ -191,6 +191,7 @@ test('nationality is read where people write it, and false alarms stay quiet', (
     'Offers depend on your authorization to receive technology controlled under export laws',
     'Available for Work Visa Sponsorship?',
     'Up to 15 years of experience',
+    'Fluency in Spanish, both written and verbal, is preferred',
     'Analyze the current state of these services and how to improve them',
     'Ensure compliance with Ministry of Health (MOH) requirements'
   ]) assert.deepEqual(barriers(line), [], line);
@@ -247,4 +248,14 @@ test('structured data on a page keeps its lines, and a link without https still 
     assert.equal(bare.savedAs, undefined);
     assert.match(bare.fix, /could not be saved/);
   } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('a licensed nurse is not stopped by the licence she holds, and a French degree is no licence', () => {
+  const { readPerson, judgeJob } = require('../../lib/discovery/job-judge');
+  const nurse = readPerson({ dossier: { candidate: { location: 'Chicago, Illinois' }, employers: [{ name: 'X', title: 'Registered Nurse', location: 'Chicago, IL', startDate: '2018-01', isCurrent: true }], certifications: [{ name: 'RN license, Illinois' }], claims: [], skills: [] }, preferences: { titles: ['Registered Nurse'], countries: ['United States'], cities: ['Chicago'], languages: [{ name: 'English', level: 'native' }], workRights: [{ country: 'US', status: 'citizen' }] } });
+  const types = (title, location, line, me) => judgeJob({ title, company: 'Y', location, descriptionStatus: 'full', description: `About\nA hospital that cares for people from the whole city and beyond.\nRequirements\n- ${line}\n${'We work in teams and look after each other. '.repeat(6)}` }, me).blockers.map(b => b.type);
+  for (const line of ['Current State of Illinois Registered Professional Nurse Licensure', 'Current Registered Nurse License', 'Required professional licensure']) assert.deepEqual(types('Registered Nurse ICU', 'Chicago, IL', line, nurse), [], line);
+  assert.deepEqual(types('Registered Nurse ICU', 'Dallas, TX', 'Current State of Texas Registered Nurse License', nurse), ['licence']);
+  const lead = readPerson({ dossier: { employers: [{ name: 'X', title: 'Chef d\'équipe logistique', startDate: '2018-01', isCurrent: true }], claims: [{ id: 'C-01', employerId: 'x', status: 'VERIFIED', text: 'Encadre 14 préparateurs' }], skills: ['WMS'] }, preferences: { titles: ['Responsable logistique'], countries: ['France'], cities: ['Lyon'], languages: [{ name: 'French', level: 'native' }] } });
+  assert.deepEqual(types('Responsable logistique', 'Lyon, France', 'De formation Bac+3 (BUT / Licence Pro Logistique) exigée', lead), []);
 });
