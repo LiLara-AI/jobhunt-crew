@@ -76,6 +76,19 @@ test('coverage lists every fitting job, so that none is left out in silence', as
       { title: 'Science Teacher', company: 'Example School', location: 'Manchester', country: 'GB', url: 'https://example.com/jobs/2' }
     ], plan, ['reed']);
     assert.deepEqual(readCoverage(ws, plan).fits.map(j => j.company).sort(), ['Example Agency', 'Example School']);
+
+    const added = await importJobs(ws, [
+      { title: 'Plumber <b>', company: 'Kept "by hand"', location: 'Leeds', country: 'GB', url: 'https://example.com/jobs/3?a=1&b=2', keep: true },
+      { title: 'Teacher', company: 'Unclear School', location: 'Manchester', country: 'GB', url: 'https://example.com/jobs/4' }
+    ], plan);
+    const report = readCoverage(ws, plan);
+    assert.ok(report.fits.some(j => j.company === 'Kept "by hand"'), 'a job the user wants is not forgotten');
+    assert.ok(report.toCheck.every(j => j.url && j.why), 'unclear jobs come with their reason');
+    assert.equal(report.fits.length + report.toCheck.length, 4);
+    assert.deepEqual(report.listed, added.listed);
+    const page = fs.readFileSync(path.join(ws, report.listed.file), 'utf8');
+    assert.equal(page.match(/<li /g).length, 4, 'the page has every saved job');
+    assert.ok(!page.includes('Plumber <b>') && page.includes('a=1&#38;b=2'), 'advert text is escaped');
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
