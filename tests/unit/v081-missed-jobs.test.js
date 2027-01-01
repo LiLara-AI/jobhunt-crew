@@ -1,0 +1,82 @@
+'use strict';
+
+// Each case comes from an open job the search had not shown.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { resolvePlace } = require('../../lib/discovery/places');
+const { widenTitles, matchTitle } = require('../../lib/discovery/titles');
+const { matchPlace, importJobs, readCoverage } = require('../../lib/discovery/search');
+const { buildPlan } = require('../../lib/discovery/search-plan');
+
+test('two places joined by "or" are both read, and Porto is not Bordeaux', () => {
+  assert.deepEqual(resolvePlace('Porto or Lisbon (hybrid)').cities, ['Porto', 'Lisbon']);
+  assert.deepEqual(resolvePlace('القاهرة أو الجيزة').cities, ['Cairo', 'Giza']);
+  const zones = resolvePlace('Remote, EU or US time zones').countries;
+  assert.ok(zones.includes('PT') && zones.includes('US'));
+  assert.deepEqual(resolvePlace('Portland, OR').countries, ['US']);
+  assert.deepEqual(resolvePlace('Bordeaux, France').cities, ['Bordeaux']);
+});
+
+test('"home based" is remote', () => {
+  const plan = buildPlan({ titles: ['UX Designer'], countries: ['PT'], cities: ['Lisbon'], workModes: ['remote', 'hybrid'] });
+  assert.equal(matchPlace({ location: 'Home based - EMEA' }, plan).fit, 'yes');
+});
+
+test('a shared word alone does not make another craft similar', () => {
+  const teacher = widenTitles(['Teacher of Science', 'Head of Science'], ['en']);
+  assert.equal(matchTitle('Neuroscience - AI Training', teacher).fit, 'no');
+  assert.equal(matchTitle('Director of Data Science', teacher).fit, 'no');
+  assert.notEqual(matchTitle('Secondary Science', teacher).fit, 'no');
+  assert.notEqual(matchTitle('Curriculum Leader - Science', teacher).fit, 'no');
+  const designer = widenTitles(['Product Designer'], ['en', 'pt']);
+  assert.equal(matchTitle('Product Analyst', designer).fit, 'no');
+  assert.equal(matchTitle('Product Design Lead', designer).fit, 'yes');
+  // Someone who wants both keeps both.
+  assert.notEqual(matchTitle('Product Manager', widenTitles(['Product Designer', 'Product Manager'], ['en'])).fit, 'no');
+});
+
+test('a subject teacher sees the neighbouring subjects, not every teaching post', () => {
+  const teacher = widenTitles(['Teacher of Science', 'Head of Science'], ['en']);
+  const fit = title => matchTitle(title, teacher).fit;
+  for (const title of ['Teacher of Spanish', 'Headteacher', 'KS1 Class Teacher', 'Computer Science Teacher']) assert.equal(fit(title), 'no', title);
+  for (const title of ['Head of Physics', 'Lead Teacher of Biology', 'Qualified Teacher (Secondary)']) assert.equal(fit(title), 'check', title);
+  assert.equal(fit('Secondary Teachers Required | English, Maths & Science'), 'yes');
+  assert.equal(matchTitle('Year 4 Primary Teacher', widenTitles(['Primary Teacher'], ['en'])).fit, 'yes');
+});
+
+test('a remote search also reads employers that hire in the countries around', () => {
+  const prefs = { titles: ['Product Designer'], countries: ['PT'], cities: ['Lisbon'] };
+  const near = plan => plan.internal.employers.filter(e => e.tier === 4);
+  const remote = buildPlan({ ...prefs, workModes: ['remote'] });
+  assert.ok(near(remote).length > 100);
+  assert.ok(near(remote).every(e => !e.hiresIn.includes('PT')));
+  assert.equal(near(buildPlan({ ...prefs, workModes: ['onsite'] })).length, 0);
+  assert.ok(remote.generalSearches.some(q => /remote jobs Europe/.test(q)));
+  assert.equal(matchPlace({ location: 'Remote', hiresIn: ['FR', 'DE'] }, remote).fit, 'check');
+  assert.equal(matchPlace({ location: 'Remote', hiresIn: ['US'] }, remote).fit, 'no');
+});
+
+test('ready links cover every wanted city and country', () => {
+  const plan = buildPlan({ titles: ['Pharmacist'], countries: ['SA', 'AE'], cities: ['Riyadh', 'Dubai'] });
+  const open = plan.web.find(s => s.id === 'applyedge').open;
+  assert.deepEqual(open.map(u => u.split('-in-')[1]), ['riyadh', 'dubai']);
+});
+
+test('coverage lists every fitting job, so that none is left out in silence', async () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'missed-'));
+  try {
+    const plan = buildPlan({ titles: ['Teacher of Science'], countries: ['GB'], cities: ['Manchester'] });
+    await importJobs(ws, [
+      { title: 'Science Teacher', company: 'Example Agency', location: 'Bolton', country: 'GB', url: 'https://example.com/jobs/1' },
+      { title: 'Science Teacher', company: 'Example School', location: 'Manchester', country: 'GB', url: 'https://example.com/jobs/2' }
+    ], plan, ['reed']);
+    assert.deepEqual(readCoverage(ws, plan).fits.map(j => j.company).sort(), ['Example Agency', 'Example School']);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});

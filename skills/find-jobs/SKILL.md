@@ -56,7 +56,8 @@ found only here, and in many countries and trades that is most of the jobs.
 Work through the plan:
 
 1. **`generalSearches`**: run each one as a web search. Read the first two pages
-   of results.
+   of results. If your search tool ignores `site:`, write the site's name as an
+   ordinary word instead.
 2. **`web`**: open each address in `open`. Read the whole result list and go to
    the next pages while new fitting jobs keep coming. If a page needs a script
    to show its results, use the search text in `search` instead. If a site says
@@ -98,8 +99,9 @@ Save everything in one batch [action: add_jobs, with `jobs` and `searched`]:
 `crew job add --file results.json --searched karriereat,jobsat --json`
 
 - `source` is the `id` from the plan, or `web` for anything else.
-- `searched` lists every site you went through, also those with nothing. The
-  final report counts on it.
+- `searched` lists every site whose results you could read, also those with
+  nothing that fits. A page that stayed empty was not searched. The final report
+  counts on it.
 - Write only what the advert says. No date in the advert: leave `postedAt` out.
   Only a summary: use `"descriptionStatus": "partial"`.
 - The answer shows what was new, already known, or set aside and why. If a job
@@ -118,12 +120,25 @@ test, and never copy pages from behind a login on your own.
 
 ## 5. The answer
 
-Show the jobs that fit, best first, each in one line with a link: title,
-employer, city, and one reason it fits. Then the ones to check, with what is
-unclear. The age of an advert never counts against it.
+First ask for coverage [action: coverage], `crew discover coverage --json`. Its
+`fits` is every job of this search that matches by title and place. Account for
+each one:
 
-Close with coverage [action: coverage], `crew discover coverage --json`, in
-three short lines:
+- **Fits:** best first, each in one line with a link: title, employer, city, and
+  one reason it fits.
+- **Fits with one doubt:** one line each, with the doubt in a few words: a
+  fixed-term contract, an agency, a long way, no salary given, pay a little
+  under the floor, a level up. A doubt is for the user to weigh. It is never a
+  reason to leave the job out.
+- **Left out:** only what the user refused in their own words, or what breaks a
+  hard rule in the advert (closed, a nationality or licence they cannot have).
+  One closing line with the number and the reasons, and offer the list.
+
+A long list is fine: group it by city or employer, and do not cut it in silence.
+Then the jobs to check, with what is unclear. The age of an advert never counts
+against it.
+
+Close with the coverage in three short lines:
 
 - **Searched:** the sources and how many jobs were read.
 - **Could not be read:** what failed and why.

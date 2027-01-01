@@ -78,7 +78,7 @@ test('titles: an Arabic hospital pharmacist is a pharmacist, a designer does not
   assert.ok(!widenTitles(['Product Designer', 'Senior Product Designer'], ['pt', 'en']).terms.some(t => /footwear|calçado/i.test(t.text)));
   const science = widenTitles(['Teacher of Science'], ['en']);
   assert.equal(matchTitle('Teacher of Science', science).fit, 'yes');
-  assert.equal(matchTitle('Teacher of English', science).fit, 'check');
+  assert.equal(matchTitle('Teacher of English', science).fit, 'no');
   assert.equal(matchTitle('Headteacher', science).fit === 'yes', false);
   assert.equal(matchTitle('Class Teacher', widenTitles(['Teacher'], ['en'])).fit, 'yes');
 });

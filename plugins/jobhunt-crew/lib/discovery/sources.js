@@ -303,6 +303,18 @@ const SEARCHES = {
     }
   },
 
+  teachingpersonnel: {
+    name: 'Teaching Personnel (school staffing agency)',
+    queries: ctx => (ctx.countries.includes('GB') && ctx.fields.includes('education') ? [{}] : []),
+    async read() {
+      const xml = String(await request('https://www.teachingpersonnel.com/vacanciessitemap.xml', { accept: 'application/xml' }));
+      // ".../job/science-teacher-in-oldham-jid-545424"; the page itself gives the exact fields later.
+      const jobs = [...xml.matchAll(/<loc>\s*(https:\/\/www\.teachingpersonnel\.com\/job\/([\w-]+)-in-([\w-]+?)-jid-(\d+))\s*<\/loc>/g)].map(([, url, title, town, id]) =>
+        job('teachingpersonnel', { title: title.replace(/-/g, ' '), company: 'Teaching Personnel', location: `${town.replace(/-/g, ' ')}, United Kingdom`, country: 'GB', url, id, more: { page: url, rough: true } }));
+      return { jobs, total: jobs.length };
+    }
+  },
+
   charityjob: {
     name: 'CharityJob (UK charities)',
     queries: perTermAndCountry(['GB']),
@@ -457,7 +469,8 @@ async function readEmployer({ ats, slug, company, target, terms }) {
   const name = company || slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/\bGmbh\b/, 'GmbH').trim();
   if (BOARDS[ats]) return BOARDS[ats](slug, name);
   const { fetchAtsBoard } = require('./ats');
-  const options = { company: name, maxPages: 5, timeoutMs: 15000, maxRetries: 1 };
+  // A hospital group can have 700 openings on one Oracle site: read them in large pages.
+  const options = { company: name, maxPages: 5, timeoutMs: 15000, maxRetries: 1, ...(ats === 'oracle' ? { limit: 200 } : {}) };
   const lists = ats === 'workday'
     ? await Promise.all((terms || ['']).slice(0, 3).map(searchText => fetchAtsBoard(ats, target || slug, { ...options, searchText })))
     : [await fetchAtsBoard(ats, target || slug, options)];

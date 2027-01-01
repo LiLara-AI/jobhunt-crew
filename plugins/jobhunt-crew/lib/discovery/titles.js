@@ -193,7 +193,9 @@ function widenTitles(titles, languages, extra = []) {
   const shares = label => (tokensOf(label).some(t => ownWords.has(t)) ? 0 : 1);
   for (const lang of localFirst) for (const g of groupList) for (const label of (g.labels[lang] || []).slice().sort((a, b) => shares(a) - shares(b))) if (tokensOf(label).some(t => !GENERIC.has(t))) add(label, lang, g.everyday ? 'everyday' : 'official');
 
-  const levels = titles.map(levelOf).filter(l => l !== null);
+  const named = titles.map(levelOf);
+  // "Teacher" and "Head of Science" together: what lies between the two fits as well.
+  const levels = named.some(l => l !== null) ? named.map(l => (l === null ? 3 : l)) : [];
   return {
     terms, groups: [...chosen], unknown, languages: [...new Set(['en', ...languages])],
     fields: [...new Set(groupList.map(g => g.field))],
@@ -269,7 +271,11 @@ function matchTitle(jobTitle, widened, targetLevel = null) {
   } else {
     kind = { fit: 'no', why: other };
   }
-  if (kind.fit === 'yes' && otherSubject(tokens, widened)) kind = { fit: 'check', why: 'may be another subject or post' };
+  const subject = compareSubject(jobTitle, widened);
+  if (subject === 'other') return { fit: 'no', why: 'another subject or school post' };
+  if (subject === 'close' && !outsideCraft(jobTitle, widened)) kind = { fit: 'check', why: 'a neighbouring subject, read it to be sure' };
+  if (subject === 'open' && kind.fit === 'yes') kind = { fit: 'check', why: 'the subject is not stated' };
+  if (kind.fit === 'check' && outsideCraft(jobTitle, widened)) kind = { fit: 'no', why: other };
   if (kind.fit === 'no') return kind;
 
   const target = targetLevel === null ? widened.level : { min: targetLevel, max: targetLevel };
@@ -281,11 +287,41 @@ function matchTitle(jobTitle, widened, targetLevel = null) {
   return kind;
 }
 
-/** A teacher is hired for a subject: "Teacher of English" is not the science teacher's post, though both are teachers. */
-function otherSubject(tokens, widened) {
-  if (!widened.fields.includes('education')) return false;
-  const own = widened.terms.filter(t => t.from !== 'everyday' && t.from !== 'official' && t.core.length > 0);
-  return own.length > 0 && !own.some(t => covers(t.core, tokens));
+// Crafts whose titles lean on a word many other jobs use: "science" in "science teacher", "product" in "product designer".
+const CRAFTS = {
+  education: /teach|tutor|lectur|school|secondary|primary|key stage|\bks ?\d|gcse|\ba level|\bqts\b|\bect\b|\bsend?\b|academ|head of|second in|curriculum|faculty|instruct|educat|lehr|profes|enseign|docent|maestr|leerkracht|leraar|larare|laerer|nauczyciel|opettaj|معلم|مدرس|تعليم|تدريس/,
+  design: /design|\bux|\bui\b|user experience|user interface|interact|gestalt|gra(?:ph|f)i|creativ|creatif|illustrat|art director|interior|decorat|brand|stylis|ontwerp|vormgev|disen|formgiv|projektant|مصمم|تصميم/
+};
+/** True when the user's work is one such craft and the advert's title never names it. */
+function outsideCraft(jobTitle, widened) {
+  const craft = widened.fields.length === 1 && CRAFTS[widened.fields[0]];
+  return Boolean(craft) && !craft.test(fold(jobTitle));
+}
+
+// What a teaching post is for. Sciences stand together: schools advertise one teacher under any of these names.
+const SUBJECTS = {
+  science: /\b(?:sciences?|physics|chemistry|biology|stem)\b|naturwissenschaft|physique|chimie|biologie|علوم|فيزياء|كيمياء|احياء/, maths: /\b(?:maths?|mathematics|numeracy|mathe|mathematik|mathematiques|matematicas?)\b|رياضيات/,
+  english: /\b(?:english|literacy|esl|efl|eal|ell|esol|tefl|englisch|anglais|ingles)\b|انجليزي/, languages: /\b(?:mfl|languages?|french|spanish|german|mandarin|chinese|arabic|italian|latin|urdu)\b|عربي|فرنسي/,
+  computing: /\b(?:computing|computer|computers|ict|it|coding)\b|حاسب/, humanities: /\b(?:humanities|history|geography|religious|re|rs|philosophy|sociology|psychology|politics|citizenship|pshe|pshce|law|criminology|social studies)\b|تاريخ|جغرافيا|اسلامي/,
+  arts: /\b(?:arts?|music|drama|dance|media|photography|textiles)\b|موسيقي|فنيه/, sport: /\b(?:pe|physical education|sports?|swim|swimming)\b|رياضه|بدنيه/, business: /\b(?:business|economics|accounting|enterprise)\b/,
+  technology: /\b(?:technology|dt|food|engineering|construction|plumbing|electrical|hair|beauty|catering)\b/,
+  primary: /\b(?:primary|ks1|ks2|eyfs|early years|nursery|reception|preschool|kindergarten|toddler|montessori|class ?teacher|classroom teacher|elementary|year [1-6]|[1-5](?:st|nd|rd|th) grade)\b|ابتدايي|روضه/, headship: /\b(?:head ?teacher|head ?master|head ?mistress|principal)\b/
+};
+const subjectsOf = title => {
+  const text = fold(title).replace(/\b(?:computer|sports?|social|food) sciences?\b/g, m => m.split(' ')[0]);
+  return Object.keys(SUBJECTS).filter(s => SUBJECTS[s].test(text));
+};
+
+/** A teacher is hired for a subject: "Teacher of Spanish" is not the science teacher's post, "Teacher of Physics" may well be. */
+function compareSubject(jobTitle, widened) {
+  if (!widened.fields.includes('education')) return '';
+  const own = widened.terms.filter(t => t.from !== 'everyday' && t.from !== 'official');
+  const wanted = new Set(own.flatMap(t => subjectsOf(t.text)));
+  if (wanted.size === 0) return '';
+  const named = subjectsOf(jobTitle);
+  if (named.length === 0) return 'open';
+  if (!named.some(s => wanted.has(s))) return 'other';
+  return own.some(t => t.core.length > 0 && covers(t.core, [...new Set(tokensOf(jobTitle))])) ? '' : 'close';
 }
 
 /** Two known jobs an employer would call neighbours: two shared everyday titles, or the same official group. */
