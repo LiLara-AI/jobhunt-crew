@@ -30,7 +30,7 @@ opens it). Check two things yourself:
 
 - `terms`: do these titles cover what employers in this field and country write
   in adverts? Add what is missing, in every language used there, with
-  `--also "title; title; title"`. Think of the shorter form, the older form, the
+  `--also "title; title; title"`. Once is enough: later calls remember them. Think of the shorter form, the older form, the
   form for a woman or a man, and the trade's own abbreviations. Always do this
   when `notUnderstood.titles` is not empty.
 - `notUnderstood.places`: ask the user which place they mean.
@@ -53,7 +53,8 @@ Every job comes with a `group`, decided from the whole advert and the user's pro
 - `unlikely`: kept on the page, not worth a line in the chat.
 
 It is a reading by a script: fast, and sometimes wrong. Read the strong ones yourself before you
-recommend them, move a job when the script misread it, and never drop one in silence.
+recommend them. When the script misread a job, go by your own reading; to move it up for good, save it
+again with `"keep": true`. Never drop one in silence.
 
 ## 3. Your own search
 
@@ -140,8 +141,8 @@ test, and never copy pages from behind a login on your own.
 First ask for coverage [action: coverage], `crew discover coverage --json`. It has the jobs of this
 search as `strong`, `look` and `blocked`, each group best first, and the number of `unlikely` ones.
 
-- **Strong:** read each advert, then one line each with a link: title, employer, city, one reason it
-  fits. Leave out none of them.
+- **Strong:** one line each with a link: title, employer, city, one reason it fits. Read the best 15
+  adverts in full before you praise them; for the rest the line may come from the list. Leave out none.
 - **Worth a look:** one line each, with the doubt in a few words: a fixed-term contract, an agency, a
   long way, no salary given, pay a little under the floor, a level up. A doubt is for the user to
   weigh. It is never a reason to leave the job out.

@@ -200,11 +200,13 @@ function widenTitles(titles, languages, extra = []) {
   const shares = label => (tokensOf(label).some(t => ownWords.has(t)) ? 0 : 1);
   for (const lang of localFirst) for (const g of groupList) for (const label of (g.labels[lang] || []).slice().sort((a, b) => shares(a) - shares(b))) if (tokensOf(label).some(t => !GENERIC.has(t))) add(label, lang, g.everyday ? 'everyday' : 'official');
 
+  // The user's own titles are English when the English lists know them.
+  const english = titles.some(title => { const own = [...new Set(tokensOf(title))]; return groupList.some(g => (g.labels.en || []).some(l => covers(tokensOf(l), own) && tokensOf(l).some(x => !GENERIC.has(x)))); });
   const named = titles.map(levelOf);
   // "Teacher" and "Head of Science" together: what lies between the two fits as well.
   const levels = named.some(l => l !== null) ? named.map(l => (l === null ? 3 : l)) : [];
   return {
-    terms, groups: [...chosen], unknown, languages: [...new Set(['en', ...languages])],
+    terms, english, groups: [...chosen], unknown, languages: [...new Set(['en', ...languages])],
     fields: [...new Set(groupList.map(g => g.field))],
     occupations: groupList.filter(g => g.uri).map(g => ({ name: g.name, uri: g.uri })),
     level: levels.length > 0 ? { min: Math.min(...levels), max: Math.max(...levels) } : null
@@ -291,6 +293,8 @@ function matchTitle(jobTitle, widened, targetLevel = null) {
     kind = { fit: 'no', why: other };
   }
   const trade = kind.fit === 'yes' ? foreignTrade(jobTitle, widened) : '';
+  // The official list files the auditor under the accountant. Without a word in common it is a neighbour, not the same job.
+  if (kind.fit === 'yes' && full && full.from === 'official' && full.lang === 'en' && widened.english && !full.core.some(c => widened.terms.some(t => t.from === 'user' && t.core.some(x => x.slice(0, 6) === c.slice(0, 6))))) kind = { fit: 'check', why: `close title (${full.text})` };
   if (trade) kind = { fit: 'check', why: `operations of another trade (${trade})` };
   const subject = compareSubject(jobTitle, widened);
   if (subject === 'other') return { fit: 'no', why: 'another subject or school post' };

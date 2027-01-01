@@ -27,7 +27,8 @@ nothing. Say they can skip any of it.
 1. What work do you want? Offer two or three titles that fit their CV.
 2. Where: which cities or countries, and is remote or hybrid fine?
 3. The least pay you would accept (optional, stays on your computer).
-4. Where are you allowed to work, or do you need a visa? Notice period, if any.
+4. Your nationality, and where you may already work or need a visa (many adverts, above all in the Gulf,
+   take certain nationalities only). Notice period, if any.
 5. Anything you refuse: companies, fields, shifts, travel.
 
 In the same message, mention what looks odd in the CV once, in a line, as a statement and not a sixth
@@ -37,7 +38,7 @@ question: a missing date, a gap, two jobs that overlap. They may explain it or n
 > 1. تحب تكمّل محاسب، ولا كمان مراجع حسابات؟
 > 2. القاهرة بس، ولا فيه مدن تانية، والشغل من البيت ينفع؟
 > 3. أقل مرتب تقبله كام؟
-> 4. فترة الإنذار عندك قد إيه؟
+> 4. جنسيتك إيه، ومعاك إقامة في بلد تاني؟ وفترة الإنذار قد إيه؟
 > 5. فيه شركات أو مواعيد مش عايزها خالص؟
 >
 > وملحوظة: مافيش تاريخ نهاية لشغلك في شركة النيل. لو فاكره ابعتهولي.
@@ -57,7 +58,7 @@ folder yourself, in this shape. Text in
   "candidate": {
     "name": "", "email": "", "phone": "", "location": "",
     "currentTitle": "", "summary": "",
-    "workAuthorization": "<in their words>", "noticePeriodDays": "<number, only if they said it>"
+    "nationality": "", "workAuthorization": "<in their words>", "noticePeriodDays": "<number, only if they said it>"
   },
   "employers": [
     { "id": "emp_01", "name": "", "title": "", "location": "",

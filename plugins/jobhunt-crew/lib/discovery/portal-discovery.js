@@ -761,6 +761,12 @@ function stripMarkup(input) {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+/** The advert's text with its lines kept: a list of requirements must stay a list. */
+function readableText(html) {
+  const { stripTagsLinear, decodeHtmlEntities } = require('./ats/public-feeds');
+  return stripTagsLinear(decodeHtmlEntities(String(html || '')));
+}
+
 function gatherSchemaJobs(entry, acc) {
   if (!entry || typeof entry !== 'object') return;
   if (Array.isArray(entry)) {
@@ -789,7 +795,7 @@ function gatherSchemaJobs(entry, acc) {
       url: String(entry.url || entry.sameAs || '').trim(),
       postedAt: entry.datePosted || null,
       deadlineAt: entry.validThrough || null,
-      description: stripMarkup(entry.description),
+      description: readableText(entry.description),
       source: 'json-ld'
     });
   }

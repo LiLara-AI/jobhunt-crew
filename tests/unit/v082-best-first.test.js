@@ -171,6 +171,7 @@ test('the text of a PDF keeps its words whole, whether Word or a browser made it
   const pdf = stream => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n%%EOF`, 'latin1');
   const read = stream => inspectAtsTextLayer(pdf(stream), [], { format: 'pdf' }).normalizedText;
   assert.equal(read('BT [(Op)-3(er)4(ations)-250(Director)] TJ ET BT 1 0 0 1 0 20 Tm (Riyadh) Tj ET'), 'Operations Director Riyadh');
+  assert.equal(read('BT /F1 10 Tf [(Acme)-333(Corp)] TJ 252.69 0 Td [(Jan)-333(2020)] TJ ET'), 'Acme Corp Jan 2020');
   assert.equal(read('BT (C) Tj 6.1 0 Td (V) Tj 2.4 0 Td ( ) Tj 4 0 Td (A) Tj 0 -12 Td (B) Tj ET'), 'CV A B');
 });
 
@@ -189,8 +190,61 @@ test('nationality is read where people write it, and false alarms stay quiet', (
     'Fluent in English (no need to speak French)',
     'Offers depend on your authorization to receive technology controlled under export laws',
     'Available for Work Visa Sponsorship?',
-    'Up to 15 years of experience'
+    'Up to 15 years of experience',
+    'Analyze the current state of these services and how to improve them',
+    'Ensure compliance with Ministry of Health (MOH) requirements'
   ]) assert.deepEqual(barriers(line), [], line);
   assert.deepEqual(barriers('Fluent German is required'), ['language']);
   assert.deepEqual(barriers('You must be based in the United States'), ['place']);
+});
+
+test('a town in the user\'s own country is never read as a US state, and local names count', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-in-'));
+  try {
+    const save = preferences => fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify({ ...USER, preferences: { ...USER.preferences, ...preferences } }));
+    save({ countries: ['India'], cities: ['Jaipur'], workRights: [{ country: 'IN', status: 'citizen' }] });
+    assert.equal(bestFirst(ws, [job('j', { location: 'Jaipur, IN', country: 'IN' })]).strong.length, 1);
+    save({ countries: ['Spain'], cities: ['Madrid'], languages: [{ name: 'Spanish', level: 'native' }, { name: 'English', level: 'fluent' }], workRights: [{ country: 'ES', status: 'citizen' }] });
+    const spain = job('s', { location: '', country: '', fit: 'check', fitNote: 'the place is not stated', description: `${body('- Viajes')}\nOficina en España` });
+    assert.equal(bestFirst(ws, [spain]).unlikely.length, 0);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('local experience and a professional title are pointed out, and the user\'s own nationality lifts a job', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-eg-'));
+  try {
+    fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify({ ...USER, candidate: { name: 'Sami', nationality: 'Egyptian', location: 'Cairo, Egypt' } }));
+    const order = bestFirst(ws, [
+      job('local', { description: body('- At least 2 years of experience in Saudi Arabia is required') }),
+      job('title', { description: body('- ACCA or CPA is required') }),
+      job('plain'),
+      job('wanted', { description: body('- Egyptian nationality is required') })
+    ]);
+    assert.deepEqual(order.strong.map(j => j.id), ['wanted', 'plain']);
+    assert.match(order.look.find(j => j.id === 'local').doubt, /experience in Saudi Arabia/);
+    assert.match(order.look.find(j => j.id === 'title').doubt, /ACCA or CPA/);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('an auditor is a neighbour of the accountant, not the same job', () => {
+  const wanted = widenTitles(['Accountant'], ['en', 'ar']);
+  assert.equal(matchTitle('Internal Auditor', wanted).fit, 'check');
+  for (const t of ['Senior Accountant', 'Accounts Payable Specialist', 'محاسب عام']) assert.equal(matchTitle(t, wanted).fit, 'yes', t);
+  assert.equal(matchTitle('Buchhalter', widenTitles(['Accountant'], ['en', 'de'])).fit, 'yes');
+});
+
+test('structured data on a page keeps its lines, and a link without https still explains a miss', async () => {
+  const { extractJsonLdJobPostings } = require('../../lib/discovery/portal-discovery');
+  const [posting] = extractJsonLdJobPostings('<script type="application/ld+json">{"@type":"JobPosting","title":"Lead","description":"&lt;p&gt;Requirements&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Saudi nationals only&lt;/li&gt;&lt;/ul&gt;"}</script>');
+  assert.equal(posting.description, 'Requirements\n- Saudi nationals only');
+  const { explainJob } = require('../../lib/discovery/own-boards');
+  const { loadPlan } = require('../../lib/cli/commands/discover');
+  const ws = tmp();
+  try {
+    const plan = loadPlan(ws, {});
+    assert.ok((await explainJob(ws, plan, { title: 'Operations Director', location: 'Riyadh', url: 'www.example.com/jobs/5' })).savedAs);
+    const bare = await explainJob(ws, plan, { title: 'Head of Operations', location: 'Riyadh' });
+    assert.equal(bare.savedAs, undefined);
+    assert.match(bare.fix, /could not be saved/);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
 });

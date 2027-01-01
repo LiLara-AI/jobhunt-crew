@@ -262,7 +262,7 @@ async function runSearch(workspace, plan, options = {}) {
   }
   if (!options.only || options.only.includes('employers')) {
     const byAts = {};
-    for (const e of employers) (byAts[e.ats] = byAts[e.ats] || []).push({ key: `${e.ats}:${e.slug}`, source: 'employers', name: 'Employer job boards', employer: e.company || e.slug, tier: e.tier, run: async () => ({ jobs: (await readers.readEmployer({ ...e, terms: ctx.terms, countries: ctx.countries, place: (plan.cities[0] || plan.countries[0] || { name: '' }).name })).map(j => ({ ...j, hiresIn: e.hiresIn })) }) });
+    for (const e of employers) (byAts[e.ats] = byAts[e.ats] || []).push({ key: `${e.ats}:${e.slug}`, source: 'employers', name: 'Employer job boards', employer: e.company || e.slug, tier: e.tier, run: async () => ({ jobs: (await readers.readEmployer({ ...e, terms: ctx.terms, countries: ctx.countries, cities: (plan.cities.length > 0 ? plan.cities : plan.countries).map(c => c.name) })).map(j => ({ ...j, hiresIn: e.hiresIn })) }) });
     for (const units of Object.values(byAts)) lanes.push({ workers: 5, units });
     lanes.push({ workers: 4, units: careerSites.map(s => ({ key: `site:${s.host}`, source: 'employers', name: 'Employer job boards', employer: s.company, tier: 1, run: async () => ({ jobs: await readers.readCareerSite(s) }) })) });
   }
@@ -427,7 +427,7 @@ async function runSearch(workspace, plan, options = {}) {
   const { notSearched, ...readSoFar } = coverage;
   const next = goOn
     ? 'Tell the user the best few so far, then run the same command again.'
-    : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have, then run coverage and name every job in "fits".`;
+    : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have, then run coverage and name every job in "strong".`;
   return {
     next, listed, finished: state.finished, goOn, progress: { done: allUnits.length - left.length, total: allUnits.length, adsToRead: unread }, seconds, totalSeconds: state.seconds, firstResultSeconds: state.firstResultSeconds,
     newInThisRound: ranked.length, newJobs: ranked.slice(0, options.show || 60), allNewJobsFile: '.crew/search/new-jobs.json', newInThisSearch: state.shown.length, knownBefore: before.length, setAside: summariseAside(state.aside), coverage: goOn ? readSoFar : coverage

@@ -73,6 +73,8 @@ function findWeakSpots(doc, { job = {}, dossier = {}, facts = [] } = {}) {
   for (const j of jobs.slice(0, 2)) {
     if (j.bullets.length > 1 && !hasFigure(j.bullets[0]) && j.bullets.slice(1).some(hasFigure)) add(j.name, j.bullets[0].split(/\s+/).slice(0, 8).join(' '), 'A line with a result stands lower in this job. Consider opening with it.');
   }
+  const thin = bullets.filter(b => !hasFigure(b) && b.split(/\s+/).length < 11);
+  if (bullets.length >= 4 && thin.length >= bullets.length / 2) add('bullets', thin[0], 'Many lines only name a task. Ask the user two easy questions, with ranges to pick from (how many, how often, what it was before), and add size or result to the lines that matter for this job.');
   const openings = new Map();
   for (const b of bullets) { const w = (b.match(/^[\p{L}-]+/u) || [''])[0].toLowerCase(); if (w) openings.set(w, (openings.get(w) || 0) + 1); }
   const [verb, times] = [...openings].sort((a, b) => b[1] - a[1])[0] || ['', 0];
