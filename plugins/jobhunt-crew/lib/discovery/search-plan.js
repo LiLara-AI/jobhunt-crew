@@ -73,7 +73,12 @@ function readPlaces({ countries, cities, workModes }) {
 }
 
 // shortcut: about a minute of extra reading per system, raise it if remote seekers still miss employers.
-const NEIGHBOURS_PER_SYSTEM = { lever: 60, personio: 60, workable: 60 };
+const NEIGHBOURS_PER_SYSTEM = { lever: 60, personio: 60, workable: 60, workday: 0, oracle: 0, manatal: 0, successfactors: 0 };
+
+// What one search can read in a few minutes, best employers first: [hiring here in this field, all others].
+// shortcut: in the very large markets (US, UK) this leaves boards out, and the coverage report says how many.
+const MOST_PER_SYSTEM = { workday: [200, 40], oracle: [150, 40], manatal: [60, 15], successfactors: [150, 0] };
+const MOST = [600, 300];
 
 let boardDirectory = null;
 /** Employer boards that had openings in these countries, best match for the field first. */
@@ -97,15 +102,26 @@ function employersFor({ countries, remote, fields }) {
       const near = hiresIn.filter(c => neighbours.has(c)).length;
       if (!inCountry && !places.remote && near > 0 && inField > 0) { abroad.push({ ats, slug, company, tier: 4, hiresIn, weight: near * share }); continue; }
       if (inPlace === 0 && unclear === 0) continue;
+      // These sites list every opening of a group without a country: only worth reading where a fair part of it is here.
+      if (ats === 'successfactors' && !(inPlace >= openings * 0.05 || (inPlace >= 5 && openings <= 1500))) continue;
       // First: right country and field. Then: right country. Last: boards that never say where.
       // Employers abroad with "remote" posts come last: few of those posts are open to other countries.
       const tier = inCountry && inField > 0 ? 1 : inCountry ? 2 : 3;
       if (tier === 3 && (inField === 0 || (hiresIn.length > 0 && !(remote && places.remote)))) continue;
-      picked.push({ ats, slug, company, tier, hiresIn, weight: inPlace * (0.1 + share) });
+      picked.push({ ats, slug, company, tier, hiresIn, openings, weight: inPlace * (0.1 + share) });
     }
-    picked.push(...abroad.sort((a, b) => b.weight - a.weight).slice(0, NEIGHBOURS_PER_SYSTEM[ats] || 240));
+    picked.push(...abroad.sort((a, b) => b.weight - a.weight).slice(0, NEIGHBOURS_PER_SYSTEM[ats] ?? 240));
   }
-  return picked.sort((a, b) => a.tier - b.tier || b.weight - a.weight).map(({ weight, ...e }) => e);
+  const count = {};
+  const inOrder = picked.sort((a, b) => a.tier - b.tier || b.weight - a.weight).map(({ weight, ...e }) => e);
+  const kept = inOrder.filter(e => {
+    if (e.tier === 4) return true;
+    const group = e.tier === 1 ? 0 : 1;
+    const key = `${e.ats}${group}`;
+    count[key] = (count[key] || 0) + 1;
+    return count[key] <= (MOST_PER_SYSTEM[e.ats] || MOST)[group];
+  });
+  return Object.assign(kept, { leftOut: inOrder.length - kept.length });
 }
 
 const JOB_WORD = { ar: 'وظائف', de: 'Stellenangebote', fr: 'offres d\'emploi', es: 'ofertas de empleo', it: 'offerte di lavoro', nl: 'vacatures', pt: 'vagas de emprego', pl: 'oferty pracy', sv: 'lediga jobb', da: 'ledige job', no: 'ledige stillinger', fi: 'avoimet työpaikat', cs: 'nabídka práce', ro: 'locuri de munca', hu: 'állás', el: 'θέσεις εργασίας' };
@@ -179,10 +195,13 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
     for (const title of main) general.push(`"${title}" remote jobs ${wide ? wide.replace(/^./, c => c.toUpperCase()) : 'worldwide'}`);
   }
 
-  const listed = employersFor(ctx);
+  const everyone = employersFor(ctx);
+  const listed = everyone.filter(e => e.ats !== 'successfactors');
   const own = new Set(ownBoards.map(e => `${e.ats}:${e.slug}`));
   const employers = [...ownBoards.map(e => ({ tier: 1, ...e })), ...listed.filter(e => !own.has(`${e.ats}:${e.slug}`))];
-  const careerSites = catalogue.careerSites.filter(s => s.countries.some(c => places.countries.includes(c)));
+  const checkedSites = catalogue.careerSites.filter(s => s.countries.some(c => places.countries.includes(c)));
+  const siteHosts = new Set(checkedSites.map(s => s.host));
+  const careerSites = [...checkedSites, ...everyone.filter(e => e.ats === 'successfactors' && !siteHosts.has(e.slug)).map(e => ({ host: e.slug, company: e.company, countries: e.hiresIn }))];
   let byHand = [];
   if (places.countries.includes('SA')) {
     const { KsaCountryPack } = require('./ksa-pack');
@@ -201,7 +220,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
     generalSearches: [...new Set(general)], careerPagesByHand: byHand
   };
   plan.key = crypto.createHash('sha256').update(JSON.stringify([plan.titles, plan.also, plan.countries, plan.cities, plan.remote, plan.remoteOnly, plan.level])).digest('hex').slice(0, 12);
-  Object.defineProperty(plan, 'internal', { value: { ctx, widened, employers, careerSites }, enumerable: false });
+  Object.defineProperty(plan, 'internal', { value: { ctx, widened, employers, careerSites, leftOut: everyone.leftOut }, enumerable: false });
   return plan;
 }
 

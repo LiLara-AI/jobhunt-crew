@@ -23,6 +23,9 @@ tool names, scores or check results.
 - **What the user said.** `dossier.json` and this conversation. Both are facts.
   Read every fact before choosing; the best evidence is often in an old job or
   in a remark, not in the current title.
+- **How they write.** If they have shown you something they wrote themselves (an email, a post, an old
+  letter), take its tone into the letter: length of sentences, warmth, favourite plain words. Never ask
+  for a sample; use what is there.
 - Something important is missing (a result, a size, a tool the job needs)? Ask
   the user **one** short message with at most three questions, then write with
   what you have. The three that lift a CV most: how they got their best result
@@ -30,7 +33,8 @@ tool names, scores or check results.
   needs most, and why this employer. Every trade is judged by a few figures of its own (a call
   center: calls a month, service level, handling time; a shop: sales per month; a ward: beds and
   staff per shift). When none of them is on record, ask for those first: a hiring manager looks
-  for them before anything else. Do not wait to be complete, and never fill a
+  for them before anything else. Numbers are the hardest part for most people, so make it easy: give
+  ranges to pick from ("about 20, 50 or 100 a day?"), and take "roughly" for an answer. Do not wait to be complete, and never fill a
   hole with a guess.
 
 ## 2. Decide before writing
@@ -67,7 +71,8 @@ number of years, the years are here too. Last, the first thing this recruiter ch
 before reading on, when it is a real question for this job: the licence or eligibility
 for that country, the visa or right to work, the move, the notice period. For a step up,
 say it openly and next to its proof: "applying for a first post as head of department
-after a year as KS3 coordinator". Never end on a break, an unfinished course or something
+after a year as KS3 coordinator". For a job in the Gulf, the residence or visa status and the notice
+period help in one short line, when the user has told you them; a photo only if they want one. Never end on a break, an unfinished course or something
 missing. Show the person at today's level: a first job as an agent or a clerk stands in its own
 place at the end, not in the summary. No adjectives about character.
 
@@ -121,7 +126,8 @@ and what the user was in charge of. Results stay in the bullets.
 
 **Words of the posting.** Where the user did the same thing, use the posting's
 own term, so that a person and a search both find it. Where they did not, do not
-borrow the word.
+borrow the word. Do not chase every keyword: CVs that repeat most of a posting get fewer
+interviews than those that answer its main needs well.
 
 **Dates.** Months and years as the user gave them. A break of three months or
 more gets one calm line in its place in time, with the reason only in the words
@@ -279,7 +285,8 @@ Call `crew_apply_pack` once with everything:
   `left`, `said`, `notice`, `work`, `salary`, `move`, `none`, `submit`.
 
 The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
-`Letter.docx`, `notes.md`.
+`Letter.docx`, `notes.md`, and `Posting.md`, a copy of the advert for the interview, because
+adverts disappear.
 
 **Read the result:**
 - `improve`: up to six changes that would lift this CV most, each with the words it is about:
@@ -294,7 +301,9 @@ The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
 - `fixes`: the only things not printed: a question still open (`[CONFIRM]`), and a name, phone or
   email that differs from the user's own.
 - `pages` and `lastPageFill`: under 0.5 on the last page means rework the length.
-- `messages`: things to pass on to the user in plain words.
+- `messages`: things to pass on to the user in plain words. When it says that they had changed a file
+  by hand, read their version (`crew_read_resume`), carry their changes into your draft and save again:
+  their wording wins.
 - An Arabic CV goes into an online form as `CV.docx`: some systems read the letters
   of an Arabic PDF in the wrong order. The PDF is for sending to people.
 

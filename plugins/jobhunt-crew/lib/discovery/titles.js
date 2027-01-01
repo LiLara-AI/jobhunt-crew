@@ -45,6 +45,8 @@ const LEVELS = [
   [3, /\b(?:senior|sr|snr|experienced|expert)\b|اول\b/]
 ];
 const LEVEL_NAMES = ['a trainee or internship post', 'a junior post', 'a post without staff to lead', 'a senior post', 'a team-lead post', 'a manager post', 'a director post', 'a top executive post'];
+// "Operations" is said of every trade. These words in a title mean a trade of its own, with its own career.
+const TRADE_RE = /\b(?:security|patrols?|utilities|electrical|electromechanical|water|waste ?water|fire|life safety|parks|green spaces|landscap\w*|ict|it|network|cyber|cloud|devops|salesforce|revenue|nursing|clinical|medical|hospital|pharmacy|laborator\w*|flight|airport|ramp|marine|vessel|port|rail|metro|f ?b|food|beverage|kitchen|culinary|housekeeping|hotel|treasury|finance|financial|legal|talent|people|hr|power|plant|refinery|drilling|mining|hvac|facilit(?:y|ies)|maintenance|warehouse|supply chain|game|ad|school|academic|studio|data ?cent(?:er|re)|broadcast|construction)\b|امن|كهربا\S*|صيانه|مستودع\S*/;
 // Said of a post with no people to lead. Too common in manager-level searches to rule out there, never a director's post.
 const SUPPORT_POST_RE = /\b(?:coordinator|specialist|administrator|analyst|officer|executive assistant|koordinator(?:in)?|spezialist(?:in)?|coordinateur|coordinatrice|coordinador|especialista)\b|منسق|اخصايي|أخصائي/;
 const NO_STAFF_RE = /\b(?:agent|representative|clerk|advisor|adviser|cashier|assistant|receptionist|operator|associate|mitarbeiter(?:in)?|conseiller|technicien(?:ne)?|operateur|operatrice|preparat(?:eur|rice)|receptionnaire|employee?|cariste|magasinier|teleoperador|agente|asesor)\b|موظف|ممثل|وكيل/;
@@ -60,7 +62,7 @@ function levelOf(title) {
 const CHEF_RE = /\bchef(?:fe|\.fe|·fe|\(fe\))?s? (?=d['’ ]|de |du |des )(?!d[eu]s? (?:cuisine|partie|rang|salle|bar)\b)/gi;
 
 function tokensOf(title) {
-  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net').replace(/\bCX\b/g, 'customer experience').replace(/\bCOO\b/g, 'chief operating officer'))
+  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net').replace(/\bCX\b/g, 'customer experience').replace(/\baccount (executive|manager|director)\b/gi, 'accountsales $1').replace(/\bCOO\b/g, 'chief operating officer'))
     .split(' ')
     .map(t => (/^ال[\u0600-\u06ff]{3,}$/.test(t) ? t.slice(2) : t))
     .filter(t => t && !NOISE.has(t));
@@ -282,12 +284,14 @@ function matchTitle(jobTitle, widened, targetLevel = null) {
   } else if (partial) {
     const inOwnTitle = widened.terms.some(t => t.from === 'user' && t.core.length === 1 && covers(t.core, tokens));
     kind = rival && !sameField && !(inOwnTitle && rival.tokens.length === 1) ? { fit: 'no', why: other } : { fit: 'check', why: 'similar title, read it to be sure' };
-  } else if (rival && (widened.groups.some(g => related(groups[g], groups[rival.group])) ||
+  } else if (rival && (widened.groups.some(g => related(groups[g], groups[rival.group]) && (!BROAD_ISCO.has(groups[rival.group].isco) || sharesSubject(rival, widened))) ||
       (sameField && widened.terms.some(t => t.from === 'user' && t.core.some(c => rival.core.some(x => sameWord(c, x))))))) {
     kind = { fit: 'check', why: `related job (${rival.label})` };
   } else {
     kind = { fit: 'no', why: other };
   }
+  const trade = kind.fit === 'yes' ? foreignTrade(jobTitle, widened) : '';
+  if (trade) kind = { fit: 'check', why: `operations of another trade (${trade})` };
   const subject = compareSubject(jobTitle, widened);
   if (subject === 'other') return { fit: 'no', why: 'another subject or school post' };
   if (subject === 'close' && !outsideCraft(jobTitle, widened)) kind = { fit: 'check', why: 'a neighbouring subject, read it to be sure' };
@@ -316,6 +320,16 @@ function outsideCraft(jobTitle, widened) {
   return Boolean(craft) && !craft.test(fold(jobTitle));
 }
 
+/** "Director, Security Operations" for someone who runs customer operations: the trade named in the title, or ''. */
+function foreignTrade(jobTitle, widened) {
+  const text = fold(jobTitle).replace(/ & /g, ' ');
+  if (!/\boperations?\b|عمليات|تشغيل/.test(text)) return '';
+  const own = widened.terms.filter(t => t.from === 'user' || t.from === 'assistant').map(t => fold(t.text)).join(' ; ');
+  if (!/\boperations?\b|عمليات|تشغيل/.test(own)) return '';
+  const hit = text.match(TRADE_RE);
+  return hit && !own.includes(hit[0]) ? hit[0] : '';
+}
+
 // What a teaching post is for. Sciences stand together: schools advertise one teacher under any of these names.
 const SUBJECTS = {
   science: /\b(?:sciences?|physics|chemistry|biology|stem)\b|naturwissenschaft|physique|chimie|biologie|علوم|فيزياء|كيمياء|احياء/, maths: /\b(?:maths?|mathematics|numeracy|mathe|mathematik|mathematiques|matematicas?)\b|رياضيات/,
@@ -341,6 +355,10 @@ function compareSubject(jobTitle, widened) {
   if (!named.some(s => wanted.has(s))) return 'other';
   return own.some(t => t.core.length > 0 && covers(t.core, [...new Set(tokensOf(jobTitle))])) ? '' : 'close';
 }
+
+// Official groups that hold very different jobs: "marketing professionals" has both the copywriter and the customer experience manager.
+const BROAD_ISCO = new Set(['1112', '1120', '1213', '1219', '1221', '1222', '1324', '1349', '1439', '2421', '2422', '2431', '3339', '3343', '4110']);
+const sharesSubject = (rival, widened) => widened.terms.some(t => t.from === 'user' && t.core.some(c => rival.core.some(x => sameWord(c, x))));
 
 /** Two known jobs an employer would call neighbours: two shared everyday titles, or the same official group. */
 function related(a, b) {

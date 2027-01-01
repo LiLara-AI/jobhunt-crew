@@ -643,6 +643,9 @@ class ApplyPackGenerator {
     const notSaid = found.filter(b => !fixes.includes(b));
     const warnings = [...cvCheck.warnings, ...letterCheck.warnings.map(w => ({ ...w, where: 'letter' }))];
     save('notes.md', Buffer.from(composeNotes({ company, roleTitle, language, doc: cleanDoc, fixes, messages, ...packData }), 'utf8'));
+    // Adverts disappear, and the interview comes weeks later.
+    const advert = String(packData.jobDescription || '').trim();
+    if (advert.length > 200) save('Posting.md', Buffer.from(`# ${roleTitle}, ${company}\n${packData.jobUrl ? `\n${packData.jobUrl}\n` : ''}\nSaved on ${new Date().toISOString().slice(0, 10)}\n\n${advert}\n`, 'utf8'));
     fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, files: written }, null, 2) + '\n', 'utf8');
 
     return {

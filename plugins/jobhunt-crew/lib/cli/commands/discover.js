@@ -182,7 +182,8 @@ function loadPlan(targetDir, flags = {}) {
   const boards = loadDiscoveredPortals(targetDir).length > 0 ? getDefaultSweepTargets(loadDiscoveredPortals(targetDir)).filter(t => !FALLBACK_SWEEP_TARGETS.some(f => f.slug === t.slug)) : [];
   const { countryCode, resolvePlace } = require('../../discovery/places');
   if ([...prefs.countries, ...prefs.cities].some(p => ['SA', 'AE'].includes(countryCode(p) || resolvePlace(p).countries[0]))) boards.push(...getDefaultSweepTargets().filter(t => t.provider !== 'workable' && t.provider !== 'smartrecruiters'));
-  const plan = buildPlan(prefs, { also, employers: boards.map(t => ({ ats: t.provider === 'oraclecloud' ? 'oracle' : t.provider, slug: t.slug, company: t.company, target: t.target })) });
+  const learned = require('../../discovery/own-boards').myBoards(targetDir);
+  const plan = buildPlan(prefs, { also, employers: [...learned, ...boards.map(t => ({ ats: t.provider === 'oraclecloud' ? 'oracle' : t.provider, slug: t.slug, company: t.company, target: t.target }))] });
   return plan;
 }
 
@@ -212,8 +213,8 @@ function printCoverage(c) {
 
 function printSearch(result, limit = 40) {
   const { newJobs, setAside } = result;
-  console.log(`${result.newInThisRound} new job(s) in this round, ${result.newInThisSearch} in this search so far (${result.totalSeconds} s). + fits, ? needs a look.`);
-  for (const j of newJobs.slice(0, limit)) console.log(`  ${j.fit === 'yes' ? '+' : '?'} ${j.title} | ${j.company || 'employer not named'} | ${j.location || 'place not stated'}${j.check ? ` | check: ${j.check}` : ''}\n    ${j.id} ${j.url}`);
+  console.log(`${result.newInThisRound} new job(s) in this round, ${result.newInThisSearch} in this search so far (${result.totalSeconds} s), best first.`);
+  for (const j of newJobs.slice(0, limit)) console.log(`  [${j.group}] ${j.title} | ${j.company || 'employer not named'} | ${j.location || 'place not stated'}${j.quote || j.doubt ? ` | ${j.quote || j.doubt}` : ''}\n    ${j.id} ${j.url}`);
   if (result.newInThisRound > limit) console.log(`  ... and ${result.newInThisRound - limit} more, all saved (${result.allNewJobsFile})`);
   console.log(`Set aside: ${setAside.total} (${Object.entries(setAside.reasons).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}). See them with: crew discover aside --about <word>`);
   if (result.coverage.notSearched) printCoverage(result.coverage);
@@ -274,6 +275,18 @@ async function runSearchCommand(subcommand, targetDir, flags, isJson) {
     }
     return 0;
   }
+  if (subcommand === 'why') {
+    const { explainJob } = require('../../discovery/own-boards');
+    const text = name => (typeof flags[name] === 'string' ? flags[name] : '');
+    try {
+      const answer = await explainJob(targetDir, plan, { title: text('title'), company: text('company'), location: text('location'), country: text('country'), url: text('url') });
+      if (isJson) print(answer); else console.log(`${answer.why}\n${answer.fix}`);
+      return 0;
+    } catch (err) {
+      if (isJson) print({ error: err.message }); else console.error(`[ERROR] ${err.message}`);
+      return 1;
+    }
+  }
   if (subcommand === 'check') {
     const file = typeof flags.file === 'string' ? flags.file : null;
     if (!file) { console.error('[ERROR] Missing --file <jobs.json>: open jobs collected another way'); return 1; }
@@ -298,7 +311,7 @@ async function runSearchCommand(subcommand, targetDir, flags, isJson) {
   return 0;
 }
 
-const SEARCH_COMMANDS = new Set(['plan', 'search', 'coverage', 'aside', 'check']);
+const SEARCH_COMMANDS = new Set(['plan', 'search', 'coverage', 'aside', 'check', 'why']);
 
 async function runDiscoverCommand(subcommand, rawArgs, out) {
   const { positional, flags } = parseArgs(rawArgs);

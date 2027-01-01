@@ -68,6 +68,8 @@ const KNOWN_HTML_TAGS = new Set([
   'th', 'thead', 'time', 'title', 'tr', 'track', 'u', 'ul', 'var', 'video', 'wbr', 'font', 'center'
 ]);
 
+const LINE_TAGS = new Set(['p', 'br', 'div', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'table', 'section', 'article', 'header', 'footer', 'blockquote', 'hr', 'dt', 'dd', 'pre']);
+
 function isAsciiLetter(ch) {
   return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
 }
@@ -91,10 +93,11 @@ function isLikelyTagStart(src, ltIdx) {
  * - Tracks `noMoreComments` and `noMoreGt` so unclosed `<!--` or `<` never trigger O(N^2) rescans.
  * - Respects quoted attribute values (e.g. `<a title="Budget > 10M">Apply</a>`).
  * - Preserves prose inequalities like `latency <threshold and >baseline`.
+ * - Keeps the lines of the advert: a paragraph, heading or list item starts a new one, so "Requirements" stays a heading.
  * - Caps cumulative attribute lookahead steps so adversarial inputs stay O(N).
  */
 function stripTagsLinear(raw) {
-  const src = sanitizeUntrustedText(String(raw || ''));
+  const src = sanitizeUntrustedText(String(raw || '')).replace(/[\uE000\uE001]/g, ' ');
   const len = src.length;
   let out = '';
   let lastEmit = 0;
@@ -106,7 +109,8 @@ function stripTagsLinear(raw) {
 
   const flushSkip = (start, nextPos) => {
     if (start > lastEmit) out += src.slice(lastEmit, start);
-    out += ' ';
+    const tag = (/^<\/?([a-z][a-z0-9]*)/i.exec(src.slice(start, start + 14)) || [])[1];
+    out += !tag ? ' ' : /^li$/i.test(tag) && src[start + 1] !== '/' ? '\uE001' : LINE_TAGS.has(tag.toLowerCase()) ? '\uE000' : ' ';
     lastEmit = nextPos;
     i = nextPos;
   };
@@ -243,7 +247,9 @@ function stripTagsLinear(raw) {
   const combined = lastEmit === 0 ? src : (lastEmit < len ? out + src.slice(lastEmit) : out);
   hasAmp = combined.includes('&');
   const decoded = hasAmp ? decodeHtmlEntities(combined) : combined;
-  return decoded.replace(/\s+/g, ' ').trim();
+  // In HTML a line break in the source means nothing; in plain text it is the only structure there is.
+  const lined = lastEmit === 0 ? decoded.replace(/[^\S\n]+/g, ' ') : decoded.replace(/\s+/g, ' ').replace(/ ?\uE001 ?(?:\uE000 ?)?/g, '\n- ').replace(/\uE000/g, '\n');
+  return lined.replace(/ ?(?:\n ?)+(?:- ?(?=\n|$))?/g, '\n').replace(/\n{2,}/g, '\n').trim();
 }
 
 function sanitizeHttpUrl(rawUrl) {

@@ -45,9 +45,15 @@ employer and city. Then, while `goOn` is true, run the same command again. It go
 where it stopped. A small market takes one or two calls, a large one about five.
 Give a short word every few calls, not after each.
 
-`fit: "yes"` means the title and place match. `fit: "check"` means one of them
-is unclear; `check` says which. Read those adverts and decide. Never drop them
-in silence.
+Every job comes with a `group`, decided from the whole advert and the user's profile:
+
+- `strong`: their work, their level, their place.
+- `look`: close, with one thing to check (`doubt`).
+- `blocked`: the advert states a condition they do not seem to meet; `quote` has its words.
+- `unlikely`: kept on the page, not worth a line in the chat.
+
+It is a reading by a script: fast, and sometimes wrong. Read the strong ones yourself before you
+recommend them, move a job when the script misread it, and never drop one in silence.
 
 ## 3. Your own search
 
@@ -85,6 +91,9 @@ For every job that could fit, open the advert and copy its full text. Prefer the
 employer's own page over a board. Read the small box beside the text too: "For Saudis
 only", contract type and closing date often stand only there. Leave out adverts that are
 closed.
+
+Saving also teaches the search: the job board behind each link is remembered, and the next automatic
+search reads all of it. So keep the employer's own link, not the board's.
 
 Save everything in one batch [action: add_jobs, with `jobs` and `searched`]:
 
@@ -128,37 +137,39 @@ test, and never copy pages from behind a login on your own.
 
 ## 5. The answer
 
-First ask for coverage [action: coverage], `crew discover coverage --json`. Its
-`fits` is every job of this search that matches by title and place, `toCheck` the
-unclear ones with the reason. Account for each one in this answer, without waiting to be asked:
+First ask for coverage [action: coverage], `crew discover coverage --json`. It has the jobs of this
+search as `strong`, `look` and `blocked`, each group best first, and the number of `unlikely` ones.
 
-- **Fits:** best first, each in one line with a link: title, employer, city, and
-  one reason it fits.
-- **Fits with one doubt:** one line each, with the doubt in a few words: a
-  fixed-term contract, an agency, a long way, no salary given, pay a little
-  under the floor, a level up. A doubt is for the user to weigh. It is never a
-  reason to leave the job out.
-- **Left out:** only what the user refused in their own words, or what breaks a
-  hard rule in the advert (closed, a nationality or licence they cannot have).
-  One closing line with the number and the reasons, and offer the list.
+- **Strong:** read each advert, then one line each with a link: title, employer, city, one reason it
+  fits. Leave out none of them.
+- **Worth a look:** one line each, with the doubt in a few words: a fixed-term contract, an agency, a
+  long way, no salary given, pay a little under the floor, a level up. A doubt is for the user to
+  weigh. It is never a reason to leave the job out.
+- **A condition stops them:** one closing line with the number, and the words of the one or two that
+  hurt most ("only for nationals"). Offer the rest.
+
+`applied`: they have already applied, so say when instead of offering it. `appliedThere`: they applied
+to that employer for another job; mention it. `workedThere`: a former employer. Say so: going back
+opens doors about twice as often as applying cold, and a message to an old colleague helps. `sameAs`: one advert under two names, often an agency
+and the employer; show one line, and prefer the employer's own page.
 
 A long list is fine: group it by city or employer. The same job in several cities is one line
-with all its cities and links. Then the jobs to check, with what is unclear. The age of an advert
-never counts against it.
+with all its cities and links. The age of an advert never counts against it.
 
 With more than about 40 lines, write the strongest 40 and say that the rest are in `All jobs.html` in
-their folder: every saved job with its link, kept up to date by the search. Name that file in every
-answer with jobs. It is sorted by title and place only, so say that conditions inside the adverts are
-not checked there.
+their folder: every saved job with its link, best first, with the reason and a filter. Name that file
+in every answer with jobs.
 
-Before you send: does every entry of `fits` appear in your message, in a reason for leaving it out, or
-in the part you said is only in the file?
+Before you send: does every `strong` job appear in your message, or in the part you said is only in
+the file?
 
 Close with the coverage in three short lines:
 
 - **Searched:** the sources and how many jobs were read.
 - **Could not be read:** what failed and why.
-- **Not searched:** what is left, and what the user can do about it.
+- **Not searched:** what is left, and what the user can do about it. `employersLeftOut` counts employers
+  in a very large market that were not read, the least likely ones; a city or a narrower title
+  brings others in.
 
 Never say "all jobs". Say what was covered. If few jobs came up, say so and name
 the most likely reason: a small market, a narrow title, or boards that only the
@@ -170,7 +181,21 @@ user can open.
   `crew discover aside --about "<employer or word>" --json` gives each job that
   was set aside with its reason. If the reason is wrong for this user, save the
   job with `"keep": true`.
+- **"Why didn't you find this one?"** They show you a job. Read its title, employer and place, then
+  [action: why, with the job as the only row of `jobs`]
+  `crew discover why --title "..." --company "..." --location "..." --url "..." --json`. It names the
+  cause (the title, the place, or a source nobody knew), saves the job and repairs what it can. Tell
+  them in one sentence, and do what `fix` says.
 - **"Anything new?"** Run steps 2 and 3 again. Known jobs are not repeated.
+- **"Look every day" / "tell me when something comes up":** if this app can run a task on a
+  schedule, offer one that runs this skill each morning and reports only new strong jobs. Set it up when
+  they say yes. Without that, say they can ask "anything new?" whenever they like.
+- **A LinkedIn job alert email**, forwarded, pasted or as a file: `crew_import_linkedin` with `mode: "alert"`
+  reads it without a login. Save what fits as in step 3. If they have set up an email connection in this
+  app and ask for it, look for those alerts there.
+- **"Do I know anyone there?"** Their LinkedIn connections file (Settings, Data privacy, Get a copy of
+  your data) is read with `mode: "connections"`. Name who works at the employers they like, and offer a
+  message through `contacto`. The file stays on their computer.
 - **"Did you miss any?"** Collect 20 or more open jobs from a site you have not
   used, as a file like the one above, and run
   `crew discover check --file independent.json --json`. Tell the user the share
