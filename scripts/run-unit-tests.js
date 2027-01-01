@@ -20,8 +20,10 @@ if (files.length === 0) {
 }
 
 console.log(`[UNIT] Running ${files.length} unit test file(s)...`);
-const nodeMajor = Number(process.versions.node.split('.')[0] || 0);
-const testArgs = nodeMajor >= 19 ? ['--test', '--test-concurrency=1', ...files] : ['--test', ...files];
+// One file at a time: side by side, the timing tests slow each other down. Node has the option since 18.19 and 20.10.
+const [major, minor] = process.versions.node.split('.').map(Number);
+const oneByOne = major >= 21 || (major === 20 && minor >= 10) || (major === 18 && minor >= 19);
+const testArgs = oneByOne ? ['--test', '--test-concurrency=1', ...files] : ['--test', ...files];
 const res = spawnSync(process.execPath, testArgs, {
   cwd: path.resolve(__dirname, '..'),
   stdio: 'inherit'
