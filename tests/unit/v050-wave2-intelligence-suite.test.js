@@ -251,8 +251,8 @@ test('LaTeX renderer escapes injections, drops unsafe URLs, enforces CONFIRM qua
   assert.ok(arTex.includes('\\setmainlanguage{arabic}'));
 });
 
-test('exportDocumentsWithCache supports 6th format tex with RENDERER_VERSION jhc-renderer-v6', () => {
-  assert.equal(RENDERER_VERSION, 'jhc-renderer-v6');
+test('exportDocumentsWithCache supports 6th format tex', () => {
+  assert.match(RENDERER_VERSION, /^jhc-renderer-v\d+$/);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-v050-tex-'));
   try {
     const res = exportDocumentsWithCache({
@@ -594,7 +594,7 @@ test('10th skill career-advisor compiles cleanly and MCP exposes all Wave 2 tool
   try {
     const compiler = new ClaudePluginCompiler({ outDir: path.join(tmpDir, 'bundle') });
     const built = await compiler.build();
-    assert.equal(built.skillsCount, 10);
+    assert.equal(built.skillsCount, 13);
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', 'skills', 'career-advisor', 'SKILL.md')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -5,6 +5,9 @@
  * Discovery -> Draft -> ClaimVerifier -> BlindReviewPanel -> ApplyPackGenerator -> Submit Gate.
  */
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { TestSuite } = require('../helpers/test-harness');
 const morganDossier = require('../fixtures/dossiers/morgan-vance.json');
 const { ClaimVerifier } = require('../../lib/honest-cv/verify-claims');
@@ -42,25 +45,24 @@ suite.test('Happy path: Role selection leads to claim verification, blind review
   assert.ok(reviewResult.overallScore >= 4.0, 'Review score should be high for verified draft');
   assert.equal(reviewResult.verdict, 'APPROVE', 'Review verdict must be APPROVE');
 
-  // 5. ApplyPackGenerator builds attended pre-fill plan and apply-pack markdown
+  // 5. ApplyPackGenerator builds the attended pre-fill plan and the files
   const screeningAnswers = ApplyPackGenerator.generateScreeningAnswers(morganDossier, job);
   const preFillPlan = ApplyPackGenerator.buildPreFillPlan(job, morganDossier);
   assert.equal(preFillPlan.safetyGate.status, 'ready-to-submit');
   assert.ok(preFillPlan.safetyGate.actionRemaining.includes('final Submit'));
 
-  const packMarkdown = ApplyPackGenerator.compileApplyPackMarkdown({
-    company: job.company,
-    roleTitle: job.title,
-    jobUrl: job.url,
-    matchScore: 4.8,
-    claimsUsed,
-    reviewVerdict: reviewResult,
-    screeningAnswers,
-    preFillPlan
-  });
-  assert.ok(packMarkdown.includes('Stage 7 Apply Pack: Apex Cloud Technologies'));
-  assert.ok(packMarkdown.includes('`ready-to-submit`'));
-  assert.ok(packMarkdown.includes('Claim Verification Manifest'));
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-cycle-'));
+  try {
+    const pack = ApplyPackGenerator.writeApplyPack(ws, job.company, job.title, { dossier: morganDossier, claimsUsed, jobUrl: job.url, screeningAnswers, preFillPlan });
+    assert.equal(pack.status, 'ready');
+    assert.ok(fs.existsSync(pack.files['CV.docx']));
+    const notes = fs.readFileSync(pack.files['notes.md'], 'utf8');
+    assert.ok(notes.includes('Principal Distributed Systems Architect, Apex Cloud Technologies'));
+    assert.ok(notes.includes('submit them yourself'));
+    assert.ok(!/CLM-\d|blocked|NOT RUN/.test(notes), 'no internal ids or states in the notes');
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
 
   // 6. Safety Gate: Non-human cannot submit
   const humanSubmitGate = (actor) => {

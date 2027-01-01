@@ -14,6 +14,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { writeFileAtomicWithRetry } = require('../utils/workspace-settings');
 
+// Raise this when the judging rules change, so answers saved under the old rules are not served again.
+const RUBRIC_VERSION = 'v0.8.1';
 const CACHE_FILENAME = 'jd-eval-cache.json';
 
 function sha256(str) {
@@ -99,6 +101,8 @@ function computeEvalProfileDigest(dossier = {}, historyEvents = []) {
       location: cand.location ?? null,
       currentTitle: cand.currentTitle ?? null,
       salaryFloor: cand.salaryFloor ?? null,
+      languages: cand.languages ?? null,
+      yearsExperience: cand.yearsExperience ?? null,
       skillsPendingConfirmation: cand.skillsPendingConfirmation ?? null,
       skillsStatus: cand.skillsStatus ?? null
     },
@@ -109,6 +113,8 @@ function computeEvalProfileDigest(dossier = {}, historyEvents = []) {
     employers: (dossier && dossier.employers) || [],
     degrees: (dossier && dossier.degrees) || [],
     certifications: (dossier && dossier.certifications) || [],
+    languages: (dossier && dossier.languages) || [],
+    licences: (dossier && (dossier.licences || dossier.licenses)) || [],
     stories: (dossier && dossier.stories) || [],
     storyBank: (dossier && dossier.storyBank) || [],
     historyCount: hist.length,
@@ -361,6 +367,7 @@ class TokenBudgetTracker {
 }
 
 module.exports = {
+  RUBRIC_VERSION,
   CACHE_FILENAME,
   computeDeadlineBucket,
   computeEvalCacheKey,

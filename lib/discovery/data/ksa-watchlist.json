@@ -94,6 +94,28 @@
     }
   },
   {
+    "id": "aster",
+    "name": "Aster DM Healthcare",
+    "nameAr": "أستر",
+    "category": "healthcare",
+    "provider": "oraclecloud",
+    "careersUrl": "https://hcdtgccprod-iayeqy.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX",
+    "primaryCity": "Riyadh",
+    "cities": [
+      "Dubai"
+    ],
+    "aliases": [
+      "Aster Pharmacy",
+      "Aster Hospital",
+      "Aster Arabia"
+    ],
+    "enabled": true,
+    "target": {
+      "host": "hcdtgccprod-iayeqy.fa.ocs.oraclecloud.com",
+      "site": "CX"
+    }
+  },
+  {
     "id": "diriyah",
     "name": "Diriyah Company",
     "nameAr": "شركة الدرعية",

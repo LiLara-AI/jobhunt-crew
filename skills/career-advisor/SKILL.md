@@ -1,40 +1,39 @@
 ---
 name: career-advisor
-description: End-to-end deterministic career advisory skill covering A-H role evaluation, ATS readability checks, safe LaTeX CV export, outcome analytics and upskilling, global offer comparison and EN/AR contract red flags, draft-only emails and pitches, and interview prep with debriefs and ICS calendar export.
+description: "Steps back and looks at the whole search or career. Use when someone asks why nobody answers them, how their search is going, which skills or certificates to learn next, whether to change field, or what pay they could aim for in general. Not for one specific job, CV or offer. ليه محدش بيرد عليا، أتعلم إيه، أغيّر مجالي ولا لأ."
 ---
 
-# Career Advisor — End-to-End Deterministic Advisory Skill
+# Career advisor: the bigger picture
 
-This skill orchestrates the full zero-fabrication JobHunt Crew v0.5.0 career advisory toolkit using local files only. Every external submission remains strictly human-authorized, and unverified `[CONFIRM]` facts never enter outbound artifacts.
+Give an honest opinion with its reason, then one thing to do this week.
 
-## 1. Role Evaluation (Sections A–H)
-- Run `crew evaluate --url <url> | --file <path> | --text <jd>` (or MCP `crew_evaluate_role`).
-- Reviews archetype, requirement-to-evidence matrix, seniority strategy, FX-normalized compensation, verified tailoring angles, STAR+R matches, legitimacy signals (Zero Age Penalty), and Go/No-Go recommendation.
-- Unconfirmed `[CONFIRM]` claims are quarantined from evidence.
+1. **Look at the facts.** Read `dossier.json` and `crew_get_snapshot`: what they applied to, what came
+   back. `crew_career_analytics` counts it: `patterns`, `velocity`, `salary-gap`, `upskill`. With fewer
+   than five applications the numbers mean nothing: say it is too early, and judge from the CV and the
+   jobs themselves instead.
+2. **Nobody answers.** Check in this order and stop at the real cause: the jobs do not fit (level,
+   place, right to work), the CV does not show the fit in its first lines, the applications go in late
+   or without a person to write to, or too few went out. Name the cause with an example from their own
+   applications.
+3. **What to learn.** Count what the jobs they want ask for and they do not have. Name one or two,
+   the one that opens most of those jobs first, and a cheap way to get it. Never add a skill to their
+   CV because it would help.
+4. **Changing field.** Say which parts of their work carry over, which jobs are a realistic first step,
+   and what it would cost them in pay or level. Show two or three real openings with `find-jobs`.
+5. **Pay in general.** Use pay stated in saved jobs and a web search. Name the source and the date, give
+   a range, and say how sure you are. A real offer goes to `offer-review`.
 
-## 2. Truthfulness-Gated ATS Check & Safe LaTeX CV Export
-- Run `crew cv ats-check --dossier <path> [--jd <path|text>] [--artifact <path>] [--lang en|ar]` (or MCP `crew_ats_check`).
-- Scores 0–100 across single-column structure, optional PDF/DOCX/HTML/TXT text-layer round-trip inspection, verified-only JD keyword coverage, quantification ratio, voice cleanliness, and Arabic RTL integrity.
-- Export Overleaf/pdflatex-ready single-column `.tex` (6th CV format) via `exportDocumentsWithCache({ formats: ['tex'] })` or `DocGenerator.renderLatexCv`. Arabic/RTL emits a safe XeLaTeX `polyglossia`/`bidi` preamble with `-no-shell-escape` instructions.
+> بصّيت على الـ 11 وظيفة اللي قدّمت عليهم: 8 منهم طالبين خبرة إدارة فريق، والسي في بتاعك مش باين فيه إنك كنت مسؤول عن 5 موظفين غير في آخر سطر. ده غالبًا السبب. أعدّله وأطلعها فوق؟
 
-## 3. Zero-Token Career Intelligence & Upskilling
-- Run `crew analytics <patterns|calibrate|upskill|salary-gap|velocity|summary> [--json] [--out <path>]` (or MCP `crew_career_analytics`).
-- Reads local Wave 0 outcome events only; reports cohort sizes (`n`) and abstains (`insufficientData: true`) when `n < 5`.
-- Score calibration is strictly advisory and never auto-mutates weights.
-- Upskilling briefs rank missing JD skills from actual postings and never auto-add skills to `dossier.json`.
+No promises about getting hired, and no comparing them with other people.
 
-## 4. Global Offer Advisor & EN/AR Contract Red Flags
-- Use MCP `crew_offer_advisor` (or `crew offer-review`) to normalize total compensation across currencies, compare offers side-by-side (Year 1 vs steady-state vs downside, with automatic Saudi `KsaOfferCalculator` enrichment), generate honest negotiation scripts, and scan EN/AR contracts for risky clauses including non-compete duration (KSA Art. 83), IP overreach, clawbacks, unilateral pay cuts, and passport/Iqama retention.
-- Always display: *"Informational checklist only — not legal advice."*
+## Engine
 
-## 5. Draft-Only Formal Email & Proactive Pitch
-- Use MCP `crew_draft_email` to generate recruiter/referral/direct application emails or unposted-role proactive pitches.
-- Strictly draft-only: zero mail transport or network sending.
-- Every draft passes `ClaimVerifier` and `VoiceHumanizer`; verification failures or `[CONFIRM]` leaks withhold the body (`blocked: true`).
+Speak and act by `${CLAUDE_PLUGIN_ROOT}/rules/AGENTS.md`. A missing profile is never a reason to stop: work
+from what the user gave, and ask only for what this step needs. Call the `crew_*` tools directly when the
+session has them, otherwise run them from the shell (`crew tool list` shows every argument). Where
+`${CLAUDE_PLUGIN_ROOT}` appears as plain text, use the folder that holds `skills/` and `lib/`.
 
-## 6. Full Interview Suite
-- Run `crew interview <plan|debrief|redflags|ics>` (or MCP `crew_interview_suite`):
-  - `plan`: day-by-day prep schedule bound exclusively to verified STAR+R stories.
-  - `debrief`: locked `.crew/interview-debriefs.json` persistence with corrupt-file preservation and sparse-evidence abstention (`n < 2`).
-  - `redflags`: EN/AR JD, notes, and informational repost-signal checklist.
-  - `ics`: strict RFC 5545 `.ics` file with CRLF endings, UTF-8-safe 75-octet folding, CR/LF injection stripping, strict ISO timestamps, and `https://`-only URLs.
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/crew.js" tool <crew_tool_name> --workspace "<job-hunt folder>" --args-file <file.json>
+```

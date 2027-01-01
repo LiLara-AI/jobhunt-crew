@@ -133,75 +133,10 @@ class ClaudePluginCompiler {
    * Generates rules/AGENTS.md (Plain markdown with NO frontmatter).
    */
   generateRules() {
-    // Prefer the checked-in rules file so all hosts read identical rules.
-    try {
-      const onDiskRules = path.join(this.workspaceDir, 'rules', 'AGENTS.md');
-      if (fs.existsSync(onDiskRules)) {
-        const text = fs.readFileSync(onDiskRules, 'utf8');
-        if (text.trim().length > 0 && !text.startsWith('---')) return text;
-      }
-    } catch (_) { /* fall through to generated rules */ }
-    return `# JobHunt Crew — Core Operating Rules & Deterministic Guardrails
-
-These operating rules are active across all interactions in Claude Code and Claude Cowork.
-Every agent and automated routine MUST strictly adhere to these 5 foundational guardrails.
-
----
-
-## 1. 100% Local File State — Zero External SQL / Database Queries
-- All state, job discoveries, applications, and logs reside strictly in local workspace files:
-  - Local append-only ledger: \`.crew/ledger.jsonl\`
-  - Materialized state snapshot: \`.crew/snapshot.json\`
-  - Candidate profile: \`dossier.json\` / \`CareerDossier.md\`
-  - Tailored packages: \`Applications/<Company>_<Role>/apply-pack.md\`
-- **STRICT PROHIBITION**: Never query external SQL databases, remote Supabase connectors, or cloud datastores. All state transitions are local ledger events.
-
----
-
-## 2. Strict Human-in-the-Loop Agency — No Auto-Submissions
-- JobHunt Crew operates as an attended accelerator, NEVER as an unattended bot.
-- **NEVER** automatically submit a job application on any platform.
-- **NEVER** click the final "Submit", "Submit Application", "Confirm", or "Save Profile" buttons on external job boards or ATS platforms (Workday, Greenhouse, Lever, Taleo, Oracle Cloud).
-- **NEVER** manage candidate passwords, payment information, or account credentials.
-- In attended browser pre-filling, the agent fills form fields up to the final submission gate, marks status as \`ready-to-submit\`, and leaves the final review and submission action strictly to the human user.
-
----
-
-## 3. Deterministic Claim Verification — Zero Fabrication
-- Every metric, credential, past title, employer, duration, and achievement cited in tailored CVs, cover letters, outreach notes, and interview prep MUST be anchored directly in \`dossier.json\` or \`CareerDossier.md\`.
-- All factual claims must map to a verified claim tag in the candidate dossier.
-- Before any application package (\`apply-pack.md\`) is approved, the deterministic AST verification engine (\`lib/honest-cv/verify-claims.js\`) must be executed.
-- If any claim, number, or achievement is unverified or modified, it must be flagged with \`[CONFIRM]\` and blocked from production delivery until explicitly verified and confirmed by the candidate.
-
----
-
-## 4. Zero Age Penalty for Open Vacancies
-- In job discovery sweeps, **NEVER** drop, disqualify, or penalize an open vacancy solely because of its posting date (e.g. > 30, 60, or 90 days old).
-- Premier employers, giga-projects, and government entities (particularly in KSA and the GCC) keep requisitions open continuously until an ideal hire is finalized.
-- A vacancy remains valid and eligible for evaluation as long as the page is live and accepting applications. Only disqualify roles if there is an explicit closure notice ("No longer accepting applications", "Job closed", HTTP 404/410) or a passed application deadline.
-
----
-
-## 5. Optimal Task-Specific Model Routing
-When executing tasks across the crew, route each function to its assigned model tier:
-- **Dispatcher** (Fast tier): Work-state inspection and queue-driven waking.
-- **Recon** (Fast tier): High-throughput 4-channel job discovery, dedup, and 5-dimension rubric scoring.
-- **Scribe** (High-capability tier): Deep reasoning, high-fidelity narrative synthesis, claim-grounded CV/cover letter drafting.
-- **Inquisitor** (High-capability tier + Script): Deterministic AST claim verification, [CONFIRM] gating, keyword gap benchmarking.
-- **Critic** (High-capability tier): Candidate-isolated blind Recruiter + Hiring Manager review panel.
-- **Liaison** (Fast tier): Inbound email signals, 7/14-day follow-up cadences, outreach drafting, daily briefing.
-- **Navigator** (Fast tier): Attended browser sessions, login health, ready-to-save profile sync.
-`;
+    return fs.readFileSync(path.join(this.workspaceDir, 'rules', 'AGENTS.md'), 'utf8');
   }
 
-  /**
-   * Compiles the 9 modular skill definitions.
-   */
-  /**
-   * Reads a checked-in skills/<key>/SKILL.md when present, returning its
-   * frontmatter name/description and body. Returns null when absent so the
-   * generated fallback builders below are used instead.
-   */
+  /** Reads skills/<key>/SKILL.md; null when it is absent or its frontmatter cannot be used. */
   _readDiskSkill(skillKey) {
     try {
       const skillPath = path.join(this.workspaceDir, 'skills', skillKey, 'SKILL.md');
@@ -219,154 +154,15 @@ When executing tasks across the crew, route each function to its assigned model 
     }
   }
 
+  /** Every folder in skills/ ships. One that cannot be read stops the build instead of going missing. */
   compileSkills() {
-    return {
-      setup: this._readDiskSkill('setup') || {
-        name: 'setup',
-        description: 'Interactive single-question onboarding wizard that parses your resume, suggests target job titles, and initializes your local job search workspace.',
-        content: this._buildSetupSkill()
-      },
-      update: this._readDiskSkill('update') || {
-        name: 'update',
-        description: 'Refreshes an existing JobHunt Crew workspace: replays the ledger, updates dossier claims, learns editorial rules from corrections, and re-checks health.',
-        content: this._buildUpdateSkill()
-      },
-      'honest-cv': this._readDiskSkill('honest-cv') || {
-        name: 'honest-cv',
-        description: 'End-to-end claim-verified CV and cover letter tailoring pipeline with blind review panel and attended browser form pre-filling stopping before submit.',
-        content: this._buildHonestCvSkill()
-      },
-      'humanize-cv': this._readDiskSkill('humanize-cv') || {
-        name: 'humanize-cv',
-        description: 'Removes synthetic AI phrasing from English and Arabic CVs and cover letters using a two-pass workflow backed by fail-closed invariance verification via crew_humanize_cv.',
-        content: '# Humanize-CV\n\nTwo-pass bilingual CV voice polish and fail-closed invariance verification.\n'
-      },
-      'resume-enhancer': this._readDiskSkill('resume-enhancer') || {
-        name: 'resume-enhancer',
-        description: 'Benchmarks your existing CV or Master Dossier against target role descriptions, flags missing quantifiable impact signals, and gathers unverified metrics strictly through [CONFIRM] checkpoints.',
-        content: '# Resume-Enhancer\n\nEvidence-based resume benchmarking and [CONFIRM] metric gap audit.\n'
-      },
-      'apply-multi-vacancy': this._readDiskSkill('apply-multi-vacancy') || {
-        name: 'apply-multi-vacancy',
-        description: 'Evaluates several openings at one employer, recommends apply or skip per role, and builds one convergent CV with per-role cover letters.',
-        content: this._buildApplyMultiVacancySkill()
-      },
-      contacto: this._readDiskSkill('contacto') || {
-        name: 'contacto',
-        description: 'Drafts concise under 300 character outreach notes and follow-up messages for recruiters, hiring managers, and peers anchored in verified dossier claims.',
-        content: this._buildContactoSkill()
-      },
-      'interview-prep': this._readDiskSkill('interview-prep') || {
-        name: 'interview-prep',
-        description: 'Interactive mock interview simulator and STAR plus R story bank companion tied to verified candidate claims with cultural and company signal analysis.',
-        content: this._buildInterviewPrepSkill()
-      },
-      'offer-review': this._readDiskSkill('offer-review') || {
-        name: 'offer-review',
-        description: 'Evaluates employment contracts and job offers against Saudi Labor Law, calculating end-of-service benefits, salary splits, GOSI, and non-compete clauses.',
-        content: this._buildOfferReviewSkill()
-      },
-      'career-advisor': this._readDiskSkill('career-advisor') || {
-        name: 'career-advisor',
-        description: 'End-to-end deterministic career advisory skill covering A-H role evaluation, ATS readability checks, safe LaTeX CV export, outcome analytics and upskilling, global offer comparison and EN/AR contract red flags, draft-only emails and pitches, and interview prep with debriefs and ICS calendar export.',
-        content: '# Career Advisor\n\nUnified deterministic career advisory workflow across evaluation, ATS checks, LaTeX CV export, analytics, offers, draft-only emails, and interviews.\n'
-      }
-    };
-  }
-
-  // Individual skill content builders (clean-room, 0 PII, 0 forbidden legacy tokens)
-  _buildSetupSkill() {
-    return `# Setup Skill — JobHunt Crew
-
-This skill conducts a strict one-question-per-turn interactive onboarding interview:
-1. Environment & Workspace Check: Verify local Node.js environment and initialize \`.crew/\`.
-2. Resume / Dossier Upload: Prompt user for CV/resume file or text without blocking choice modals.
-3. Title Finder: Analyze experience and suggest Lateral, Stretch, and Pivot titles quoting verbatim resume lines.
-4. Country & City Selection: Two-step cascading location selector (e.g., Saudi Arabia -> Riyadh, Jeddah, NEOM, Remote).
-5. Work Mode & Salary Floor: Multi-select work modes (On-site, Hybrid, Remote) and 3-option salary disclosure policy.
-6. Work Authorization & Notice Period: Factual attributes with zero recommendation bias.
-7. Knockouts: Expandable sector knockout tree and company exclusion list.
-8. Boards & Watchlist: Confirm target job boards and enterprise watchlist.
-9. Workspace Initialization: Write \`dossier.json\`, initialize \`.crew/ledger.jsonl\`, and compile snapshot.
-`;
-  }
-
-  _buildHonestCvSkill() {
-    return `# Honest-CV Tailoring & Application Pipeline
-
-Executes the 8-stage claim-verified application pipeline:
-1. Intake & Positioning: Parse job description, extract core competencies, identify level match.
-2. Claim Grounding: Select relevant verified achievements strictly from candidate dossier claims.
-3. Draft Generation: Generate tailored CV and cover letter preserving candidate voice.
-4. Human-Voice Pass: Remove generic AI filler, buzzwords, and unsubstantiated superlatives.
-5. Blind Review Panel: Candidate-isolated evaluation simulating Recruiter and Hiring Manager personas.
-6. Deterministic AST Verifier Gate: Run \`verify-claims.js\` to guarantee 100% factual match against dossier.
-7. Stage 7 Apply Pack: Generate \`Applications/<Company>_<Role>/apply-pack.md\` with form answers.
-8. Attended Browser Pre-Filling: Pre-fill application form fields in Chrome, stopping strictly before submit.
-`;
-  }
-
-  _buildContactoSkill() {
-    return `# Contacto — Professional Outreach Generator
-
-Generates concise, highly targeted networking and follow-up communications:
-- Hard Constraint: Under 300 characters for LinkedIn connection requests.
-- 3 Personas: Hiring Manager (impact focus), Recruiter (skills/fit focus), Peer (technical connection).
-- Zero Fabrication: Every cited accomplishment must anchor to a verified claim in \`dossier.json\`.
-- Draft-Only: Never sends automated messages; outputs formatted drafts for human copy-paste.
-`;
-  }
-
-  _buildInterviewPrepSkill() {
-    return `# Interview-Prep & STAR+R Story Bank
-
-Provides realistic interview preparation grounded in factual candidate claims:
-- Interactive Simulator: One question at a time across Recruiter Screen, Hiring Manager, and Executive rounds.
-- Immediate Feedback: Rubric scoring on clarity, evidence, and structure.
-- STAR+R Architecture: Situation, Task, Action, Result, and Reflection.
-- Claim Binding: Every story metric and technology must reference a valid dossier claim ID.
-- Company Intelligence: Analyzes JD requirements and company culture signals.
-`;
-  }
-
-  _buildOfferReviewSkill() {
-    return `# Offer-Review & GCC / KSA Contract Negotiator
-
-Analyzes job offers and employment contracts against statutory labor standards:
-- Saudi Labor Law Standards:
-  - Standard Salary Breakdown: 65% Basic, 25% Housing, 10% Transportation.
-  - GOSI Contributions: Saudi Nationals (21.5% total) vs Non-Saudi Residents (2% occupational hazard).
-  - End-of-Service Benefits (Article 84 & 85 EOSB calculations).
-  - Probation Period: 90 to 180 days statutory limits.
-  - Non-Compete Review: Article 83 reasonableness (max 2 years, defined geographic scope).
-- Negotiation Strategy: Collaborative, non-adversarial counter-scripts grounded in market benchmarks.
-`;
-  }
-
-  _buildUpdateSkill() {
-    return `# Update Skill — Refresh an Existing Workspace
-
-Brings an existing JobHunt Crew workspace back in sync:
-1. Load Current State: Read the local snapshot and note open confirmation items, stale applications, and pending decisions.
-2. Replay Before Editing: Replay the append-only ledger so the snapshot reflects every recorded event. Never edit the snapshot by hand.
-3. Apply One Change at a Time: New or corrected career facts enter the dossier as new verified claims and stay flagged until the candidate confirms the exact wording.
-4. Learn Editorial Rules: Drafting preferences and corrections are taught to the editorial engine as reusable rules instead of being hard-coded into prompts.
-5. Re-Verify Affected Drafts: Any live draft citing a changed claim is re-run through deterministic claim verification before packaging.
-6. Health Check and Backup: Run workspace diagnostics and offer a local backup after significant updates.
-`;
-  }
-
-  _buildApplyMultiVacancySkill() {
-    return `# Apply Multi-Vacancy — Several Roles, One Employer
-
-Handles applications to several openings at the same employer with one convergent narrative:
-1. Collect the Vacancies: Gather each posting title, level, department, and requirements.
-2. Triage Apply Versus Skip: Roles below target seniority or outside the specialization get an explicit skip with the reason stated; the rest get apply.
-3. Build the Convergent CV: One headline and one core verified claim set serve every chosen role, drafted and verified once.
-4. Per-Role Cover Letters: Each chosen role gets its own letter and focus area while facts and metrics stay identical to the convergent CV.
-5. Package Per Role: Produce one application pack per chosen role, all pointing at the same convergent CV artifact.
-6. Order the Submissions: Recommend a submission order with strongest fit first; every final submit stays with the human.
-`;
+    const root = path.join(this.workspaceDir, 'skills');
+    const names = fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
+    return Object.fromEntries(names.map(name => {
+      const skill = this._readDiskSkill(name);
+      if (!skill) throw new Error(`skills/${name}/SKILL.md is missing, empty, or has a frontmatter the bundle cannot use`);
+      return [name, skill];
+    }));
   }
 
   /**

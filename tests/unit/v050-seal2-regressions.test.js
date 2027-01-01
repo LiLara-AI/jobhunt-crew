@@ -399,7 +399,7 @@ test('Seal #2.8: offer-advisor catches AR/EN passport retention, sole-discretion
 // ----------------------------------------------------------------------------
 // 9. email-and-pitch.js: CKAD != CKA, VoiceHumanizer gate, header sanitization, stray space
 // ----------------------------------------------------------------------------
-test('Seal #2.9: email-and-pitch blocks CKAD->CKA, VoiceHumanizer slop, sanitizes headers and stray space before period', () => {
+test('Seal #2.9: email-and-pitch blocks CKAD->CKA, advises on worn phrases, sanitizes headers and stray space before period', () => {
   const dossier = {
     candidate: { name: 'Amina Test', email: 'amina@example.invalid' },
     certifications: [{ name: 'CKAD', issuer: 'CNCF', status: 'VERIFIED' }],
@@ -420,7 +420,8 @@ test('Seal #2.9: email-and-pitch blocks CKAD->CKA, VoiceHumanizer slop, sanitize
     'I am a results-driven professional.'
   ]) {
     const res = draftApplicationEmail({ dossier, job: { company: 'Acme', title: 'SRE' }, overrideBody: slop });
-    assert.equal(res.blocked, true, `Expected VoiceHumanizer block for: ${slop}`);
+    assert.equal(res.blocked, false, 'wording is advice, never a gate');
+    assert.ok(res.voiceAnalysis.issues.length > 0, `Expected wording advice for: ${slop}`);
   }
 
   const clean = draftApplicationEmail({
@@ -489,7 +490,7 @@ test('Seal #2.11: evaluate HTML newline preservation, User-Agent 0.5.0, seed hel
   assert.ok(evalSrc.includes('\\n'), 'evaluate.js must convert HTML block tags to newlines');
 
   const pdSrc = fs.readFileSync(path.resolve(__dirname, '../../lib/discovery/portal-discovery.js'), 'utf8');
-  assert.ok(/JobHuntCrew\/0\.(?:5|6|7|8)\.0/.test(pdSrc), 'DEFAULT_USER_AGENT must be bumped to 0.5.0+');
+  assert.ok(/JobHuntCrew\/0\.(?:5|6|7|8)\.[0-9]+/.test(pdSrc), 'DEFAULT_USER_AGENT must be bumped to 0.5.0+');
   assert.ok(!pdSrc.includes('JobHuntCrew/0.4.0'), 'Stale JobHuntCrew/0.4.0 UA must be removed');
 
   const seeds = loadEmployerSeeds();

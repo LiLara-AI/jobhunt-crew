@@ -1,0 +1,329 @@
+{
+ "note": "Invented first messages. 'ok' lists the skills that are a right first pick; 'none' means any skill outside this plugin, or no skill, is right.",
+ "messages": [
+  {
+   "id": 1,
+   "text": "دوّرلي على شغل خدمة عملاء في الرياض",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 2,
+   "text": "عايز أسيب شغلي ومش عارف أبدأ منين",
+   "ok": [
+    "jobhunt",
+    "career-advisor",
+    "setup"
+   ]
+  },
+  {
+   "id": 3,
+   "text": "السلام عليكم، أبغى وظيفة محاسب بجدة أو عن بعد، عندي خبرة ٤ سنين",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 4,
+   "text": "بدي شغل بعمّان، أي شي مبيعات",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 5,
+   "text": "[file attached: CV_Mona.pdf] دي السي في بتاعتي",
+   "ok": [
+    "jobhunt",
+    "setup"
+   ]
+  },
+  {
+   "id": 6,
+   "text": "https://careers.example.com/jobs/48213 إيه رأيك في الوظيفة دي تنفعني؟",
+   "ok": [
+    "jobhunt",
+    "judge-job"
+   ]
+  },
+  {
+   "id": 7,
+   "text": "اكتبلي سي في للوظيفة دي: مطلوب أخصائي موارد بشرية، خبرة 3 سنوات، إكسل متقدم، الدمام",
+   "ok": [
+    "jobhunt",
+    "honest-cv"
+   ]
+  },
+  {
+   "id": 8,
+   "text": "بقالي 6 شهور بقدّم ومحدش بيرد عليا، زهقت بجد",
+   "ok": [
+    "jobhunt",
+    "career-advisor"
+   ]
+  },
+  {
+   "id": 9,
+   "text": "عندي انترفيو بكرة الصبح مع شركة توصيل ومتوتر أوي",
+   "ok": [
+    "jobhunt",
+    "interview-prep"
+   ]
+  },
+  {
+   "id": 10,
+   "text": "جاني عرض ١١ ألف ريال شامل، أوقّع ولا أفاوض؟",
+   "ok": [
+    "jobhunt",
+    "offer-review"
+   ]
+  },
+  {
+   "id": 11,
+   "text": "شنو الجديد اليوم؟ في وظايف نزلت؟",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 12,
+   "text": "واش كاين شي خدمة ديال شوفور فكازا؟",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 13,
+   "text": "ضيف إني خدت شهادة PMP الشهر اللي فات",
+   "ok": [
+    "jobhunt",
+    "update"
+   ]
+  },
+  {
+   "id": 14,
+   "text": "مسؤولة التوظيف بعتتلي على لينكدإن بتسألني متاحة إمتى، أرد أقولها إيه",
+   "ok": [
+    "jobhunt",
+    "contacto"
+   ]
+  },
+  {
+   "id": 15,
+   "text": "السي في بتاعي شكله مكتوب بالذكاء الاصطناعي، خليه طبيعي",
+   "ok": [
+    "jobhunt",
+    "humanize-cv"
+   ]
+  },
+  {
+   "id": 16,
+   "text": "انتو نصابين ولا ايه؟ الوظيفة اللي بعتوهالي مقفولة أصلا!!",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 17,
+   "text": "أنا مهندس مدني سوري في تركيا وبدي سافر ع الخليج",
+   "ok": [
+    "jobhunt",
+    "find-jobs",
+    "setup",
+    "career-advisor"
+   ]
+  },
+  {
+   "id": 18,
+   "text": "في شركة وحدة فاتحة ٣ وظايف وكلهم قريبين مني، أقدّم على مين؟",
+   "ok": [
+    "jobhunt",
+    "apply-multi-vacancy"
+   ]
+  },
+  {
+   "id": 19,
+   "text": "I need a job",
+   "ok": [
+    "jobhunt",
+    "find-jobs",
+    "setup"
+   ]
+  },
+  {
+   "id": 20,
+   "text": "here's my resume [file attached: resume_final_v3.docx]",
+   "ok": [
+    "jobhunt",
+    "setup"
+   ]
+  },
+  {
+   "id": 21,
+   "text": "Find me remote bookkeeping work I can do from Nairobi, nothing with night shifts",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 22,
+   "text": "https://jobs.example.org/warehouse-team-leader-leeds",
+   "ok": [
+    "jobhunt",
+    "judge-job"
+   ]
+  },
+  {
+   "id": 23,
+   "text": "anything new?",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 24,
+   "text": "write me a CV for this one: Dental receptionist, Cork, 2 years' experience, Irish work permit needed",
+   "ok": [
+    "jobhunt",
+    "honest-cv"
+   ]
+  },
+  {
+   "id": 25,
+   "text": "can you make my resume better? not for any job in particular",
+   "ok": [
+    "jobhunt",
+    "resume-enhancer"
+   ]
+  },
+  {
+   "id": 26,
+   "text": "they rejected me again. whatever.",
+   "ok": [
+    "jobhunt",
+    "career-advisor"
+   ]
+  },
+  {
+   "id": 27,
+   "text": "Is 52k fair for a junior data analyst in Manchester? I have it in writing from them",
+   "ok": [
+    "jobhunt",
+    "offer-review"
+   ]
+  },
+  {
+   "id": 28,
+   "text": "ugh just apply to everything for me and leave me alone",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 29,
+   "text": "[screenshot attached] saw this on Instagram, is it real or a scam?",
+   "ok": [
+    "jobhunt",
+    "judge-job",
+    "contacto"
+   ]
+  },
+  {
+   "id": 30,
+   "text": "I applied to the hotel job on Tuesday, when should I chase them and what do I say",
+   "ok": [
+    "jobhunt",
+    "contacto"
+   ]
+  },
+  {
+   "id": 31,
+   "text": "I'm a nurse, 12 years, moving to Ireland with my husband in spring. What are my options?",
+   "ok": [
+    "jobhunt",
+    "find-jobs",
+    "career-advisor",
+    "setup"
+   ]
+  },
+  {
+   "id": 32,
+   "text": "What should I learn to get out of retail?",
+   "ok": [
+    "jobhunt",
+    "career-advisor"
+   ]
+  },
+  {
+   "id": 33,
+   "text": "Je cherche un poste de cuisinier à Lyon, CDI de préférence",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 34,
+   "text": "Busco trabajo de electricista en Valencia, tengo carnet y furgoneta",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 35,
+   "text": "mujhe Dubai mein driver ki job chahiye",
+   "ok": [
+    "jobhunt",
+    "find-jobs"
+   ]
+  },
+  {
+   "id": 36,
+   "text": "ask me interview questions like a tough hiring manager would, for a bank teller job",
+   "ok": [
+    "jobhunt",
+    "interview-prep"
+   ]
+  },
+  {
+   "id": 37,
+   "text": "we need to hire two waiters for our café, write the ad",
+   "ok": [
+    "none"
+   ]
+  },
+  {
+   "id": 38,
+   "text": "my cron job stopped running last night, can you check why?",
+   "ok": [
+    "none"
+   ]
+  },
+  {
+   "id": 39,
+   "text": "إيه أحسن طريقة أعمل بيها كشري في البيت؟",
+   "ok": [
+    "none"
+   ]
+  },
+  {
+   "id": 40,
+   "text": "turn this meeting note into a word document",
+   "ok": [
+    "none",
+    "docx"
+   ]
+  }
+ ]
+}

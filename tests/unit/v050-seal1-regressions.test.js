@@ -172,18 +172,18 @@ test('Seal #1 A2: Reducer blocks JOB_TRIAGED forcing ready & GuardrailEngine blo
 // ============================================================================
 
 test('Seal #1 B: Untrusted firewall is strictly O(N), detects normalized EN/AR overrides, nested/unclosed hidden elements, and keeps literal <script>', () => {
-  // Performance (< 50ms even on slow CI; target < 20ms locally)
+  // Linear code needs well under a second here even on a busy machine; quadratic code needs far longer.
   const cases = [
-    '<' + ' '.repeat(100000),
-    '<b style="display:none">'.repeat(20000),
-    '<p>hello</p>'.repeat(160)
+    '<' + ' '.repeat(400000),
+    '<b style="display:none">'.repeat(80000),
+    '<p>hello</p>'.repeat(20000)
   ];
   for (const payload of cases) {
     const t0 = performance.now();
     sanitizeUntrustedText(payload);
     detectPromptInjection(payload);
     const dt = performance.now() - t0;
-    assert.ok(dt < 100, `Pathological input took too long: ${dt.toFixed(1)}ms`);
+    assert.ok(dt < 3000, `Pathological input took too long: ${dt.toFixed(1)}ms`);
   }
 
   // Normalized detection phrases
@@ -456,7 +456,7 @@ test('Seal #1 E3: draftProactivePitch happy path with evidencedNeed + numeric Li
   });
   assert.equal(pitch.blocked, false, `Expected happy-path pitch not blocked: ${pitch.reason}`);
   assert.ok(pitch.body.includes('omar-alharbi-839201'));
-  assert.ok(pitch.body.includes('Selected verified outcomes:'));
+  assert.ok(pitch.body.includes('Reduced payment API latency by 45%'));
   assert.ok(!/\[C-\d+\]/.test(pitch.body));
 
   const badCred = draftApplicationEmail({

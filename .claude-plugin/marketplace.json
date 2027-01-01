@@ -10,8 +10,8 @@
     {
       "name": "jobhunt-crew",
       "source": "./plugins/jobhunt-crew",
-      "description": "Deterministic multi-agent job search and honest CV tailoring platform with verified claims and append-only ledger.",
-      "version": "0.8.0",
+      "description": "Finds jobs in any country and field, judges which ones suit you, and writes CVs and letters that fit them. You talk normally, your files stay on your computer, and you press Submit.",
+      "version": "0.8.1",
       "author": {
         "name": "JobHunt Crew Authors"
       },

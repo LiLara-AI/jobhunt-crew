@@ -54,6 +54,9 @@ Commands:
   ledger replay [--rebuild] [--workspace <dir>]
       Replay events to verify cryptographic chain and rebuild snapshot
 
+  discover plan [--also <t; t>] | search | aside [--about <word>] | coverage | check --file <jobs.json> [--json]
+      Search any country and field, say why a job was left out, and show what was covered
+
   discover sweep [--ats <name>] [--channel <name>] [--offline] [--limit <n>]
       Run multi-channel job discovery sweep across ATS and job boards
 
@@ -101,6 +104,9 @@ Commands:
 
   job add --url <u> --title <t> --company <c> --location <l> --source <s> [--workspace <dir>]
       Ingest discovered vacancy with canonical URL deduplication
+
+  job add --file <jobs.json> [--searched <id,id>] [--json]
+      Save jobs found by hand or on the web in one batch
 
   job triage [--all] [--id <i>] [--score <s>] [--status <st>] [--rationale <r>] [--workspace <dir>]
       Record multi-dimensional preference score and status verdict

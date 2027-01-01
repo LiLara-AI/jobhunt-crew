@@ -8,6 +8,9 @@
  *                 [--location <l>] [--dossier <d>] [--check-live] [--json] [--out <path>]
  *                 [--workspace <dir>]
  *
+ * --file may be anywhere on this computer. A .json file may hold one found job or a list of them
+ * ({title, company, location, country, workMode, url, description}); a list is judged in one go.
+ *
  * @module lib/cli/commands/evaluate
  */
 
@@ -40,21 +43,79 @@ function loadOptionalDossier(workspaceDir, explicitPath) {
   return {};
 }
 
+const MAX_INPUT_BYTES = 5 * 1024 * 1024;
+
+/** Reads the posting the user pointed at. Reading is not limited to the job-hunt folder; writing still is. */
+function readInputFile(workspaceDir, file) {
+  const found = [path.resolve(workspaceDir, file), path.resolve(file)].find(p => fs.existsSync(p) && fs.statSync(p).isFile());
+  if (!found) throw new Error(`Input file not found: ${file}`);
+  if (fs.statSync(found).size > MAX_INPUT_BYTES) throw new Error(`Input file is larger than 5 MB: ${file}`);
+  return fs.readFileSync(found, 'utf8').replace(/^\uFEFF/, '');
+}
+
+/** Title, company, location, link and work mode when the file states them in its first lines. */
+function readPostingHeader(text) {
+  const header = {};
+  const lines = String(text).split(/\r?\n/).slice(0, 15);
+  const heading = /^#\s+(.+?)\s+—\s+(.+)$/.exec(lines[0] || '');
+  if (heading) Object.assign(header, { title: heading[1].trim(), company: heading[2].trim() });
+  const keys = { title: 'title', 'job title': 'title', position: 'title', role: 'title', company: 'company', employer: 'company', location: 'location', url: 'url', link: 'url', 'work mode': 'workMode', workplace: 'workMode', 'المسمى الوظيفي': 'title', 'الشركة': 'company', 'الموقع': 'location' };
+  for (const line of lines) {
+    const m = /^[-*\s]*\**([\p{L} ]{3,16}?)\**\s*[:：]\**\s*(\S.{0,160})$/u.exec(line);
+    const key = m && keys[m[1].trim().toLowerCase()];
+    if (key && !header[key]) header[key] = m[2].trim();
+  }
+  return header;
+}
+
+function formatListMarkdown(results) {
+  const cell = v => String(v || '').replace(/\|/g, '/').replace(/\s+/g, ' ');
+  return ['| Answer | Score | Job | Place | Why |', '| --- | --- | --- | --- | --- |',
+    ...results.map(({ job, judge }) => `| ${judge.verdict} | ${judge.score} | ${cell(job.title)} — ${cell(job.company)} | ${cell(job.location)} | ${cell(judge.blockers.length ? judge.blockers.map(b => `${b.why} "${b.quote}"`).join(' ') : judge.verdict === 'apply' ? judge.fits.slice(0, 2).join(' ') : judge.gaps.slice(0, 2).join(' '))} |`)
+  ].join('\n') + '\n';
+}
+
+/** Prints the output, or writes it to a new file inside the job-hunt folder. */
+function emit(workspaceDir, flags, isJson, output, summary) {
+  if (!flags.out) { process.stdout.write(output); return 0; }
+  const ext = path.extname(String(flags.out)).toLowerCase() || (isJson ? '.json' : '.md');
+  if (ext !== '.json' && ext !== '.md' && ext !== '.txt') {
+    console.error(`[ERROR] Output extension must be .json, .md, or .txt (got "${ext}")`);
+    return 1;
+  }
+  const safeOut = ensureContainedPath(workspaceDir, String(flags.out), { forWrite: true, allowedExtensions: ['.json', '.md', '.txt'] });
+  fs.mkdirSync(path.dirname(safeOut), { recursive: true });
+  // Exclusive write ('wx') so existing evaluation files are never silently clobbered.
+  fs.writeFileSync(safeOut, output, { encoding: 'utf8', flag: 'wx' });
+  console.log(JSON.stringify({ ok: true, outPath: safeOut, ...summary }, null, 2));
+  return 0;
+}
+
 async function runEvaluate(rawArgs = []) {
   const { flags } = parseArgs(rawArgs);
   const workspaceDir = resolveWorkspace(flags);
   const isJson = Boolean(flags.json);
 
   let jdText = '';
+  let given = {};
+  let jobList = null;
   if (flags.file) {
-    const safeIn = ensureContainedPath(workspaceDir, String(flags.file), { allowCrewDir: true, forWrite: false });
-    if (!fs.existsSync(safeIn)) {
-      console.error(`[ERROR] Input file not found: ${safeIn}`);
+    try {
+      jdText = readInputFile(workspaceDir, String(flags.file));
+      if (/\.json$/i.test(String(flags.file))) {
+        const parsed = JSON.parse(jdText);
+        const jobs = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.jobs) ? parsed.jobs : null;
+        if (jobs) jobList = jobs.filter(j => j && typeof j === 'object');
+        else given = parsed && typeof parsed === 'object' ? parsed : {};
+        jdText = String(given.description || given.jdText || '');
+      } else given = readPostingHeader(jdText);
+    } catch (err) {
+      console.error(`[ERROR] ${err.message}`);
       return 1;
     }
-    jdText = fs.readFileSync(safeIn, 'utf8');
   } else if (flags.text) {
     jdText = String(flags.text);
+    given = readPostingHeader(jdText);
   }
 
   let liveness = null;
@@ -111,17 +172,26 @@ async function runEvaluate(rawArgs = []) {
     } catch (_) {}
   }
 
+  if (jobList) {
+    const results = jobList.map(j => ({
+      job: { title: j.title, company: j.company, location: j.location, url: j.url },
+      judge: evaluateRole({ job: j, dossier: evalDossier, preferences: dossier.preferences, historyEvents }).judge
+    })).sort((x, y) => y.judge.score - x.judge.score);
+    return emit(workspaceDir, flags, isJson, isJson ? JSON.stringify(results, null, 2) + '\n' : formatListMarkdown(results), { judged: results.length });
+  }
+
   const job = {
-    title: flags.title || (flags.file ? path.basename(String(flags.file), path.extname(String(flags.file))) : 'Target Role'),
-    company: flags.company || 'Unknown',
-    location: flags.location || 'Unknown',
-    url: flags.url || '',
-    deadlineAt: flags['deadline-at'] || flags.deadline || undefined,
-    closingDate: flags['closing-date'] || undefined,
+    ...given,
+    title: flags.title || given.title || (flags.file ? path.basename(String(flags.file), path.extname(String(flags.file))) : 'Target Role'),
+    company: flags.company || given.company || 'Unknown',
+    location: flags.location || given.location || 'Unknown',
+    url: flags.url || given.url || '',
+    deadlineAt: flags['deadline-at'] || flags.deadline || given.deadlineAt || undefined,
+    closingDate: flags['closing-date'] || given.closingDate || undefined,
     jdText
   };
 
-  const { EvalCache, computeEvalCacheKey, computeEvalProfileDigest, computeDeadlineBucket, extractCompactJd, resolveEffectiveDeadline, TokenBudgetTracker } = require('../../discovery/eval-cache');
+  const { EvalCache, computeEvalCacheKey, computeEvalProfileDigest, computeDeadlineBucket, extractCompactJd, resolveEffectiveDeadline, TokenBudgetTracker, RUBRIC_VERSION } = require('../../discovery/eval-cache');
   const isLiveCheck = Boolean(flags['check-live'] || liveness);
   const cache = isLiveCheck ? null : new EvalCache(workspaceDir);
   const profileDigest = computeEvalProfileDigest(evalDossier, historyEvents);
@@ -141,13 +211,15 @@ async function runEvaluate(rawArgs = []) {
     salaryCurrency: job.salaryCurrency ?? null,
     compensation: job.compensation ?? null,
     remoteStatus: job.remoteStatus ?? null,
+    country: job.country ?? null,
+    workMode: job.workMode ?? null,
     deadlineAt: job.deadlineAt ?? null,
     closingDate: job.closingDate ?? null,
     applicationDeadline: job.applicationDeadline ?? null,
     deadline: job.deadline ?? null,
     deadlineBucket: computeDeadlineBucket(anyDeadline)
   };
-  const { key: cacheKey, jdHash } = computeEvalCacheKey({ jdText, jobIdentity, profileDigest, prefsDigest, rubricVersion: 'v0.8', modelVersion: 'deterministic' });
+  const { key: cacheKey, jdHash } = computeEvalCacheKey({ jdText, jobIdentity, profileDigest, prefsDigest, rubricVersion: RUBRIC_VERSION, modelVersion: 'deterministic' });
   const skipCache = Boolean(flags['no-cache'] || isLiveCheck);
   const cached = (skipCache || !cache) ? null : cache.get(cacheKey);
   if (cached && cached.value) {
@@ -176,25 +248,7 @@ async function runEvaluate(rawArgs = []) {
 
   const output = isJson ? JSON.stringify(report, null, 2) + '\n' : formatEvaluationMarkdown(report);
 
-  if (flags.out) {
-    const ext = path.extname(String(flags.out)).toLowerCase() || (isJson ? '.json' : '.md');
-    if (ext !== '.json' && ext !== '.md' && ext !== '.txt') {
-      console.error(`[ERROR] Output extension must be .json, .md, or .txt (got "${ext}")`);
-      return 1;
-    }
-    const safeOut = ensureContainedPath(workspaceDir, String(flags.out), {
-      forWrite: true,
-      allowedExtensions: ['.json', '.md', '.txt']
-    });
-    fs.mkdirSync(path.dirname(safeOut), { recursive: true });
-    // Exclusive write ('wx') so existing evaluation files are never silently clobbered.
-    fs.writeFileSync(safeOut, output, { encoding: 'utf8', flag: 'wx' });
-    console.log(JSON.stringify({ ok: true, outPath: safeOut, recommendation: report.sections.H.recommendation }, null, 2));
-    return 0;
-  }
-
-  process.stdout.write(output);
-  return 0;
+  return emit(workspaceDir, flags, isJson, output, { recommendation: report.sections.H.recommendation, verdict: report.judge.verdict });
 }
 
 module.exports = { runEvaluate };
