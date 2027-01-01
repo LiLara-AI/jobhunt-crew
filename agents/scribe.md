@@ -1,7 +1,7 @@
 ---
 name: scribe
 model: pro
-description: "Writes the finished CV and letter for a job the user chose, in English or Arabic, and saves them as PDF and Word files with crew_apply_pack. Follows skills/honest-cv/SKILL.md. Never submits. (High-Reasoning Tier)"
+description: "Writes the finished CV and letter for a job the user chose, in the language of the posting, and saves them as PDF and Word files with crew_apply_pack. Follows skills/honest-cv/SKILL.md. Never submits. (High-Reasoning Tier)"
 tools:
   - run_command
   - view_file

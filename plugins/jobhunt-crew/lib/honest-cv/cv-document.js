@@ -11,6 +11,7 @@
 
 const crypto = require('crypto');
 const { resolvePlace, countryName, countryCode } = require('../discovery/places');
+const { cvLanguage, cvLabels, monthYear, sectionOfHeading } = require('./cv-labels');
 const { filterVisibleClaims, resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
 const CV_DOC_SCHEMA_VERSION = '1.0';
@@ -51,9 +52,11 @@ function extractInlineClaimIds(text) {
 
 function stripTagsText(text) {
   return String(text || '')
+    // French writes a space before : ; ! and ?, so that space goes only where a tag stood.
+    .replace(/(?:\s*\[(?:CLM|C|ALX|MV)-\d+\])+\s*(?=[;:!?])/gi, '')
     .replace(STRIP_TAGS_RE, '')
     .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\s+([.,;:!?])/g, '$1')
+    .replace(/\s+([.,])/g, '$1')
     .trim();
 }
 
@@ -62,7 +65,8 @@ function isValidCalendarYmd(y, m, d) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function formatDatePart(val, isAr = false) {
+/** @param {string} [lang] - language of the CV, "en" when not given */
+function formatDatePart(val, lang = 'en') {
   if (!val) return '';
   const s = String(val).trim();
   if (/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(s)) return s;
@@ -73,9 +77,7 @@ function formatDatePart(val, isAr = false) {
     const d = mIso[3] !== undefined ? Number(mIso[3]) : null;
     if (mo < 1 || mo > 12) return s;
     if (d !== null && !isValidCalendarYmd(y, mo, d)) return s;
-    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-    return `${isAr ? monthsAr[mo - 1] : monthsEn[mo - 1]} ${y}`;
+    return monthYear(y, mo, lang);
   }
   return s;
 }
@@ -172,6 +174,7 @@ function buildContactFromDossier(dossier = {}) {
 function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
   if (!input || typeof input !== 'object') return null;
   const isAr = options.language === 'ar' || input.language === 'ar' || input.template === 'arabic-rtl';
+  const lang = isAr ? 'ar' : cvLanguage(input.language || options.language);
   const preserve = options.preserveUnconfirmed === true;
   const isObjUnconf = (obj) => Boolean(obj && typeof obj === 'object' && (
     obj.pendingConfirmation === true ||
@@ -213,10 +216,10 @@ function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
           employer: String(exp.employer || exp.company || exp.name || '').trim(),
           title: String(exp.title || exp.role || '').trim(),
           location: String(exp.location || '').trim(),
-          startDate: formatDatePart(exp.startDate || exp.startYear || '', isAr),
+          startDate: formatDatePart(exp.startDate || exp.startYear || '', lang),
           endDate: (exp.endDate !== undefined && exp.endDate !== null && String(exp.endDate).trim() !== '')
-            ? formatDatePart(exp.endDate, isAr)
-            : (exp.endYear ? formatDatePart(exp.endYear, isAr) : (exp.isCurrent ? (isAr ? 'حتى الآن' : 'Present') : '')),
+            ? formatDatePart(exp.endDate, lang)
+            : (exp.endYear ? formatDatePart(exp.endYear, lang) : (exp.isCurrent ? cvLabels(lang).present : '')),
           isCurrent: Boolean(exp.isCurrent),
           ...(preserve && exp && exp.pendingConfirmation === true ? { pendingConfirmation: true } : {}),
           ...(preserve && exp && exp.status !== undefined ? { status: exp.status } : {}),
@@ -369,13 +372,14 @@ function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
 function parseDraftTextToCvDocument(draftText, dossier = null, options = {}) {
   const raw = String(draftText || '').replace(/\r\n/g, '\n').trim();
   const isAr = options.language === 'ar' || options.template === 'arabic-rtl';
+  const lang = isAr ? 'ar' : cvLanguage(options.language);
   const lines = raw.split('\n').map(l => l.trim());
   const dCand = (dossier && dossier.candidate) || {};
 
   const doc = {
     schemaVersion: CV_DOC_SCHEMA_VERSION,
     jobId: options.jobId || null,
-    language: isAr ? 'ar' : 'en',
+    language: lang,
     template: options.template || 'auto',
     pageSize: options.pageSize || null,
     statedPageLimit: options.statedPageLimit ?? null,
@@ -408,7 +412,7 @@ function parseDraftTextToCvDocument(draftText, dossier = null, options = {}) {
     if (/^(?:skills|technical skills|core competencies|competencies|المهارات|الكفاءات)$/i.test(low)) return 'skills';
     if (/^(?:education|academic background|التعليم|المؤهلات)$/i.test(low)) return 'education';
     if (/^(?:certifications|certificates|licenses|الشهادات|الاعتمادات)$/i.test(low)) return 'certifications';
-    return null;
+    return sectionOfHeading(clean);
   };
 
   const matchEmployer = (text) => {
@@ -555,9 +559,9 @@ function parseDraftTextToCvDocument(draftText, dossier = null, options = {}) {
         lastExpPrefilledDates = !startDate && Boolean(matchedEmp);
         lastExpPrefilledLocation = !location && Boolean(matchedEmp && matchedEmp.location);
         if (!startDate && matchedEmp) {
-          startDate = formatDatePart(matchedEmp.startDate || matchedEmp.startYear || '', isAr);
+          startDate = formatDatePart(matchedEmp.startDate || matchedEmp.startYear || '', lang);
           isCurrent = Boolean(matchedEmp.isCurrent);
-          endDate = isCurrent ? (isAr ? 'حتى الآن' : 'Present') : formatDatePart(matchedEmp.endDate || matchedEmp.endYear || '', isAr);
+          endDate = isCurrent ? cvLabels(lang).present : formatDatePart(matchedEmp.endDate || matchedEmp.endYear || '', lang);
           if (!location && matchedEmp.location) location = String(matchedEmp.location);
         }
         if (hasExtraConfirm && !/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(`${title} ${employer} ${location} ${startDate} ${endDate}`)) {
@@ -588,7 +592,7 @@ function parseDraftTextToCvDocument(draftText, dossier = null, options = {}) {
       } else {
         const items = cleanSkill.split(/[,،;·]/).map(s => stripTagsText(s)).filter(Boolean);
         if (items.length > 0) {
-          if (doc.skillGroups.length === 0) doc.skillGroups.push({ category: isAr ? 'المهارات الأساسية' : 'Core Skills', items });
+          if (doc.skillGroups.length === 0) doc.skillGroups.push({ category: isAr ? 'المهارات الأساسية' : lang === 'en' ? 'Core Skills' : cvLabels(lang).skills, items });
           else doc.skillGroups[0].items.push(...items);
         }
       }
@@ -722,7 +726,7 @@ function documentFromDossier(dossier, options = {}) {
   const employers = (Array.isArray(d.employers) ? d.employers : []).filter(e => e && isConfirmedRecord(e) && !hasConfirmMarker(e));
   const summaryHeld = c.pendingConfirmation === true || (c.summaryStatus !== undefined && String(c.summaryStatus).toUpperCase() !== 'VERIFIED');
   return normalizeTailoredCvDocument({
-    language: isAr ? 'ar' : 'en',
+    language: isAr ? 'ar' : cvLanguage(options.language),
     template: options.template,
     pageSize: options.pageSize,
     summary: { text: summaryHeld || hasConfirmMarker(c.summary) ? '' : String(c.summary || ''), claimIds: [] },

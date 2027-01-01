@@ -18,6 +18,7 @@ const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 const { loadTurboModule } = require('../turbo/loader');
 const { matchesBilingualTerm } = require('./bilingual-concepts');
+const { cvLabels } = require('./cv-labels');
 
 let ATS_PROFILES_CACHE = null;
 
@@ -669,7 +670,7 @@ async function runAtsRoundTrip(filePathOrBuffer, expectedDoc, options = {}) {
     : ((expectedDoc && Array.isArray(expectedDoc.employers))
         ? expectedDoc.employers.flatMap(e => [
             e.startYear !== null && e.startYear !== undefined ? String(e.startYear) : null,
-            e.isCurrent ? (expectedDoc.language === 'ar' ? 'حتى الآن' : 'Present') : (e.endYear !== null && e.endYear !== undefined ? String(e.endYear) : null)
+            e.isCurrent ? cvLabels(expectedDoc.language).present : (e.endYear !== null && e.endYear !== undefined ? String(e.endYear) : null)
           ]).filter(Boolean)
         : []);
 
@@ -686,7 +687,7 @@ async function runAtsRoundTrip(filePathOrBuffer, expectedDoc, options = {}) {
   if (expectedEmployers.length >= 1) {
     const expList = (expectedDoc && Array.isArray(expectedDoc.experience))
       ? expectedDoc.experience
-      : ((expectedDoc && Array.isArray(expectedDoc.employers)) ? expectedDoc.employers.map(e => ({ employer: e.name, title: e.title, startDate: e.startYear ? String(e.startYear) : '', endDate: e.isCurrent ? (expectedDoc.language === 'ar' ? 'حتى الآن' : 'Present') : (e.endYear ? String(e.endYear) : '') })) : []);
+      : ((expectedDoc && Array.isArray(expectedDoc.employers)) ? expectedDoc.employers.map(e => ({ employer: e.name, title: e.title, startDate: e.startYear ? String(e.startYear) : '', endDate: e.isCurrent ? cvLabels(expectedDoc.language).present : (e.endYear ? String(e.endYear) : '') })) : []);
     const normLines = extractedText
       .split(/\r?\n/)
       .map(l => normalizeForRecall(l))

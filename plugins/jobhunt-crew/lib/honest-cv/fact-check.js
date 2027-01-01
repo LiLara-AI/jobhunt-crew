@@ -13,6 +13,7 @@
  */
 
 const { TECH_CATALOG, techMatchesText, splitSentences, normalizeArabicForComparison, isToolMentionNegated, provesLanguageInClause } = require('./verify-claims');
+const { readWrittenDate } = require('./cv-labels');
 const { filterVisibleClaims, resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
 const CONFIRM_RE = /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i;
@@ -159,6 +160,8 @@ function parseDate(raw) {
   const s = normal(raw).trim();
   if (!s) return { empty: true };
   if (CURRENT_RE.test(s)) return { current: true };
+  const written = readWrittenDate(s);
+  if (written) return written;
   const month = readMonths(s)[0];
   const year = (s.match(/(?:19|20)\d\d/) || [])[0];
   return { year: year ? Number(year) : null, month: month ? Number(month.key.slice(5)) : null };

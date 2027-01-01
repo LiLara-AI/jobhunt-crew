@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomicWithRetry } = require('../utils/workspace-settings');
 const { normalizeJobUrl, generateRequisitionKey } = require('../guardrails/dedup');
-const { fold, countryName, resolvePlace, distanceKm, neighboursOf } = require('./places');
+const { fold, countryName, resolvePlace, distanceKm, kmToNuts, neighboursOf } = require('./places');
 const { matchTitle, tokensOf } = require('./titles');
 const sources = require('./sources');
 const { refusedByName, refusedByBusiness } = require('./job-judge');
@@ -48,11 +48,16 @@ function matchPlace(job, plan) {
   if (place.countries.length === 0) return { fit: 'check', why: job.location ? `place not clear (${job.location.slice(0, 60)})` : 'the place is not stated' };
   if (!inCountry) return { fit: 'no', why: `in ${where}` };
   if (plan.cities.length === 0) return { fit: 'yes', why: '' };
-  const near = plan.cities.flatMap(c => c.regions || []);
-  if (job.regions && job.regions.length > 0 && near.length > 0) {
-    // European services name the district by code: same district, same part of the country, or elsewhere.
-    if (job.regions.some(r => near.includes(r))) return { fit: 'yes', why: '' };
-    return job.regions.some(r => near.some(n => n.slice(0, 3) === r.slice(0, 3))) ? { fit: 'check', why: `in the wider area (${where})` } : { fit: 'no', why: `in ${job.location}` };
+  if (job.regions && job.regions.length > 0) {
+    // European services name the district by code: the city's own, one next to it, or elsewhere.
+    if (job.regions.some(r => plan.cities.some(c => (c.regions || []).includes(r)))) return { fit: 'yes', why: '' };
+    const away = job.regions.flatMap(r => plan.cities.map(c => {
+      const km = kmToNuts(c, r);
+      if (km !== null) return km;
+      // No position for this district: the same part of the country may be near, and without a district of the user's city nothing is ruled out.
+      return (c.regions || []).length === 0 || c.regions.some(n => n.slice(0, 3) === r.slice(0, 3)) ? COMMUTE_KM : Infinity;
+    }));
+    return Math.min(...away) <= COMMUTE_KM ? { fit: 'check', why: `in a district nearby (${job.location}), check the town` } : { fit: 'no', why: `in ${job.location}` };
   }
   if (place.spots.length === 0) {
     const names = place.countries.map(c => fold(countryName(c)));
