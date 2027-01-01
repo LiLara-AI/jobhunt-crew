@@ -227,6 +227,13 @@ test('local experience and a professional title are pointed out, and the user\'s
   } finally { fs.rmSync(ws, { recursive: true, force: true }); }
 });
 
+test('a post for many people is read like a post for one', () => {
+  const lead = widenTitles(['Customer Service Supervisor'], ['en']);
+  for (const t of ['Customer Service Representative', 'Customer Service Representatives', 'Customer Service Agents | B2']) assert.equal(matchTitle(t, lead).fit, 'no', t);
+  assert.equal(matchTitle('Customer Service Team Leaders', lead).fit, 'yes');
+  assert.equal(matchTitle('Customer Service Representatives', widenTitles(['Customer Service Representative'], ['en'])).fit, 'yes');
+});
+
 test('an auditor is a neighbour of the accountant, not the same job', () => {
   const wanted = widenTitles(['Accountant'], ['en', 'ar']);
   assert.equal(matchTitle('Internal Auditor', wanted).fit, 'check');

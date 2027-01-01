@@ -48,8 +48,8 @@ const LEVEL_NAMES = ['a trainee or internship post', 'a junior post', 'a post wi
 // "Operations" is said of every trade. These words in a title mean a trade of its own, with its own career.
 const TRADE_RE = /\b(?:security|patrols?|utilities|electrical|electromechanical|water|waste ?water|fire|life safety|parks|green spaces|landscap\w*|ict|it|network|cyber|cloud|devops|salesforce|revenue|nursing|clinical|medical|hospital|pharmacy|laborator\w*|flight|airport|ramp|marine|vessel|port|rail|metro|f ?b|food|beverage|kitchen|culinary|housekeeping|hotel|treasury|finance|financial|legal|talent|people|hr|power|plant|refinery|drilling|mining|hvac|facilit(?:y|ies)|maintenance|warehouse|supply chain|game|ad|school|academic|studio|data ?cent(?:er|re)|broadcast|construction)\b|امن|كهربا\S*|صيانه|مستودع\S*/;
 // Said of a post with no people to lead. Too common in manager-level searches to rule out there, never a director's post.
-const SUPPORT_POST_RE = /\b(?:coordinator|specialist|administrator|analyst|officer|executive assistant|koordinator(?:in)?|spezialist(?:in)?|coordinateur|coordinatrice|coordinador|especialista)\b|منسق|اخصايي|أخصائي/;
-const NO_STAFF_RE = /\b(?:agent|representative|clerk|advisor|adviser|cashier|assistant|receptionist|operator|associate|mitarbeiter(?:in)?|conseiller|technicien(?:ne)?|operateur|operatrice|preparat(?:eur|rice)|receptionnaire|employee?|cariste|magasinier|teleoperador|agente|asesor)\b|موظف|ممثل|وكيل/;
+const SUPPORT_POST_RE = /\b(?:(?:coordinator|specialist|administrator|analyst|officer)s?|executive assistant|koordinator(?:in)?|spezialist(?:in)?|coordinateur|coordinatrice|coordinador|especialista)\b|منسق|اخصايي|أخصائي/;
+const NO_STAFF_RE = /\b(?:(?:agent|representative|clerk|advisor|adviser|cashier|assistant|receptionist|operator|associate)s?|mitarbeiter(?:in)?|conseiller|technicien(?:ne)?|operateur|operatrice|preparat(?:eur|rice)|receptionnaire|employee?|cariste|magasinier|teleoperador|agente|asesor)\b|موظف|ممثل|وكيل/;
 
 /** Ladder position named in a title (0 trainee ... 7 executive), or null when it names none. */
 function levelOf(title) {
