@@ -175,13 +175,28 @@ test('form answers are clean sentences, in the language of the CV, and never say
   assert.equal(right('Iqama, transferable', 'ar', 'SA'), 'إقامة قابلة للنقل في المملكة العربية السعودية.');
   assert.equal(right('EU citizen, no permit needed', 'ar', 'DE'), 'لا حاجة إلى تصريح عمل في ألمانيا.', 'no permit needed is not "I need a permit"');
   assert.equal(right('EU citizen, no permit needed'), 'EU citizen, no permit needed', 'words fit for a form stay');
-  for (const open of ['I have a work visa but it cannot be transferred', 'my husband works here']) assert.equal(right(open), '', open);
+  assert.equal(right('my husband works here'), '', 'an open question');
+  for (const limited of ['I have a work visa but it cannot be transferred', 'Visit visa, looking for a work permit', 'Residence permit for job search', 'Work permit application pending', 'Student visa with work permit until June']) assert.equal(right(limited[0].toLowerCase() + limited.slice(1)).toLowerCase(), limited.toLowerCase(), 'no template says more than they did');
+  assert.equal(right('iqama', 'en', 'SA'), 'Residence permit in Saudi Arabia.');
+  for (const more of ['family iqama, transferable', 'I would require sponsorship after 2028', 'does not need sponsorship', 'residence permit that lets me work']) assert.equal(right(more, 'en', 'SA').toLowerCase(), more.toLowerCase());
   assert.equal(right('Hungarian citizen', 'ar', 'DE'), 'Hungarian citizen');
   assert.deepEqual([noticeAnswer('must give 30 days', 30, 'en'), noticeAnswer('two months to the end of a month', 60, 'en'), noticeAnswer('2 months', null, 'ar')], ['30 days', 'two months to the end of a month', 'شهران']);
   assert.equal(moveAnswer('Jeddah best, Riyadh ok, can move to Al Khobar', 'Jeddah, Saudi Arabia', 'Al Khobar, Saudi Arabia', 'en'), 'Yes, ready to move to Al Khobar.');
   assert.equal(moveAnswer('Jeddah best, Riyadh ok', 'Jeddah, Saudi Arabia', 'Dammam, Saudi Arabia', 'en'), '', 'an open question');
   const answers = ApplyPackGenerator.generateScreeningAnswers({ candidate: { name: 'A', location: 'Dubai, UAE', workAuthorization: 'work visa from my hotel now' } }, { location: 'Berlin, Germany' });
   assert.doesNotMatch(answers.workAuthorization, /Germany/, 'a permit for one country is not one for another');
+});
+
+test('moving is answered for the same town in the same country, and only from what was said about moving', () => {
+  assert.equal(moveAnswer('', 'New York, USA', 'York, UK', 'en'), '');
+  assert.equal(moveAnswer('', 'London, Ontario', 'London, UK', 'en'), '');
+  assert.equal(moveAnswer('', 'York, UK', 'York, United Kingdom', 'en'), 'I already live in York.');
+  assert.equal(moveAnswer('remote only', 'Cairo, Egypt', 'Remote', 'en'), '');
+  const move = (facts, location = 'Riyadh, Saudi Arabia') => ApplyPackGenerator.generateScreeningAnswers({ candidate: { name: 'A', location: 'Cairo, Egypt' }, facts }, { location }).relocation;
+  for (const fact of ['Relocated the office of 40 people in 2022', 'Able to move 30 kg boxes alone', 'Cannot relocate']) assert.equal(move([fact]), '', fact);
+  assert.equal(move(['Would move to Riyadh']), 'Yes, ready to move to Riyadh.');
+  assert.equal(move(['Open to relocation']), 'Open to relocation');
+  assert.ok(!ApplyPackGenerator.generateScreeningAnswers({ candidate: {} }, { location: 'Remote' }).confirmRequired.some(c => c.field === 'relocation'));
 });
 
 test('a demand met only at the top, a language below the level asked, and years in a country are each told apart', () => {
@@ -213,6 +228,7 @@ test('places, hours and language levels nobody named are reported, and true ones
   const two = { candidate: { name: 'T' }, employers: [{ id: 'e1', name: 'Box Co', title: 'Ledger Accountant', startDate: '2019-04', endDate: '2020-07' }, { id: 'e2', name: 'Box Co', title: 'Accountant', startDate: '2018-01', endDate: '2019-04' }], claims: [] };
   const joined = (title, startDate) => checkFacts({ dossier: two, draft: { experience: [{ employer: 'Box Co', title, startDate, endDate: '2020-07', bullets: [] }] } }).blocks.map(b => b.kind);
   assert.deepEqual(joined('Ledger Accountant (promoted from Accountant in 2019)', '2018-01'), [], 'two roles told as one job');
+  assert.deepEqual(joined('Ledger Accountant, promoted from Accountant in 2019', '2018-01'), []);
   assert.deepEqual(joined('Finance Manager', '2016-01'), ['title', 'date']);
   const took = { candidate: { name: 'T' }, claims: [{ id: 'C-1', status: 'VERIFIED', text: 'Close went from 12 working days to 5' }], preferences: { noticePeriod: '60 days' } };
   assert.deepEqual(checkFacts({ dossier: took, draft: 'It took 12 when I arrived.' }).blocks, []);
@@ -223,6 +239,71 @@ test('every tool plans the same lines for a job, and never more than facts are k
   const dossier = { candidate: { name: 'A', currentTitle: 'Receptionist' }, employers: [{ id: 'e1', name: 'Inn', title: 'Receptionist', startDate: `${YEAR - 1}-01`, isCurrent: true }, { id: 'e2', name: 'Uncle', title: 'Shop assistant', startDate: `${YEAR - 4}-01`, endDate: `${YEAR - 2}-01` }], claims: [...fact('e1', 12), ...fact('e2', 1)] };
   assert.deepEqual(chooseFormat(dossier, { title: 'Front Desk Agent' }).jobs.map(j => j.bullets), [6, 1]);
   assert.deepEqual(chooseFormat(dossier, { title: 'Front Desk Agent', description: 'Shop assistant receptionist fact fact' }).jobs.map(j => j.bullets), [6, 1]);
+});
+
+test('a letter that is already signed off or dated gets no second closing and no second date', () => {
+  const texts = (text, about = {}) => letterBlocks(text, { name: 'Sam Lee', contact: { email: 's@example.org' } }, { title: 'Nurse', country: 'US', now: new Date(Date.UTC(2027, 0, 2, 12)), ...about }).slice(2).map(b => b.text);
+  const body = 'I ran a ward of 20 beds.\n\nI would like to talk.';
+  for (const [closing, language] of [['Best,'], ['Thanks,'], ['All the best'], ['With kind regards,'], ['Warmly,'], ['Cheers,'], ['Yours in haste'], ['Herzliche Grüße', 'de'], ['Hochachtungsvoll', 'de'], ['Bien cordialement,', 'fr'], ['Vriendelijke groet,', 'nl'], ['Pozdrawiam', 'pl'], ['Cumprimentos,', 'pt'], ['Vänliga hälsningar', 'sv'], ['مع التحية،', 'ar'], ['تحياتي', 'ar']]) {
+    assert.deepEqual(texts(`Dear team,\n\n${body}\n\n${closing}\nSam Lee`, { language }).slice(-3), ['I would like to talk.', closing, 'Sam Lee'], closing);
+  }
+  assert.deepEqual(texts(`Dear team,\n\n${body}\n\nBest,\nSam`).slice(-2), ['Best,', 'Sam'], 'a first name is a signature');
+  assert.deepEqual(texts(`Dear team,\n\n${body}\n\nSam Lee`).slice(-2), ['Kind regards,', 'Sam Lee'], 'a missing one is added');
+  const dated = texts(`2 January 2027\n\nTo the hiring team,\n\n${body}\n\nKind regards,\nSam Lee`);
+  assert.equal(dated.filter(t => /2027/.test(t)).length, 1);
+  assert.equal(texts(`5 March 2026\n\nFolks,\n\n${body}\n\nBest,\nSam Lee`).filter(t => /20\d\d/.test(t)).length, 1, 'whatever the greeting');
+});
+
+test('an English letter beside an Arabic CV is an English letter, and an earlier one stays', () => {
+  const ws = tmp();
+  try {
+    const save = (tailoredCv, coverLetterText) => ApplyPackGenerator.writeApplyPack(ws, 'Acme', 'Nurse', { dossier: MAYA, tailoredCv, coverLetterText, jobLocation: 'Dubai, UAE' });
+    save(CV, 'Dear team,\n\nThe first letter.\n\nBest,\nMaya Example');
+    const second = save({ schemaVersion: '1.0', language: 'ar', candidate: { name: 'مايا مثال', headline: 'موظفة استقبال' }, summary: { text: 'موظفة استقبال في دبي.' }, experience: [] }, 'Dear team,\n\nThe second letter.\n\nBest,\nMaya Example');
+    const read = name => extractDocxOoxmlText(fs.readFileSync(path.join(second.dir, name)));
+    assert.match(read('Letter (earlier 1).docx'), /The first letter/);
+    assert.match(second.messages.join(' '), /already a letter/);
+    const letter = read('Letter.docx');
+    assert.match(letter, /^Maya Example/);
+    assert.match(letter, /Application for the position of Nurse/);
+    assert.doesNotMatch(letter, /[\u0600-\u06FF]/);
+    assert.ok(!save(CV, 'Dear team,\n\nThe second letter.\n\nBest,\nMaya Example').messages.some(m => /already a letter/.test(m)), 'the same text is no other letter');
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('in German a capital alone names nothing, and an age or the company history is no experience', () => {
+  const ad = 'Ihr Profil\n- Abgeschlossene kaufmännische Ausbildung\n- Sehr gute Deutschkenntnisse in Wort und Schrift\n- Sicherer Umgang mit DATEV und MS Office\nWir bieten\n- 30 Tage Urlaub';
+  assert.deepEqual(openNeeds({ job: { title: 'Buchhalter', description: ad }, dossier: { preferences: { languages: [{ name: 'Deutsch', level: 'Muttersprache' }] } } }), ['DATEV', 'MS Office']);
+  const jobs = { employers: [{ id: 'e1', name: 'A', title: 'Clerk', startDate: `${YEAR - 3}-01`, isCurrent: true }] };
+  for (const line of ['You must be at least 18 years old', 'Company with 50 years of history', 'Mindestens 18 Jahre alt', 'Avoir 18 ans révolus', 'Mayor de 18 años de edad', 'العمر لا يقل عن 25 سنة', '30 Jahre Firmengeschichte']) assert.doesNotMatch(JSON.stringify(answerTable({ job: { description: `Requirements\n- ${line}` }, dossier: jobs }).rows), /asks/, line);
+  for (const line of ['At least 2 years of experience', 'Mindestens 2 Jahre Berufserfahrung', 'خبرة لا تقل عن 2 سنوات']) assert.match(JSON.stringify(answerTable({ job: { description: `Requirements\n- ${line}` }, dossier: jobs }).rows), /asks 2/, line);
+});
+
+test('a lack the user named is no fact to use, and the title of a colleague is no demand', () => {
+  const ad = 'Requirements\n- SOCPA membership and SAP\nDuties\n- Coach the Finance Operations Specialist';
+  const { rows } = answerTable({ job: { title: 'Accountant', description: ad }, doc: { experience: [{ employer: 'A', title: 'Accountant', bullets: ['Runs payroll.'] }] }, dossier: { claims: [{ id: 'C-1', status: 'VERIFIED', text: 'No SOCPA membership' }, { id: 'C-2', status: 'VERIFIED', text: 'Ran SAP with no payroll errors' }] } });
+  assert.deepEqual([rows[0].saidNo, rows[0].known.map(k => k.term)], [['SOCPA membership'], ['SAP']]);
+  assert.doesNotMatch(JSON.stringify(rows), /Specialist"/);
+  assert.ok(readTerms('Ran it with no payroll errors').shows('payroll'));
+});
+
+test('our own PDF is read back whole in every alphabet, and a profile of projects gets its CV', { skip: hasBrowser ? false : 'needs Chrome or Edge' }, async () => {
+  const ws = tmp();
+  try {
+    for (const [language, title, bullet] of [['nl', 'Magazijnmedewerker', 'Werkvoorraad wekelijks gecontroleerd'], ['pl', 'Kierownik zmiany', 'Łączna sprzedaż wzrosła'], ['cs', 'Vedoucí směny', 'Řízení směny a příjem zboží'], ['ro', 'Șef de tură', 'Gestionarea stocurilor și a echipei'], ['hu', 'Műszakvezető', 'Felelős a műszak működéséért'], ['el', 'Υπεύθυνος βάρδιας', 'Διαχείριση ομάδας']]) {
+      const pack = ApplyPackGenerator.writeApplyPack(ws, 'Amazon', title, { dossier: { candidate: { name: 'Anna Nowak', email: 'a@example.org', phone: '+48 501 234 567' } }, language, tailoredCv: { language, summary: { text: `${bullet}.` }, experience: [{ employer: 'Amazon', title, startDate: '2019-03', isCurrent: true, bullets: [bullet] }], education: ['BSc, Uni, 2014'] } });
+      const cv = JSON.parse(fs.readFileSync(path.join(pack.dir, '.pack.json'), 'utf8')).cv.main;
+      const read = await checkCvFile(pack.files['CV.pdf'], { expected: cv });
+      assert.deepEqual([read.problems, read.inOrder], [[], true], language);
+      assert.ok(DocGenerator.inspectAtsTextLayer(pack.files['CV.pdf']).normalizedText.includes(bullet), language);
+    }
+    const arabic = ApplyPackGenerator.writeApplyPack(ws, 'Amazon', 'مشرف', { dossier: { candidate: { name: 'Anna Nowak', email: 'a@example.org', phone: '+48 501 234 567' } }, language: 'ar', tailoredCv: { language: 'ar', summary: { text: 'إدارة الوردية.' }, experience: [{ employer: 'Amazon', title: 'مشرف وردية', startDate: '2019-03', isCurrent: true, bullets: ['إدارة الوردية'] }] } });
+    const read = await checkCvFile(arabic.files['CV.pdf'], { expected: { language: 'ar', candidate: { name: 'Anna Nowak' }, experience: [] } });
+    assert.deepEqual([read.canBeRead, read.problems.length], [false, 1]);
+    assert.match(read.advice, /Word file/);
+    const maker = ApplyPackGenerator.writeApplyPack(ws, 'Studio', 'Maker', { dossier: { candidate: { name: 'Mo Maker' }, projects: [{ name: 'Tea map', text: 'A map of 40 tea houses.' }] } });
+    assert.ok(maker.files['CV.docx']);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
 });
 
 test('Word files carry title, author, language and real headings', () => {
@@ -246,7 +327,7 @@ test('a list of one has no bullet, and "Freelance" is not said twice', () => {
 test('one job in two languages keeps both, notes stay, chat facts reach the profile, and the file is read back', async () => {
   const ws = tmp();
   try {
-    fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify(MAYA));
+    fs.writeFileSync(path.join(ws, 'dossier.json'), `\uFEFF${JSON.stringify(MAYA)}`); // as some Windows editors save it
     const server = new McpServer({ workspace: ws });
     const base = { company: 'Example Hotel', role_title: 'Front Desk Agent', location: 'Dubai, UAE', job_description: ADVERT };
     const first = await server.callTool('crew_apply_pack', { ...base, tailored_cv: CV, cover_letter_text: 'Dear team,\n\nI look after guests as a front desk agent.\n\nMaya Example', facts: ['Can work nights', 'Would move to Abu Dhabi'], notes: { gaps: ['No NEBOSH yet'] } });
