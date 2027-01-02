@@ -159,6 +159,9 @@ test('michael page: the office of the user\'s country, one list per wanted title
 test('nadia and randstad: title and city come from the list', async () => {
   site = () => '<div class="search-job-scroll-tmb"><h5>Sales Manager - ID 35896</h5><li><label><img src="/location.svg" alt="x" /></label> UAE / Dubai </li><a href="https://www.nadia-me.com/job/details/825">More</a></div>';
   assert.deepEqual((await SEARCHES.nadia.read({})).jobs.map(j => [j.title, j.location]), [['Sales Manager', 'Dubai, UAE']]);
+  // "GCC" is a region, not a place: with it an Omani job would be shown in Riyadh.
+  site = () => '<div class="search-job-scroll-tmb"><h5>Operations Executive ID - 35859</h5><li><label><img src="/location.svg" alt="x" /></label> GCC / Oman </li><a href="https://www.nadia-me.com/job/details/786">More</a></div>';
+  assert.deepEqual((await SEARCHES.nadia.read({})).jobs.map(j => [j.title, j.location]), [['Operations Executive', 'Oman']]);
   site = () => '<urlset><url><loc>https://www.randstad.ca/jobs/machine-operator_north-york_479/</loc></url><url><loc>https://www.randstad.ca/jobs/</loc></url></urlset>';
   assert.deepEqual((await SEARCHES.randstad.read({ country: 'CA' })).jobs.map(j => [j.title, j.location, j.requisitionId]), [['machine operator', 'north york, Canada', '479']]);
 });
@@ -174,6 +177,10 @@ test('agencies: an advert that was filled, or whose deadline passed, is closed',
   site = () => advert('2020-01-01');
   await fillDescription(closed);
   assert.equal(closed.explicitlyClosed, true);
+  const empty = (site = () => '<loc>https://www.airswift.com/jobs/welder-1285293</loc>', await SEARCHES.agencies.read({ agency: 'Airswift' })).jobs[0];
+  site = () => '<h1>Thank you, this job is filled</h1>';
+  await fillDescription(empty);
+  assert.equal(empty.explicitlyClosed, true);
 });
 
 test('an advert page with raw line breaks in its data, or its posting inside a list, is still read', async () => {
