@@ -318,7 +318,7 @@ if (process.env.CHALLENGER_ITER4_ROLE === 'concurrency_worker') {
         const lock = new FileLock(lockPath, { leaseMs: 5000, retryIntervalMs: 30 });
         let timeoutThrown = false;
         try {
-          await lock.acquire(250); // Will contend and timeout
+          await lock.acquire(900); // Will contend and timeout; long enough for several tries on a slow machine
         } catch (err) {
           if (err.message.includes('contention timeout')) {
             timeoutThrown = true;
