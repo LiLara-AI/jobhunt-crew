@@ -231,3 +231,41 @@ test('where the post is says nothing about where the years were', () => {
     assert.doesNotMatch([...r.gaps, ...r.fits].join(' '), /years in Saudi Arabia/, line);
   }
 });
+
+test('an Arabic profile answers an English advert, and its titles reach boards that read English alone', () => {
+  const { judgeJob, readPerson } = require('../../lib/discovery/job-judge');
+  const { englishTitle } = require('../../lib/discovery/titles');
+  const { boardsToRead } = require('../../lib/discovery/board-pages');
+  const preferences = { titles: ['محاسب أول', 'رئيس حسابات'], countries: ['EG'], cities: ['Cairo'], languages: [{ name: 'Arabic', level: 'لغتي الأم' }, { name: 'English', level: 'جيد جدا' }] };
+  const me = readPerson({ dossier: { candidate: { name: 'منى مثال', location: 'القاهرة' }, skills: ['SAP'],
+    employers: [{ id: 'e1', name: 'شركة المثال', title: 'محاسبة', location: 'القاهرة', startDate: '2020-01', isCurrent: true }],
+    claims: [{ id: 'C-01', employerId: 'e1', status: 'VERIFIED', text: 'إعداد إقرارات ضريبة القيمة المضافة وتسويات البنوك' }] }, preferences });
+  const r = judgeJob({ title: 'Senior Accountant', location: 'Cairo, Egypt', description: 'Requirements\n- 3+ years of accounting experience\n- Strong knowledge of VAT and bank reconciliations\n- Very good command of English' }, me);
+  assert.equal(r.verdict, 'apply', r.gaps.join(' '));
+  assert.deepEqual(r.gaps, []);
+  for (const [ar, en] of [['محاسب أول', 'Senior Accountant'], ['رئيس حسابات', 'Chief Accountant'], ['مدير مبيعات', 'Sales Manager'], ['مدير عمليات', 'Operations Manager']]) assert.equal(englishTitle(ar), en);
+  const p = buildPlan(preferences);
+  assert.deepEqual(p.notUnderstood.titles, []);
+  assert.ok(!p.terms.some(t => /engineer/i.test(t)), p.terms.join(', '));
+  assert.match(boardsToRead(p).find(b => b.id === 'gulftalent').left.join(' '), /Senior%20Accountant.*Chief%20Accountant/);
+});
+
+test('a district stands for its city, and a town of the same name for its own country', () => {
+  const { resolvePlace } = require('../../lib/discovery/places');
+  for (const [text, cc, city] of [['Heliopolis', 'EG', 'Cairo'], ['Sheikh Zayed', 'EG', 'Giza'], ['مدينة ٦ أكتوبر', 'EG', 'Giza'], ['مدينة نصر', 'EG', 'Cairo'], ['Jebel Ali Free Zone', 'AE', 'Dubai'], ['Al Marj, Libya', 'LY', 'Al Marj'], ['المدينة المنورة', 'SA', 'Madinah']]) {
+    const r = resolvePlace(text);
+    assert.deepEqual([r.countries, r.cities], [[cc], [city]], text);
+  }
+});
+
+test('a text cut by a list is a part, its board\'s condition is kept, and coverage names what to read next', () => inWorkspace(async ws => {
+  const { importJobs, readCoverage } = require('../../lib/discovery/search');
+  const row = { title: 'Operations Manager', company: 'Blue Rides', location: 'Riyadh, Saudi Arabia', url: 'https://example.com/1' };
+  await importJobs(ws, [{ ...row, source: 'bayt', description: 'Saudi nationals only, 10 years.', descriptionStatus: 'partial' }], plan());
+  await importJobs(ws, [{ ...row, source: 'freehire', description: 'We run a growing service company with friendly teams. '.repeat(30).slice(0, 1000), descriptionStatus: 'full' }], plan());
+  const [job] = Object.values(JSON.parse(fs.readFileSync(path.join(ws, '.crew', 'snapshot.json'), 'utf8')).jobs);
+  assert.equal(job.descriptionStatus, 'partial');
+  assert.match(job.description, /Saudi nationals only/);
+  await importJobs(ws, [{ title: 'Operations Manager', company: 'Green Rides', location: 'Riyadh, Saudi Arabia', url: 'https://example.com/2', source: 'bayt' }], plan());
+  assert.ok(readCoverage(ws, plan()).readNext.some(j => j.company === 'Green Rides'));
+}));

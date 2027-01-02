@@ -58,8 +58,10 @@ function name(form, id) {
   LONGEST = Math.max(LONGEST, wordsOf(form).list.length);
 }
 const FIRST = new Map();
+const FORMS = new Map();
 function row(forms) {
   const id = ++next;
+  FORMS.set(id, forms);
   if (!FIRST.has(keyOf(forms[0]))) FIRST.set(keyOf(forms[0]), id);
   forms.forEach(f => name(f, id));
   return id;
@@ -199,4 +201,11 @@ const IN_ARABIC = new Set();
 for (const [key, ids] of MEANS) if (isArabic(key)) ids.forEach(id => IN_ARABIC.add(id));
 const isInBothLanguages = term => [...(meaningOf(term) || [])].some(id => IN_ARABIC.has(id));
 
-module.exports = { findTerms, readTerms, saysLacking, languagesIn, languageLevel, keyOf, meaningOf, isPaper, isInBothLanguages, isArabic };
+/** What the known things in a text are called in the other script: an Arabic record then answers an English advert. */
+function otherNames(text) {
+  const out = new Set();
+  for (const t of findTerms(text)) if (!t.lacking) for (const id of t.ids) for (const form of FORMS.get(id) || []) if (isArabic(form) !== isArabic(t.word)) out.add(form);
+  return [...out];
+}
+
+module.exports = { otherNames, findTerms, readTerms, saysLacking, languagesIn, languageLevel, keyOf, meaningOf, isPaper, isInBothLanguages, isArabic };

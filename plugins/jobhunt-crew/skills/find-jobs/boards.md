@@ -14,7 +14,7 @@ when you can drive a browser. Without one, give the user the ready links and rea
 ## Links
 
 `crew discover boards --json` [action: boards, `days`, `pages`] gives every board for the user's countries in the order worth opening, with
-ready links and the next pages. Leave `--days` out the first time: age never counts against an advert. For
+ready links, with `--pages 3` also the next pages. Leave `--days` out the first time: age never counts against an advert. For
 "anything new?" pass the days since the last search.
 
 | Where | Order |
@@ -33,7 +33,7 @@ A signed-in Chrome often passes where a plain one does not.
 
 - **Jadarat** cannot take the title in its link: type it in the page's search box. Only Saudi nationals can
   apply there, so skip it for everyone else.
-- **GulfTalent, Forasna, Jadarat:** go on with the page buttons. **Google:** scroll. **Glassdoor:** "Show more
+- **GulfTalent, Forasna, Jadarat:** go on with the page buttons. **Google:** scroll with the browser's own wheel or Page Down; scrolling by script loads nothing. **Glassdoor:** "Show more
   jobs". Everywhere else open the next link in `pages`.
 - **LinkedIn, signed in:** scroll its list to the end first. Cards further down are empty until then.
 
@@ -84,7 +84,8 @@ Accept no terms, and press nothing but search, page buttons, "show more" and a j
    plainly other work. `others` in the script's answer are the page's remaining titles: look them over, and take one in
    by hand if it fits after all. Rows are merged with what is known, so the same job from three boards is
    one job. `setAside` names what was left out and why.
-2. Open the 10 to 15 closest adverts for the full text and save them the same way: the text joins the saved job.
+2. Open the adverts in `readNext` of `coverage` (close by title and place, known only from a list) for the full text
+   and save them the same way: the text joins the saved job, and the job can become a strong one.
    Conditions such as nationality often stand only there.
 3. On Google jobs press the title, then "Show full description", and run the script again: it returns that advert
    with the boards that carry it ("Apply on"). Prefer the employer's own page among them, and save its link.
