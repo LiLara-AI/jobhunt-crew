@@ -64,7 +64,8 @@ Work this out for yourself, in a few lines:
 **Headline.** It must be believable beside the last job title, which the reader meets a moment later. Start from that
 title or its real level, then the field and the strongest proof: "Senior accountant, deputy to the finance manager",
 "Receptionist with Opera and three languages". "Leader" is right for somebody who leads people, or when the user wants
-it, and then the proof stands beside it. In the `title` of a job, keep the title they held. A changer puts the part that
+it, and then the proof stands beside it. In the `title` of a job, keep the title they held, and nothing else:
+a promotion goes into `intro` ("Promoted from Accountant in April 2019"). A changer puts the part that
 already fits first: "Stage manager and dance teacher, moving into event production". No string of keywords.
 
 **Summary.** Two or three sentences, about 45 to 65 words. It must be
@@ -112,7 +113,8 @@ of this posting in its own words ("Vendor management"), and its text is the best
 employer only where it is not the current one; the same name in brackets five times is clutter.
 
 **Proof stands under its job.** The results section repeats the best of the jobs in a few words; it never replaces a
-job's own lines. Every required thing and main duty the user has done is said under the job where it happened, and those
+job's own lines. A strong figure is said once at the top and once under its job, not a third time: the room belongs to
+another proof. Every required thing and main duty the user has done is said under the job where it happened, and those
 lines come first there. A current job whose bullets lack the posting's main duties reads as if they were never done.
 
 **Bullets.**
@@ -354,6 +356,7 @@ adverts disappear.
 - `topOnly`: stands in the summary or the results, and not under the job where it happened. Say it there too.
 - `level`: the language is there, below the level asked, or without one. Write the true level; ask when none is known.
 - `skillsOnly`: stands in a list without proof. Move it into the line of the job where it was used.
+- `saidNo`: the user said they do not have it. Do not ask again; it is an honest gap.
 - `nowhere`: nobody has said anything about it. Pick at most three that matter most for this job and ask about them
   in **one** message ("Have you used X, even a little?"). What the user does not have stays out of the CV: never
   write it in because the posting wants it. Leave the rest, and tell the biggest gap in `notes`.
