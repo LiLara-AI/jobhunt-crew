@@ -8,8 +8,8 @@ when you can drive a browser. Without one, give the user the ready links and rea
 - Say in one sentence what you will do: which boards, and that you only read.
 - **Which browser:** the user's own signed-in Chrome if they let you use it; it opens the most. Else any browser
   pane you have. The same boards open there without an account, except those marked `check` or `login`.
-- LinkedIn's rules do not allow automated reading, and the account holder decides whether you read it in
-  their browser. Alert emails from LinkedIn are the road without that risk.
+- LinkedIn's rules, and those of some other boards (`note` names them), do not allow automated reading. The user
+  decides whether you read there for them, and on LinkedIn it is their account that is at stake. Alert emails from LinkedIn are the road without that risk.
 
 ## Links
 

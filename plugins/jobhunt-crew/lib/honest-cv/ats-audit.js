@@ -881,7 +881,7 @@ async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keyw
   const headings = [...new Set(lines.filter(l => l.length < 60).map(l => sectionOfHeading(l.replace(/[:：]$/, '')) || (/^(?:work |professional |employment )?(?:experience|history)$/i.test(l) ? 'experience' : /^licences? and certifications?$/i.test(l) ? 'certifications' : /^(?:summary|profile|about me)$/i.test(l) ? 'summary' : null)).filter(Boolean))].map(h => headingName[h] || h);
   // A program that cannot find one Arabic heading reads the letters in the order they are drawn.
   if (back.format === 'pdf' && !headings.length && /[\u0600-\u06FF]/.test(text) && (isArabic || doc.language === 'ar')) {
-    return { ...out, canBeRead: false, problems: ['The Arabic letters of this PDF come out in the order they are drawn, not read. People see it right; a program may not.'], advice: wrongOrder };
+    return { ...out, canBeRead: false, problems: ['People see this PDF right, and common readers get its Arabic words; others take the letters in the order they are drawn. Send the Word file wherever a form takes it.'], advice: wrongOrder };
   }
   for (const need of ['experience', 'education']) if (!headings.includes(need)) problems.push(`No heading for ${need} that an applicant system knows.`);
 

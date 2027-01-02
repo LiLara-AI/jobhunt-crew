@@ -141,7 +141,7 @@ test('one of several asked backgrounds is enough, and a supervisor post is a sec
 
 test('a board that looks for the very words is asked the way employers write', () => {
   const { boardTitles } = require('../../lib/discovery/titles');
-  assert.deepEqual(boardTitles(['Director of Operations', 'VP Operations', 'Head of Customer Experience']).slice(0, 4), ['Operations Manager', 'Customer Experience Manager', 'Operations Director', 'Customer Experience Director']);
+  assert.deepEqual(boardTitles(['Director of Operations', 'VP Operations', 'Head of Customer Experience']).slice(0, 6), ['Operations Manager', 'Customer Experience Manager', 'Operations Director', 'Customer Experience Director', 'Head of Operations', 'Head of Customer Experience']);
   for (const own of ['Managing Director', 'Head Nurse', 'Senior Accountant', 'Head of Science', 'Medical Director']) assert.deepEqual(boardTitles([own]), [own]);
 });
 
@@ -269,3 +269,47 @@ test('a text cut by a list is a part, its board\'s condition is kept, and covera
   await importJobs(ws, [{ title: 'Operations Manager', company: 'Green Rides', location: 'Riyadh, Saudi Arabia', url: 'https://example.com/2', source: 'bayt' }], plan());
   assert.ok(readCoverage(ws, plan()).readNext.some(j => j.company === 'Green Rides'));
 }));
+
+test('a search repeated the next day keeps what was found before, and other spellings are one job', () => inWorkspace(async ws => {
+  const { importJobs, runSearch, readCoverage, findSaved } = require('../../lib/discovery/search');
+  const text = `Requirements\n- Lead daily operations\n${'We run a growing service company with friendly teams in many places. '.repeat(8)}`;
+  await importJobs(ws, [{ title: 'Operations Manager', company: 'AtkinsRéalis', location: 'Riyadh, Saudi Arabia', url: 'https://example.com/9', source: 'web', description: text, descriptionStatus: 'full' }], plan());
+  const file = path.join(ws, '.crew', 'search', 'state.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), key: plan().key, rounds: 2, finished: true }));
+  const readers = { SEARCHES: {}, BOARDS: {}, readEmployer: async () => ({ jobs: [] }), readCareerSite: async () => ({ jobs: [] }), fillDescription: async j => j, setFinishBy: () => {} };
+  const again = await runSearch(ws, { ...plan(), api: [], internal: { ...plan().internal, employers: [], careerSites: [], queries: [] } }, { readers, seconds: 2 });
+  assert.equal(again.newInThisSearch, 0);
+  const report = readCoverage(ws, plan());
+  assert.ok([...report.strong, ...report.look].some(j => j.company === 'AtkinsRéalis'));
+  for (const [title, company, hit] of [['Operations Manager', 'Atkins Realis Group', true], ['Operations Manager', 'Other Firm', false]]) assert.equal(Boolean(findSaved(ws, { title, company, url: 'https://other.example/1' })), hit, company);
+}));
+
+test('boards: no results is no result, a city list instead of an answer is none, and CX is customer experience', () => {
+  const { readBoardPage, boardsToRead } = require('../../lib/discovery/board-pages');
+  const { matchTitle, widenTitles, boardTitles } = require('../../lib/discovery/titles');
+  assert.equal(readBoardPage({ url: 'https://sabbar.com/en/jobs/r-x', text: 'Jobs\nNo results\nTry another word' }).kind, 'empty');
+  const cards = Array.from({ length: 12 }, (_, i) => `<tr><td><a href="/saudi-arabia/jobs/site-engineer-66000${i + 10}">Site Engineer ${i}</a></td><td>Blue Build ${i}</td><td>Riyadh</td><td>7 Dec</td></tr>`).join('');
+  const page = readBoardPage({ url: 'https://www.gulftalent.com/jobs/search?search_keyword=Customer%20Care%20Manager', html: `<title>Jobs</title><p>1,170 Jobs found</p><table>${cards}</table>` });
+  assert.deepEqual([page.kind, page.rows.length, page.searched], ['empty', 0, true]);
+  const tanqeeb = readBoardPage({ url: 'https://saudi.tanqeeb.com/jobs-in-saudi/all/jobs/021454148.html', title: 'Head of Operations | Jobs in Riyadh | TanQeeb Jobs', text: `Head of Operations\nOn-site\nFull Time\n-\nSaudi , Riyadh\n1 month ago\nJob Details\n${'Lead operations and collections across the city. '.repeat(12)}` });
+  assert.notEqual(tanqeeb.rows[0].company, 'On-site');
+  const wide = widenTitles(['Director of Customer Experience', 'Head of Customer Service'], ['en']);
+  assert.equal(matchTitle('Director - CX & Satisfaction (SA1)', wide).fit, 'yes');
+  assert.notEqual(matchTitle('Client Services Director', wide).fit, 'no');
+  const titles = ['Director of Customer Experience', 'Director of Operations', 'Head of Collections', 'Head of Customer Service', 'Country Manager'];
+  assert.ok(boardTitles(titles, 7).includes('Head of Operations') || boardTitles(titles, 7).includes('Head of Customer Experience'));
+  const round = boardsToRead(buildPlan({ titles, countries: ['Saudi Arabia'], cities: ['Riyadh'] }));
+  assert.ok(!round.some(b => b.id === 'sabbar'), 'a board whose terms forbid it waits for the user');
+  assert.ok(round.find(b => b.id === 'bayt').left.length >= 7);
+});
+
+test('the same leading post fits however it is written', () => {
+  const { widenTitles, matchTitle } = require('../../lib/discovery/titles');
+  for (const s of ['Customer Service', 'Operations', 'Human Resources', 'Supply Chain', 'Internal Audit', 'Digital Marketing', 'Compliance', 'Real Estate']) {
+    const forms = [`Head of ${s}`, `Director of ${s}`, `${s} Director`, `VP ${s}`, `${s} Manager`, `Senior ${s} Manager`];
+    for (const want of forms.slice(0, 3)) {
+      const wide = widenTitles([want], ['en', 'ar']);
+      for (const f of forms) assert.notEqual(matchTitle(f, wide).fit, 'no', `${want} <- ${f}`);
+    }
+  }
+});

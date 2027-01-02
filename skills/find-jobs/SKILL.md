@@ -145,8 +145,8 @@ Never type or ask for a password or a one-time code, and never solve a "not a ro
 
 ## 5. The answer
 
-First ask for coverage [action: coverage], `crew discover coverage --json`. A job known only from a list never counts
-as strong, so read the adverts in `readNext` first and save their text; then ask again. It has the jobs of this
+First ask for coverage [action: coverage], `crew discover coverage --json`. First read the adverts in `readNext` and save
+their text: they are close by title and place, and only the full text tells whether they are strong. Then ask again. It has the jobs of this
 search as `strong`, `look` and `blocked`, each group best first, and the number of `unlikely` ones.
 
 - **Strong:** one line each with a link: title, employer, city, one reason it fits. Read the best 15
