@@ -11,7 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { JobSet, judgeFit, searchDir } = require('./search');
+const { JobSet, judgeFit, searchDir, sameEmployerName } = require('./search');
 const { fold } = require('./places');
 const { tokensOf } = require('./titles');
 
@@ -20,11 +20,10 @@ function looseMatch(row, jobs) {
   if (company.length < 3) return null;
   const title = new Set(tokensOf(row.title));
   return jobs.find(j => {
-    const other = fold(j.company);
-    if (!other || !(other === company || ` ${other} `.includes(` ${company} `) || ` ${company} `.includes(` ${other} `))) return false;
+    if (!fold(j.company) || !sameEmployerName(j.company, row.company)) return false;
     const words = new Set(tokensOf(j.title));
     const shared = [...title].filter(t => words.has(t)).length;
-    return shared > 0 && shared / Math.min(title.size, words.size) >= 0.75;
+    return shared > 0 && shared / Math.min(title.size, words.size) >= 0.75 && shared / Math.max(title.size, words.size) >= 0.6;
   }) || null;
 }
 

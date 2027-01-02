@@ -64,8 +64,11 @@ function levelOf(title) {
 const CHEF_RE = /\bchef(?:fe|\.fe|·fe|\(fe\))?s? (?=d['’ ]|de |du |des )(?!d[eu]s? (?:cuisine|partie|rang|salle|bar)\b)/gi;
 
 function tokensOf(title) {
-  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net').replace(/\bCX\b/g, 'customer experience').replace(/\bclient (services?|support|care|experience)\b/gi, 'customer $1').replace(/\baccount (executive|manager|director)\b/gi, 'accountsales $1').replace(/\bCOO\b/g, 'chief operating officer'))
+  return fold(String(title || '').replace(CHEF_RE, 'responsable ').replace(/back[\s-]end/gi, 'backend').replace(/front[\s-]end/gi, 'frontend').replace(/full[\s-]stack/gi, 'fullstack').replace(/\bcentre\b/gi, 'center').replace(/call ?center/gi, 'call center').replace(/\bhelp ?desk\b/gi, 'helpdesk').replace(/\.net\b/gi, ' net').replace(/\bCX\b/g, 'customer experience').replace(/\bend[ -]user experience\b/gi, 'customer experience').replace(/\b(employee|learning|developer) experience\b/gi, '$1 staffjourney').replace(/(^|\s)المستفيدين(?=\s|$)/g, '$1العملاء').replace(/\bclient (services?|support|care|experience)\b/gi, 'customer $1').replace(/\baccount (executive|manager|director)\b/gi, 'accountsales $1').replace(/\bCOO\b/g, 'chief operating officer'))
     .split(' ')
+    // "المدير الأول لتجربة العملاء وتحليلات السوق": "for" and "and" are written onto the word.
+    .map(t => (/^(?:لل|ل)(?=(?:عمليات|تجرب|خدم|مبيع|تسويق|موارد|مشاريع|شؤون|شوون|تطوير|قطاع|اداره|نقل|سلسله|رعايه|عنايه|مشتريات|حسابات|ماليه|تشغيل|صيانه|جوده))/.test(t) ? t.replace(/^(?:لل|ل)/, '') : t))
+    .map(t => (/^و(?=(?:عمليات|تجرب|خدم|مبيع|تسويق|تطوير|تحليلات|تشغيل|اداره|رعايه|عنايه))/.test(t) ? t.slice(1) : t))
     .map(t => (/^ال[\u0600-\u06ff]{3,}$/.test(t) ? t.slice(2) : t))
     .filter(t => t && !NOISE.has(t));
 }
@@ -287,6 +290,7 @@ function wantedWords(plan) {
   // "HR" and "QA" stand alone; inside other words they mean nothing.
   const edged = w => (w.length < 4 && /^[a-z]+$/.test(w) ? `(?<![a-z])${w}(?![a-z])` : loose(w));
   const own = terms.filter(t => t.from === 'user' || t.from === 'assistant').map(t => loose(fold(t.text)));
+  if (words.has('custom') && words.has('experi')) own.push('(?<![a-z])cx(?![a-z])', 'مستفيدين');
   return [...new Set([...[...words].slice(0, 120).map(edged), ...boss, ...own])].join('|');
 }
 
