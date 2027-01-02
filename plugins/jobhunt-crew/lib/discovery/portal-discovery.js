@@ -27,7 +27,7 @@ const { sanitizeUntrustedText, detectPromptInjection } = require('../guardrails/
 
 const MAX_REDIRECT_HOPS = 5;
 const DEFAULT_TIMEOUT_MS = 10000;
-const DEFAULT_USER_AGENT = 'JobHuntCrew/0.10.2 (+https://github.com/LiLara-AI/jobhunt-crew)';
+const DEFAULT_USER_AGENT = 'JobHuntCrew/0.10.3 (+https://github.com/LiLara-AI/jobhunt-crew)';
 
 let GLOBAL_BOARDS_CACHE = null;
 let FX_RATES_CACHE = null;

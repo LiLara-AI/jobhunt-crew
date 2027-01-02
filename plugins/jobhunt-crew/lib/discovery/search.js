@@ -87,7 +87,7 @@ function sameJobKey(job) {
 /** The employer's own page beats a job board, and a national service beats a remote aggregator. */
 const SOURCE_RANK = { eures: 2, jobtech: 2, nav: 2, jobroom: 2, mycareersfuture: 2, nhs: 2, jobbank: 2, wuzzuf: 2, uncareers: 1, assistant: 2, web: 2, arbeitnow: 3, getonbrd: 3, himalayas: 3, remotive: 3, remoteok: 3, jobicy: 3, weworkremotely: 3, workingnomads: 3,
   jadarat: 2, bayt: 2, gulftalent: 2, naukrigulf: 2, sabbar: 2, linkedin: 2, indeed: 2, glassdoor: 2, akhtaboot: 2, naukri: 2, stepstone: 2, reed: 2, ziprecruiter: 2, forasna: 2,
-  jsearch: 2, serpapi: 2, searchapi: 2, theirstack: 2, jobdatalake: 2, adzuna: 3, jooble: 3, tanqeeb: 3, google: 4 };
+  jsearch: 2, serpapi: 2, searchapi: 2, theirstack: 2, jobdatalake: 2, adzuna: 3, mansbk: 3, jobrapido: 3, jooble: 3, tanqeeb: 3, google: 4 };
 const rankOf = job => SOURCE_RANK[job.source] || 1;
 
 /** Holds each job once, whatever number of sources carry it. */
@@ -626,4 +626,4 @@ function listAside(workspace, word = '') {
   return state.aside.filter(a => !w || fold(`${a.title} ${a.company} ${a.why} ${a.location}`).includes(w)).map(({ key, ...a }) => a);
 }
 
-module.exports = { matchPlace, judgeFit, sameJobKey, JobSet, runSearch, importJobs, findSaved, listAside, coverageReport, readCoverage, searchDir };
+module.exports = { sameEmployerName, matchPlace, judgeFit, sameJobKey, JobSet, runSearch, importJobs, findSaved, listAside, coverageReport, readCoverage, searchDir };

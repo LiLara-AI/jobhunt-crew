@@ -313,3 +313,26 @@ test('the same leading post fits however it is written', () => {
     }
   }
 });
+
+test('Mansbk: cards become rows without the site\'s own pay estimate, and each kind of work is asked for once', async () => {
+  const make = require('../../lib/discovery/sites-boards');
+  const card = '<a class="card jcard jjob feat" href="/jobs/view/ab12cd34-operations-manager?lang=en"><h3 dir="auto">Operations Manager</h3><div class="jjob-meta"><bdi>Blue Rides</bdi><span>·</span><bdi>Riyadh</bdi></div><span class="jbadge jbadge-est">SAR ~15,500–24,500</span><time class="jjob-ago" datetime="2027-01-01">yesterday</time></a>';
+  let asked = '';
+  const tools = { page: async url => { asked = url; return `<div>${card}</div>`; }, job: (source, j) => ({ source, ...j }), text: s => s, decode: s => s, join: (...p) => p.filter(Boolean).join(', '), countryName: c => c, xmlLinks: () => [], readAdvertPage: async () => ({}) };
+  const { mansbk } = make(tools).SEARCHES;
+  const queries = mansbk.queries({ countries: ['SA'], cities: [{ name: 'Riyadh', country: 'SA' }], terms: ['Director of Operations', 'Head of Operations', 'Head of Customer Service', 'مدير عمليات'] });
+  assert.deepEqual(queries.slice(0, 2).map(q => q.words), ['Operations Manager', 'Customer Service Manager']);
+  assert.ok(queries.length <= 12 && queries.some(q => q.words === 'مدير عمليات'));
+  const { jobs } = await mansbk.read(queries[0]);
+  assert.match(asked, /q=Operations%20Manager&city=riyadh/);
+  assert.deepEqual([jobs[0].title, jobs[0].company, jobs[0].location, jobs[0].postedAt, jobs[0].compensation], ['Operations Manager', 'Blue Rides', 'Riyadh, Saudi Arabia', '2027-01-01', undefined]);
+  assert.deepEqual(mansbk.queries({ countries: ['EG'], cities: [], terms: ['x'] }), []);
+});
+
+test('Arabic words with "for" and "and" written onto them, and other names of customer experience, are read', () => {
+  const { widenTitles, matchTitle, wantedWords } = require('../../lib/discovery/titles');
+  const wide = widenTitles(['Director of Customer Experience', 'Director of Operations'], ['en', 'ar']);
+  for (const t of ['Director of End-User Experience & Care', 'Experience Senior Manager', 'مدير تجربة المستفيدين', 'المدير الأول لتجربة العملاء وتحليلات السوق', 'المدير الأول لعمليات النقل']) assert.notEqual(matchTitle(t, wide).fit, 'no', t);
+  for (const t of ['User Experience Designer', 'Employee Experience Manager']) assert.equal(matchTitle(t, wide).fit, 'no', t);
+  assert.match('director cx & satisfaction', new RegExp(wantedWords({ titles: ['Director of Customer Experience'], local: { ar: [] } }), 'i'));
+});

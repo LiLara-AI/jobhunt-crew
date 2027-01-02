@@ -10,6 +10,7 @@
  */
 
 const { fold } = require('./places');
+const { boardTitles, mainTitles } = require('./titles');
 
 // The Gulf office covers the whole region.
 const MICHAEL_PAGE = {
@@ -52,6 +53,30 @@ module.exports = ({ page, job, text, join, decode, countryName, xmlLinks, readAd
           return link[1] ? job('michaelpage', { title: decode(link[2]), company: 'Michael Page', location: site === 'ae' ? city : join(city, countryName(country)), url, id: url.split('/ref/')[1], description: (block.split('class="job-summary"')[1] || '').replace(/^>/, '').split('<div class="job-links"')[0], cut: true, more: { page: url } }) : null;
         }).filter(Boolean);
         return { jobs, total: Math.max(0, total - from * 30), next: (from + 1) * 30 < total && from < 4 ? { site, country, words, from: from + 1 } : null };
+      }
+    },
+
+    // Publishes its job pages for assistants (llms.txt, Content-Signal in robots.txt) and shows the newest 30 of a search.
+    mansbk: {
+      name: 'Mansbk (jobs in Saudi Arabia)',
+      workers: 1,
+      queries: ctx => {
+        if (!ctx.countries.includes('SA')) return [];
+        // It slows down whoever asks a lot: one search for each kind of work, in the wording employers use.
+        const isArabic = t => /\p{Script=Arabic}/u.test(t);
+        const asked = [...boardTitles(ctx.terms.filter(t => !isArabic(t)), 9), ...mainTitles(ctx.terms.filter(isArabic), 3)];
+        const cities = ctx.cities.filter(c => c.country === 'SA').map(c => c.name);
+        return asked.flatMap(words => (cities.length > 0 && cities.length < 4 ? cities : ['']).map(city => ({ words, city })));
+      },
+      async read({ words, city = '' }) {
+        const html = await page(`https://mansbkjobs.com/jobs?q=${encodeURIComponent(words)}${city ? `&city=${encodeURIComponent(city.toLowerCase())}` : ''}&lang=en`);
+        const jobs = html.split('<a class="card jcard').slice(1).map(block => {
+          const path = (block.match(/href="(\/jobs\/view\/([a-z0-9]+)-[^"?]*)/) || []);
+          const [company, place] = [...(block.split('class="jjob-meta"')[1] || '').split('</div>')[0].matchAll(/<bdi>([^<]*)<\/bdi>/g)].map(m => decode(m[1]));
+          // The pay on the card is the site's own estimate, not the employer's word.
+          return path[1] ? job('mansbk', { title: decode((block.match(/<h3[^>]*>([^<]*)/) || [])[1] || ''), company: company || '', location: join(place, 'Saudi Arabia'), url: `https://mansbkjobs.com${path[1]}`, id: path[2], postedAt: (block.match(/datetime="(\d{4}-\d\d-\d\d)/) || [])[1], more: { page: `https://mansbkjobs.com${path[1]}?lang=en` } }) : null;
+        }).filter(Boolean);
+        return { jobs, total: jobs.length };
       }
     },
 
