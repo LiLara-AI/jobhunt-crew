@@ -39,7 +39,8 @@ A signed-in Chrome often passes where a plain one does not.
 
 ## Read a page
 
-1. Open the link and wait until jobs show.
+1. Open the link and wait until jobs show. `readInBrowser` in `crew discover coverage --json` lists the searches that
+   belong to a full round and are still to be read.
 2. Run the text of `crew discover page-script --board bayt` [action: page_script, `board`] in the page (without a board it is
    the script for an unknown site). It hands back the cards the page shows as compact text. It only reads.
    On the next pages of the same board in the same tab run `eval(sessionStorage.crewRead)` instead: the tab remembers

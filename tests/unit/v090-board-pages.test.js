@@ -132,7 +132,8 @@ test('GulfTalent: both forms of advert address, and a page that lists everything
 test('Naukrigulf: Arabic cards, and the day inside the advert number when the card says only "30+ days"', () => {
   const card = (jid, title, when) => `<div class="srp-tuple"><a class="info-position" href="https://arabic.naukrigulf.com/some-manager-jobs-in-riyadh-in-example-3-to-5-years-n-cd-1-jid-${jid}"><p>${title}</p></a><a href="/example-careers-cid-1">شركة المثال</a><ul><li><span></span><span>3 - 5 سنوات</span></li><li><span>الرياض، المملكة العربية السعودية</span></li></ul><p>الإشراف على الفريق.</p><span><span>التقديم السهل</span><span><span>${when}</span></span></span></div>`;
   const page = read({ url: 'https://arabic.naukrigulf.com/operations-manager-jobs-in-riyadh', html: `<h1>عرض 29 وظائف في الرياض</h1><div>${card('210926500274', 'مدير عمليات', 'قبل أكثر من 30 يومًا')}${card('311226000087', 'مدير الإدارة', '31 ديسبمر 26')}</div>` });
-  assert.deepEqual(page.rows.map(r => [r.title, r.company, r.country, r.postedAt]), [['مدير عمليات', 'شركة المثال', 'SA', '2026-09-21'], ['مدير الإدارة', 'شركة المثال', 'SA', '2026-12-31']]);
+  assert.deepEqual(page.rows.map(r => [r.title, r.company, r.country, r.postedAt]), [['Some Manager', 'شركة المثال', 'SA', '2026-09-21'], ['Some Manager', 'شركة المثال', 'SA', '2026-12-31']], 'the title of the address, not its translation');
+  assert.match(page.rows[0].description, /^مدير عمليات/);
   assert.equal(page.total, 29);
 });
 

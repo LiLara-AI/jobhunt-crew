@@ -144,3 +144,15 @@ test('a board that looks for the very words is asked the way employers write', (
   assert.deepEqual(boardTitles(['Director of Operations', 'VP Operations', 'Head of Customer Experience']).slice(0, 4), ['Operations Manager', 'Customer Experience Manager', 'Operations Director', 'Customer Experience Director']);
   for (const own of ['Managing Director', 'Head Nurse', 'Senior Accountant', 'Head of Science', 'Medical Director']) assert.deepEqual(boardTitles([own]), [own]);
 });
+
+test('coverage names the boards still to be read in a browser, search by search', () => inWorkspace(async ws => {
+  const { readCoverage } = require('../../lib/discovery/search');
+  const before = readCoverage(ws, plan()).notSearched.readInBrowser;
+  const bayt = before.find(b => b.id === 'bayt');
+  assert.ok(before.some(b => b.id === 'google') && bayt.left.length >= 1);
+  assert.ok(!before.some(b => ['linkedin', 'indeed'].includes(b.id)), 'boards behind a login or a check are the user\'s');
+  await run(ws, 'read_page', { page: { url: bayt.left[0], html: `<title>Jobs</title>${posting(7000002, 'Blue Rides')}${posting(7000003, 'Green Rides')}` }, save: true }, plan());
+  const after = readCoverage(ws, plan()).notSearched.readInBrowser.find(b => b.id === 'bayt');
+  assert.equal(after ? after.left.length : 0, bayt.left.length - 1);
+  assert.deepEqual(readCoverage(ws, buildPlan({ titles: ['Operations Manager'], workModes: ['remote'] })).notSearched.readInBrowser, []);
+}));
