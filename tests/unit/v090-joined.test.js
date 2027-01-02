@@ -176,3 +176,14 @@ test('a search counts as read when the board rewrote its address', () => {
   assert.ok(!boardsToRead(plan(), [rewritten]).some(b => b.id === 'gulftalent' && b.left.includes(link)));
   assert.ok(boardsToRead(plan(), ['https://www.gulftalent.com/jobs/search']).some(b => b.left.includes(link)));
 });
+
+test('years in the country are counted from where the jobs were, and a known product answers for its kind', () => {
+  const { judgeJob, readPerson } = require('../../lib/discovery/job-judge');
+  const me = readPerson({ dossier: { candidate: { name: 'Mona Example', location: 'Jeddah, Saudi Arabia' }, skills: ['FATOORA', 'Excel'],
+    employers: [{ id: 'e1', name: 'Blue Foods', title: 'Senior Accountant', location: 'Jeddah, Saudi Arabia', startDate: '2018-01', isCurrent: true }],
+    claims: [{ id: 'C-01', employerId: 'e1', status: 'VERIFIED', text: 'Closed the books of three entities each month and filed VAT through FATOORA.' }] }, preferences: { titles: ['Finance Manager'], countries: ['Saudi Arabia'] } });
+  const r = judgeJob({ title: 'Finance Manager', location: 'Jeddah, Saudi Arabia', description: 'Requirements\n- Minimum 4–5 years gained hands-on inside the Kingdom of Saudi Arabia\n- Strong SOCPA-endorsed IFRS reporting\n- Strong hands-on command of ZATCA e-invoicing' }, me);
+  const said = r.gaps.join(' ');
+  assert.ok(r.fits.some(f => /4\+ years in Saudi Arabia/.test(f)), r.fits.join(' | '));
+  assert.doesNotMatch(said, /SOCPA|ZATCA|does not show this kind/);
+});
