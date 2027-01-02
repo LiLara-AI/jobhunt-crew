@@ -167,3 +167,12 @@ test('with the plan the page script hands over the wanted work in full and the r
   const page = readBoardPage({ json: answer });
   assert.deepEqual([page.rows.length, page.otherWork, page.shown, page.searched], [2, 1, 3, true]);
 });
+
+test('a search counts as read when the board rewrote its address', () => {
+  const { boardsToRead } = require('../../lib/discovery/board-pages');
+  const link = boardsToRead(plan()).find(b => b.id === 'gulftalent').left[0];
+  const u = new URL(link);
+  const rewritten = `https://www.gulftalent.com/jobs/search?category=&${[...u.searchParams].reverse().map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}&seniority=`;
+  assert.ok(!boardsToRead(plan(), [rewritten]).some(b => b.id === 'gulftalent' && b.left.includes(link)));
+  assert.ok(boardsToRead(plan(), ['https://www.gulftalent.com/jobs/search']).some(b => b.left.includes(link)));
+});
