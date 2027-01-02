@@ -327,7 +327,7 @@ test('the setup list is short, daily, and opens the right pages', () => {
   assert.ok(now.length === 10 && minutes <= 5);
   assert.ok(later.length > 0);
   assert.equal(now[0].board, 'linkedin');
-  assert.equal(now[0].open, 'https://www.linkedin.com/jobs/search/?keywords=Operations%20Director&location=Riyadh%2C%20Saudi%20Arabia');
+  assert.equal(now[0].open, 'https://www.linkedin.com/jobs/search/?keywords=Operations%20Manager&location=Riyadh%2C%20Saudi%20Arabia', 'the wording most employers use comes first');
   const open = id => [...now, ...later].filter(a => a.board === id).map(a => a.open);
   assert.ok(open('bayt').includes('https://www.bayt.com/en/saudi-arabia/jobs/operations-director-jobs-in-riyadh/'));
   assert.ok(open('gulftalent').includes('https://www.gulftalent.com/saudi-arabia/jobs/riyadh/title/operations-director'));

@@ -138,3 +138,9 @@ test('one of several asked backgrounds is enough, and a supervisor post is a sec
     assert.match(out.look.find(j => j.id === 'step').doubt, /step below/);
   });
 });
+
+test('a board that looks for the very words is asked the way employers write', () => {
+  const { boardTitles } = require('../../lib/discovery/titles');
+  assert.deepEqual(boardTitles(['Director of Operations', 'VP Operations', 'Head of Customer Experience']).slice(0, 4), ['Operations Manager', 'Customer Experience Manager', 'Operations Director', 'Customer Experience Director']);
+  for (const own of ['Managing Director', 'Head Nurse', 'Senior Accountant', 'Head of Science', 'Medical Director']) assert.deepEqual(boardTitles([own]), [own]);
+});
