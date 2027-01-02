@@ -14,6 +14,8 @@
 
 const { TECH_CATALOG, techMatchesText, splitSentences, normalizeArabicForComparison, isToolMentionNegated, provesLanguageInClause } = require('./verify-claims');
 const { readWrittenDate } = require('./cv-labels');
+const { resolvePlace } = require('../discovery/places');
+const { findTerms, readTerms, saysLacking, languagesIn } = require('./same-terms');
 const { filterVisibleClaims, resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
 const CONFIRM_RE = /\[\s*CONFIRM\b[^\]\n]{0,80}\]/i;
@@ -90,7 +92,7 @@ const UNIT_SRC = 'min|mins|minutes?|h|hrs?|hours?|secs?|seconds?|days?|weeks?|mo
 const NUMBER_RE = new RegExp(
   '(?<![\\p{L}\\p{N}.])(\\d{1,3}(?:[, ]\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)' + // 12,000 | 6.5
   '(st|nd|rd|th)?(?:\\s?(k|mn?|bn|thousand|million|billion|[أا]لف|آلاف|مليون|ملايين|مليار)(?![\\p{L}\\p{N}]))?' +
-  `(?:\\s?(%|percent\\b|per cent\\b|pct\\b)|[\\s-]?\\+?\\s?(${UNIT_SRC})(?![\\p{L}\\p{N}]))?`, 'giu');
+  `(?:\\s?(%|percent\\b|per cent\\b|pct\\b)|[\\s-]?\\+?\\s?(?:(?:working|business|calendar)\\s)?(${UNIT_SRC})(?![\\p{L}\\p{N}]))?`, 'giu');
 
 // "a six-figure saving", "multi-million budget": an order of size, not a figure.
 const SIZE_RE = /\b(four|five|six|seven|eight|nine|[4-9])[-\s]figures?\b|\bmulti[-\s]?(thousand|million|billion)\b/gi;
@@ -147,7 +149,7 @@ function readNumbers(text) {
     const unitWord = m[5] ? m[5].toLowerCase() : '';
     const unit = UNITS.find(u => u[2].test(unitWord));
     const isYear = /^(?:19[5-9]\d|20\d\d)$/.test(m[1]) && !m[3] && !m[4] && !unit;
-    out.push({ value, pct: Boolean(m[4]), unit: unit ? unit[0] : '', base: unit ? value * unit[1] : value, isYear, raw: m[0].trim(), index: m.index, before: s.slice(Math.max(0, m.index - 24), m.index), plus: m[0].includes('+') || /^\+(?!\d)/.test(s.slice(m.index + m[0].length)), of: contentStems(s.slice(m.index + m[0].length).split(/[.,;:()]|\s(?:and|with|on|in|at|for|from|و|في|من|مع)\s/)[0].split(/\s+/).slice(0, 4).join(' ')) });
+    out.push({ value, pct: Boolean(m[4]), unit: unit ? unit[0] : '', base: unit ? value * unit[1] : value, isYear, raw: m[0].trim(), index: m.index, before: s.slice(Math.max(0, m.index - 24), m.index), plus: m[0].includes('+') || /^\+(?!\d)/.test(s.slice(m.index + m[0].length)), of: contentStems(s.slice(m.index + m[0].length).split(/[.,;:()]|\s(?:and|with|on|in|at|for|from|when|before|until|و|في|من|مع|عند)\s/)[0].split(/\s+/).slice(0, 4).join(' ')) });
   }
   return out;
 }
@@ -230,7 +232,7 @@ function collectFacts(dossier, extra = []) {
     add('claim', str(claim.text) || str(claim.statement), { id: str(claim.id).replace(/^\[|\]$/g, ''), employerId: claim.employerId, extra: more.join(', ') });
     if (claim.role) add('title', claim.role, { employerId: claim.employerId });
   }
-  for (const x of (Array.isArray(d.degrees) ? d.degrees : [])) if (x && !isHeld(x)) add('credential', typeof x === 'string' ? x : [x.degree, x.field, x.institution, x.year || x.date, x.thesis, x.note, x.startYear, x.endYear].map(str).filter(Boolean).join(', '), typeof x === 'string' ? {} : { main: [x.degree, x.field].map(str).filter(Boolean).join(' ') });
+  for (const x of (Array.isArray(d.degrees) ? d.degrees : [])) if (x && !isHeld(x)) add('credential', typeof x === 'string' ? x : [x.degree, x.field, x.institution, x.year || x.date, x.grade, x.thesis, x.note, x.startYear, x.endYear].map(str).filter(Boolean).join(', '), typeof x === 'string' ? {} : { main: [x.degree, x.field].map(str).filter(Boolean).join(' ') });
   for (const x of (Array.isArray(d.certifications) ? d.certifications : [])) {
     if (!x || isHeld(x)) continue;
     const expires = typeof x === 'object' ? str(x.expires || x.expiry || x.expiryDate) : '';
@@ -253,6 +255,7 @@ function collectFacts(dossier, extra = []) {
   field(c.relocationPreference, 'relocationPreferenceStatus');
   if (Number.isFinite(c.noticePeriodDays) && !fieldHeld(c, '', 'noticePeriodStatus')) add('candidate', `notice period ${c.noticePeriodDays} days`);
   const p = d.preferences || {};
+  if (p.relocation && typeof p.relocation === 'string') add('candidate', p.relocation);
   if (p.noticePeriod) add('candidate', `notice period ${typeof p.noticePeriod === 'object' ? JSON.stringify(p.noticePeriod) : p.noticePeriod}`);
   for (const w of (Array.isArray(p.workRights) ? p.workRights : [])) add('candidate', `right to work in ${str(w.country)}: ${str(w.status)}`);
   for (const l of [...(Array.isArray(p.languages) ? p.languages : []), ...(Array.isArray(d.languages) ? d.languages : [])]) {
@@ -262,7 +265,7 @@ function collectFacts(dossier, extra = []) {
   for (const key of ['awards', 'clearances', 'projects', 'volunteering', 'publications', 'memberships']) {
     for (const x of (Array.isArray(d[key]) ? d[key] : [])) if (x && !isHeld(x)) add('claim', typeof x === 'string' ? x : Object.values(x).filter(v => typeof v !== 'object').map(str).join(', '));
   }
-  for (const x of extra) add('claim', typeof x === 'string' ? x : str(x && x.text));
+  for (const x of [...(Array.isArray(d.facts) ? d.facts : []), ...extra]) add('claim', typeof x === 'string' ? x : str(x && x.text));
   return { facts, employers, careerMonths, candidate: c };
 }
 
@@ -299,6 +302,12 @@ const CREDENTIAL_GROUPS = [
   ['kubernetes cert', /\bck(?:ad|a|s)\b/i], ['bls', /\bbls\b|basic life support/i], ['acls', /\bacls\b|advanced cardi\w+ life support/i], ['pals', /\bpals\b|p(?:a)?ediatric advanced life support/i], ['ielts', /\bielts\b/i], ['toefl', /\btoefl\b/i], ['celta', /\bcelta\b/i], ['tefl', /\bte[fs]o?l\b/i],
   ['haccp', /\bhaccp\b/i], ['cisa', /\bcisa\b/i], ['cia', /\bcertified internal auditor\b/i], ['scrum master', /\b(?:csm|psm|certified scrum\s?master)\b/i]
 ];
+// Short and long names of the same degree.
+const DEGREE_NAMES = [[/\bB\.?\s?Com\b/i, 'Bachelor of Commerce'], [/\bB\.?\s?Sc\b/i, 'Bachelor of Science'], [/\bB\.?A\b/, 'Bachelor of Arts'], [/\bBBA\b/, 'Bachelor of Business Administration'], [/\bB\.?\s?Eng\b/i, 'Bachelor of Engineering'], [/\bLL\.?B\b/, 'Bachelor of Laws'],
+  [/\bM\.?\s?Sc\b/i, 'Master of Science'], [/\bM\.?A\b/, 'Master of Arts'], [/\bMBA\b/, 'Master of Business Administration'], [/\bM\.?\s?Eng\b/i, 'Master of Engineering']];
+const spellDegree = text => [text, ...DEGREE_NAMES.filter(([re]) => re.test(text)).map(([, long]) => long)].join(' ');
+// Where a line goes on to say what came of it.
+const OUTCOME_RE = /(?:,?\s(?:so that|so the|which (?:cut|led|gave|made|meant|saved|helped|let|kept)|resulting in|leading to|meaning|ensuring|enabling|allowing)(?!\p{L})|،?\s(?:مما|بحيث|وبذلك|ما أدى إلى)(?!\p{L}))\s*(.{8,})$/iu;
 const CERT_WORD_RE = /\b(?:certified|certification|licen[cs]ed|licen[cs]e|chartered|accredited|registered (?:nurse|engineer|pharmacist|dentist|architect|teacher))\b|(?<![\p{L}])(?:معتمد[ةه]?|مرخص[ةه]?|رخصة|شهادة\s+احترافية)(?![\p{L}])/iu;
 
 const ROLE_NOUN_SRC = '(?:agent|analyst|engineer|developer|architect|manager|director|lead|leader|officer|scientist|consultant|specialist|coordinator|administrator|assistant|executive|president|vp|head|principal|founder|partner|nurse|matron|accountant|electrician|lawyer|physician|doctor|surgeon|pharmacist|therapist|teacher|lecturer|professor|instructor|trainer|researcher|designer|writer|editor|recruiter|advis[eo]r|audit[o]r|controller|technician|operator|planner|buyer|supervisor|foreman|chef|cook|waiter|driver|clerk|cashier|representative|associate|intern|trainee|generalist|strategist|translator|librarian|superintendent|surveyor|inspector|estimator|storekeeper|receptionist|secretary|owner|chief)';
@@ -401,8 +410,6 @@ function closestFact(sentence, facts, options = {}) {
 
 const UP_RE = /\b(?:increas\w+|rais\w+|grew|grow\w*|rose|lifted|boost\w*|up from|improv\w+ from)\b|زاد|رفع|ارتفع/iu;
 const DOWN_RE = /\b(?:reduc\w+|cut|decreas\w+|lower\w*|dropp?\w*|fell|down from|shorten\w*|halv\w+)\b|خفض|قلل|قلص|انخفض/iu;
-const HIGH_LEVEL_RE = /\b(?:fluent|native|bilingual|mother tongue|c[12]|proficient|advanced)\b|بطلاقة|اللغة الأم|لغة أم|متقدم|ممتاز/iu;
-const LOW_LEVEL_RE = /\b(?:basic|beginner|elementary|a[12]|limited|conversational|learning)\b|مبتدئ|أساسي|اساسي|ضعيف/iu;
 const TITLE_CONTEXT_RE = new RegExp(`(?:^|[.,;]\\s*)(?:as|being)\\s+(?:an?\\s+|the\\s+)?([^,.;]{3,60})|\\b(?:i\\s+(?:am|was)|i'm|worked\\s+as|working\\s+as|served\\s+as|serving\\s+as|acted\\s+as|acting\\s+as|promoted\\s+to|became|employed\\s+as|hired\\s+as|appointed(?:\\s+as)?|(?:my|current|previous)\\s+(?:role|job|post|position)\\s+(?:as|of)|years?\\s+as|experience\\s+as)\\s+(?:an?\\s+|the\\s+)?([^,.;]{3,60})`, 'giu');
 const ARABIC_TITLE_RE = /(?:بصفتي|بصفتها|أعمل|اعمل|عملت|أشغل|شغلت|توليت|تولت)\s+(?:حالي[اً]*\s+)?(?:منصب\s+|بوظيفة\s+|كـ?\s*)?((?:[\u0600-\u06FF]+\s*){1,3})/gu;
 const AIM_RE = /\b(?:mov(?:e|ing) into|transition\w*|seeking|aspiring|target\w*|towards?|looking for|applying|career change|retraining|future)\b|أتطلع|انتقال|أسعى/iu;
@@ -425,6 +432,22 @@ const COUNTRY_STEMS = new Set(COUNTRY_NAMES.filter(n => /^[a-z]+$/.test(n)).map(
 const PLACE_PAIRS = { 'الرياض': 'riyadh', 'جدة': 'jeddah', 'الدمام': 'dammam', 'الخبر': 'khobar', 'مكة': 'makkah', 'دبي': 'dubai', 'أبوظبي': 'abu dhabi', 'الشارقة': 'sharjah', 'الدوحة': 'doha', 'المنامة': 'manama', 'مسقط': 'muscat', 'القاهرة': 'cairo', 'الإسكندرية': 'alexandria', 'عمان': 'amman', 'بيروت': 'beirut', 'بغداد': 'baghdad', 'إربد': 'irbid', 'العقبة': 'aqaba', 'الزرقاء': 'zarqa' };
 const placeRe = new RegExp(`(?<![\\p{L}])[وبلفك]?(${COUNTRY_NAMES.map(escapeRe).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}])`, 'giu');
 const placesIn = text => [...new Set([...normal(text).matchAll(placeRe)].map(m => PLACE_PAIRS[m[1]] || m[1].toLowerCase()))];
+
+const AFRICA = { west: 'NG GH SN CI ML BF NE BJ TG GM GN SL LR MR CV', north: 'EG LY TN DZ MA SD', east: 'KE TZ UG RW ET SO DJ ER BI', south: 'ZA NA BW ZW ZM MZ LS SZ MW AO' };
+const codes = list => list.split(' ');
+const GULF = codes('SA AE QA KW BH OM');
+// Parts of the world, with the countries that stand for them.
+const REGIONS = [
+  ['West Africa', /\bwest(?:ern)? africa\w*\b|غرب [إا]?فريقيا/iu, codes(AFRICA.west)], ['North Africa', /\bnorth(?:ern)? africa\w*\b|\bmaghreb\b|شمال [إا]?فريقيا|المغرب العربي/iu, codes(AFRICA.north)],
+  ['East Africa', /\beast(?:ern)? africa\w*\b|شرق [إا]?فريقيا/iu, codes(AFRICA.east)], ['Southern Africa', /\bsouthern africa\w*\b/iu, codes(AFRICA.south)],
+  ['the Gulf', /\b(?:gulf region|gulf countries|across the gulf|gcc)\b|دول الخليج|الخليج العربي/iu, GULF], ['the Middle East', /\bmiddle east\w*\b|\bmena\b|الشرق الأوسط/iu, [...GULF, ...codes('EG JO LB IQ SY PS YE TR IR IL')]],
+  ['South Asia', /\bsouth(?:ern)? asia\w*\b|جنوب آسيا/iu, codes('IN PK BD LK NP')], ['Southeast Asia', /\bsouth[- ]?east asia\w*\b/iu, codes('ID MY PH SG TH VN')], ['Latin America', /\b(?:latin|south|central) america\w*\b/iu, codes('BR AR CL CO PE MX VE EC UY PY BO CR PA GT')],
+  ['Eastern Europe', /\beast(?:ern)? europe\w*\b/iu, codes('PL CZ SK HU RO BG UA MD BY RU LT LV EE')], ['Scandinavia', /\b(?:scandinavia|nordic countries|nordics)\w*\b/iu, codes('SE NO DK FI IS')]
+];
+const HOURS = [
+  ['early mornings', /\bearly[- ](?:mornings?|shifts?)\b|الصباح الباكر/iu], ['weekends', /\bweekends?\b|عطل[ةه]? نهاية الأسبوع|نهاية الأسبوع/iu], ['evenings', /\bevenings?\b|مسائي/iu],
+  ['nights', /\b(?:overnight|nights?(?! manager)|night[- ]shifts?)\b|ليلي/iu], ['public holidays', /\b(?:public|bank) holidays?\b|العطل الرسمية/iu], ['overtime', /\bovertime\b|ساعات إضافية/iu]
+];
 
 /**
  * Splits a draft into the pieces to check. A structured CV keeps its fields,
@@ -466,6 +489,13 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
   const known = collectFacts(dossier, extra);
   const { facts, employers, candidate } = known;
   const vocab = buildVocabulary(facts);
+  // The same thing under another name: Argo CD for ArgoCD, Opera for PMS, a receptionist for a front desk agent.
+  const said = readTerms(facts.map(f => `${f.text}. ${f.extra || ''}`).join(' .\n'));
+  const isSaid = term => !/^(?:c|go|golang)$/i.test(term) && !tokensOf(term).some(t => vocab.denied.has(t)) && Boolean(said.shows(term));
+  const plainPhrase = vocab.hasPhrase;
+  vocab.hasPhrase = phrase => plainPhrase(phrase) || isSaid(phrase);
+  const plainWord = vocab.has;
+  vocab.has = word => plainWord(word) || (/-speaking$/i.test(word) && isSaid(String(word).replace(/-speaking$/i, ''))) || (String(word).length > 2 && isSaid(word));
   const jobVocab = buildVocabulary([{ text: [job.company, job.title, job.location, job.description || job.requirementsText].map(str).join('. ') }]);
   const nameVocab = buildVocabulary([{ text: [candidate.name, job.company, job.title, job.location, job.contact].map(str).join('. ') }]);
   const factNumbers = facts.flatMap(f => readNumbers(`${f.text}. ${f.extra || ''}`).map(n => ({ ...n, fact: f })));
@@ -516,8 +546,10 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     // The same figure must be about the same thing: "3 doctors" does not support "3 minutes".
     const fitting = same.filter(f => {
       if (n.unit && !f.unit && !factNumbers.some(x => x.fact === f.fact && x.unit === n.unit)) return false;
-      if (f.unit && !n.unit && !draftUnits.has(f.unit)) return false;
-      return n.isYear || sameThing(f.fact);
+      // "It took 12." names nothing else the figure could be about.
+      if (f.unit && !n.unit && !draftUnits.has(f.unit) && n.of.length) return false;
+      // In a letter the sentence before says what it is: "It took 12."
+      return n.isYear || sameThing(f.fact) || (typeof draft === 'string' && !n.unit && !n.pct && n.of.length === 0);
     });
     if (fitting.length) {
       // The right year of another event: "a new labeller in 2023" when the user said 2022.
@@ -531,7 +563,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     // "over 200" when the user said 214; "almost 50%" when the user said 48%; "under two hours" when the user said 1.2.
     // A round figure may sit further below the real one ("100+" for 150): it gives less away and never claims more.
     const isRound = !n.pct && n.value >= 10 && /^[1-9]\d?0*$/.test(String(n.value));
-    const loose = n.plus || /(?:over|more than|above|at least|exceeding|upwards of|أكثر من|ما يزيد على|ما يزيد عن)\s*$/i.test(n.before) || (isArabic(piece.text) && /\+\s*$/.test(n.before)) ? [1, isRound ? 2 : 1.25]
+    const loose = n.plus || /(?:over|more than|above|at least|exceeding|upwards of|أكثر من|[يت]زيد (?:على|عن)|[يت]تجاوز)\s*$/i.test(n.before) || (isArabic(piece.text) && /\+\s*$/.test(n.before)) ? [1, isRound ? 2 : 1.25]
       : /(?:under|below|less than|fewer than|أقل من)\s*$/i.test(n.before) ? [0.5, 1]
         : /(?:about|around|almost|nearly|roughly|some|approximately|up to|close to|~|حوالي|نحو|قرابة|ما يقارب)\s*$/i.test(n.before) ? [0.9, 1.1] : null;
     const within = (real, said) => real >= said * loose[0] && real <= said * loose[1];
@@ -551,18 +583,25 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const sums = spans.slice(0, 10).reduce((all, m) => [...all, ...all.map(x => x + m)], [0]).slice(1).concat(gapsInMonths.flatMap(m => [m, m + 1]));
       if (sums.some(m => months <= m + 6 && months >= (loose ? 10 : m - 11))) return { ok: true, from: [] };
     }
-    // A percentage or difference worked out from two numbers in one statement.
+    if (workedOut(n, piece, source, loose, within)) return { ok: true, from: [] };
+    return { ok: false, from: same.length ? same : [] };
+  };
+
+  /** A percentage or difference worked out from two numbers in one statement. */
+  const workedOut = (n, piece, source, loose, within) => {
+    const stems = contentStems(piece.text).filter(t => !/\d/.test(t));
+    const crossLanguage = isArabic(piece.text) !== factsAreArabic;
     for (const f of facts.filter(x => x.kind === 'claim' && (crossLanguage || (source && source.facts.includes(x)) || contentStems(x.text).filter(t => stems.includes(t)).length > 1))) {
       const list = readNumbers(f.text).filter(x => !x.isYear);
       for (const a of list) for (const b of list) {
         if (a.pct !== b.pct) continue;
-        if (a !== b && a.unit === b.unit && a.value - b.value === n.value && n.value > 1 && (a.pct ? n.pct || /percentage point|نقطة/i.test(piece.text) : !n.pct && (!n.unit || n.unit === a.unit))) return { ok: true, from: [] };
+        if (a !== b && (a.unit === b.unit || !a.unit || !b.unit) && a.value - b.value === n.value && n.value > 1 && (a.pct ? n.pct || /percentage point|نقطة/i.test(piece.text) : !n.pct && (!n.unit || n.unit === a.unit))) return true;
         if (a === b || !a.value) continue;
         const change = Math.abs(a.value - b.value) / a.value * 100;
-        if (n.pct && (Math.abs(change - n.value) < 1 || (loose && within(change, n.value)))) return { ok: true, from: [] };
+        if (n.pct && (Math.abs(change - n.value) < 1 || (loose && within(change, n.value)))) return true;
       }
     }
-    return { ok: false, from: same.length ? same : [] };
+    return false;
   };
 
   const checkNumbers = (piece, source, about) => {
@@ -581,10 +620,10 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const res = numberKnown(n, piece, about, source);
       if (!res.ok) {
         const yours = source ? source.text : (res.from[0] ? res.from[0].fact.text : '');
-        const twin = factNumbers.find(f => f.value === n.value && !n.isYear && (f.pct !== n.pct || (n.unit && f.unit && f.unit !== n.unit)));
+        const twin = factNumbers.find(f => f.value === n.value && !n.isYear && ((f.pct !== n.pct && contentStems(f.fact.text).some(t => contentStems(piece.text).includes(t))) || (n.unit && f.unit && f.unit !== n.unit))); // 60% is not "60 days" in another unit
         if (twin) block('number', n.raw, piece, twin.fact.text, 'The user gave this figure in a different unit. Use theirs.');
         else block(n.isYear ? 'date' : 'number', n.raw, piece, yours, yours && readNumbers(yours).length ? 'Use the figure in the user\'s own words, or leave the figure out.' : 'Leave the figure out, or ask the user for it.');
-      } else if (piece.employerId && res.from.length && !n.isYear && !n.unit && n.value > 2 && res.from.every(f => f.fact.employerId && !piece.employerIds.includes(f.fact.employerId))) {
+      } else if (piece.employerId && res.from.length && !n.isYear && !n.unit && n.value > 2 && res.from.every(f => f.fact.employerId && !piece.employerIds.includes(f.fact.employerId)) && !workedOut(n, piece, source)) {
         const other = employers.find(e => e.id === res.from[0].fact.employerId);
         block('number', n.raw, piece, res.from[0].fact.text, `This figure belongs to ${other ? other.name : 'another employer'}. Move the bullet there.`);
       }
@@ -651,7 +690,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
         if (tail && !/^(?:education|certifications)/.test(piece.where) && !ROLE_NOUN_RE.test(tail[1]) && !toolKnown(tail[1]) && !mine.some(f => tokensOf(tail[1]).every(t => tokensOf(f.text).includes(t)))) subject = [...subject, ...tokensOf(tail[1])];
         if (front && !ROLE_NOUN_RE.test(front[1]) && !employers.some(e => normal(e.name).toLowerCase() === front[1].trim().toLowerCase())) subject = tokensOf(front[1]).filter(t => t.length > 2 && !FIELD_STOP.has(t) && !toolKnown(t));
         // The whole subject belongs to one degree: "BSc in Nursing" is not proved by a BSc in Chemistry and a nursing job.
-        if (subject.length && !mine.some(f => { const own = new Set(tokensOf(f.main || f.text)); const letters = tokensOf(f.main || f.text).map(t => t[0]).join(''); return subject.every(t => own.has(t) || own.has(t.replace(/s$/, '')) || stem(t).length > 3 && [...own].some(o => stem(o) === stem(t)) || letters.includes(t)); })) {
+        if (subject.length && !mine.some(f => { const own = new Set(tokensOf(spellDegree(f.main || f.text))); const letters = tokensOf(f.main || f.text).map(t => t[0]).join(''); return subject.every(t => own.has(t) || own.has(t.replace(/s$/, '')) || stem(t).length > 3 && [...own].some(o => stem(o) === stem(t)) || letters.includes(t)); })) {
           block('certificate', `${m[0]} ${subject.join(' ')}`, piece, mine.map(f => f.text).join('; '), 'Write the degree exactly as the user gave it.');
           continue;
         }
@@ -706,6 +745,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     for (const tool of toolHits(text)) {
       if (toolKnown(tool) || isHedgedAsSaid(tool, text) || (HEDGE_RE.test(text) && tokensOf(tool).every(t => vocab.has(t) || vocab.denied.has(t)))) continue;
       if (about && (jobVocab.hasPhrase(tool) || nameVocab.hasPhrase(tool)) && !/\b(?:i|my)\b[^.]*\b(?:use[ds]?|using|know|experience|skilled|work(?:ed)?)\b/i.test(text)) continue;
+      if (saysLacking(text, tool)) continue;
       if (NOT_MINE_RE.test(text.slice(0, Math.max(0, text.toLowerCase().indexOf(tokensOf(tool)[0]))))) continue;
       block('tool', tool, piece, source ? source.text : '', `Remove "${tool}", or ask the user "Have you used ${tool}?"`);
     }
@@ -726,8 +766,12 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       words = words.filter(w => !/^(?:of|and|for|the|de|al|el|&)$/i.test(w));
       if (!words.length) continue;
       const rest = words.join(' ');
+      if (words.every(w => saysLacking(text, w))) continue;
       if (vocab.hasPhrase(rest) || nameVocab.hasPhrase(rest) || (about && jobVocab.hasPhrase(rest)) || isHedgedAsSaid(rest, text) || NOT_MINE_RE.test(before) || (HEDGE_RE.test(text) && tokensOf(rest).every(t => vocab.has(t) || vocab.denied.has(t)))) continue;
+      // "GOSI and Wage Protection System" holds two names; each is looked up by itself.
+      const covered = new Set(findTerms(phrase).filter(t => isSaid(t.word)).flatMap(t => t.word.split(/\s+/)));
       const unknown = words.filter(w => {
+        if (covered.has(w)) return false;
         const t = foldToken(w);
         // "Kenyan" is covered by "Kenya".
         if (t.length > 4 && [...COUNTRY_STEMS].some(c => t.startsWith(c) && vocab.text.includes(c))) return false;
@@ -774,7 +818,8 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
   };
   const rankOf = text => RANKS.filter(([, re]) => re.test(normal(text))).map(([name]) => name);
   const checkTitle = (phrase, piece, allowed, kind = 'title') => {
-    const clean = normal(phrase);
+    // "Deputy to the Finance Manager" names somebody else's title.
+    const clean = normal(phrase).replace(/\b(?:deputy|reporting|reports|support|stand-in) (?:to|of|for)\b.*$/i, '').trim() || normal(phrase);
     // "Operations leader" and "senior operations professional" describe a person; they are not a title on a badge.
     const raised = rankOf(clean).filter(r => !rankOf(allowed).includes(r) && r !== 'lead' && r !== 'senior');
     const yours = titleFacts.filter((t, i, a) => a.indexOf(t) === i).join('; ');
@@ -782,8 +827,9 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     if (isArabic(clean) !== isArabic(allowed) || !allowed) return; // a translated title is compared by rank only
     const office = wrongOffice(clean, allowed.split(' ; '));
     if (office) { block(kind, phrase, piece, yours, 'Use the title the user held.'); return; }
+    const neighbours = findTerms(clean).filter(t => isSaid(t.word)).map(t => t.word.toLowerCase());
     const role = [...clean.matchAll(new RegExp(ROLE_NOUN_RE.source, 'gi'))].map(m => m[0].toLowerCase().replace(/s$/, ''));
-    const missing = role.filter(r => !/^(?:lead|leader|specialist|professional)$/.test(r) && !new RegExp(`\\b${r}`, 'i').test(allowed) && !new RegExp(`\\b${r}`, 'i').test(vocab.text));
+    const missing = role.filter(r => !neighbours.some(t => t.includes(r)) && !/^(?:lead|leader|specialist|professional)$/.test(r) && !new RegExp(`\\b${r}`, 'i').test(allowed) && !new RegExp(`\\b${r}`, 'i').test(vocab.text));
     if (missing.length) block(kind, phrase, piece, yours, 'Use the title the user held, or write "moving into ..." for the target job.');
   };
   const checkProseTitles = (piece) => {
@@ -814,6 +860,55 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     const flip = (UP_RE.test(text) && !DOWN_RE.test(text) && DOWN_RE.test(said) && !UP_RE.test(said)) || (DOWN_RE.test(text) && !UP_RE.test(text) && UP_RE.test(said) && !DOWN_RE.test(said));
     if (flip && readNumbers(text).some(n => readNumbers(said).some(x => x.value === n.value))) warn('direction', stripTags(piece.text).split(/\s+/).slice(0, 5).join(' '), piece, source.text, 'The result goes the other way in the user\'s words.');
   };
+  /** "…, so that nothing is left open at year end" when the user never said what came of it. */
+  const checkOutcome = (piece, about) => {
+    const m = about ? null : OUTCOME_RE.exec(normal(piece.text));
+    if (!m || isArabic(piece.text) !== factsAreArabic) return;
+    const stems = contentStems(m[1]).filter(t => !/\d/.test(t));
+    const own = stems.filter(t => vocab.stems.has(t));
+    if (stems.length >= 2 && own.length * 2 <= stems.length) warn('result', m[1].replace(/[.;]$/, ''), piece, closestText(piece), 'The user never said that this came of it. Fine if it only says in other words what they told you; otherwise leave it out.');
+  };
+  const savedLevels = (() => {
+    const out = new Map();
+    const take = text => { for (const l of languagesIn(text)) if (!out.has(l.name) || l.level > out.get(l.name).level) out.set(l.name, { ...l, text }); };
+    facts.filter(f => f.kind !== 'skill').forEach(f => take(f.kind === 'language' ? f.text.replace(/[,;،؛]/g, ' ') : f.text));
+    return out;
+  })();
+  /** "French (fluent)" when the user said good, or said no level at all. Names and levels never said are checked elsewhere. */
+  const checkLevels = piece => {
+    for (const l of languagesIn(piece.text)) {
+      const own = savedLevels.get(l.name);
+      if (!own || l.level < 5 || own.level >= l.level || (l.level === 5 && own.level === 6)) continue;
+      warn('language', `${l.name} (${l.word})`, piece, own.text, own.level ? `The user said "${own.word}". Write their level.` : 'The user gave no level for this language. Ask for it, or leave the word out.');
+    }
+  };
+  const wishes = dossier.preferences || {};
+  const spoken = [...facts.map(f => f.text), ...[wishes.cities, wishes.countries].flatMap(v => (Array.isArray(v) ? v : [])).map(str), str(candidate.nationality), str(job.location), str(job.title), str(job.company)].join(' ; ');
+  const ownPlaces = new Set(placesIn(spoken));
+  const ownCountries = new Set([...placesIn(spoken), ...employers.map(e => str(e.location)), str(candidate.location), str(job.location)].flatMap(p => resolvePlace(p).countries));
+  /** A country, city or part of the world that the user never named. */
+  const checkPlaces = piece => {
+    const text = normal(piece.text);
+    for (const [name, re, countries] of REGIONS) {
+      const m = text.match(re);
+      if (m && !re.test(normal(spoken)) && !countries.some(c => ownCountries.has(c))) warn('place', m[0], piece, closestText(piece), `The user never spoke of ${name}. Use the places they named.`);
+    }
+    for (const m of text.matchAll(placeRe)) {
+      const key = PLACE_PAIRS[m[1]] || m[1].toLowerCase();
+      if (ownPlaces.has(key) || !/^[\p{Lu}\p{Script=Arabic}]/u.test(m[1]) || nameVocab.hasPhrase(m[1]) || vocab.hasPhrase(m[1])) continue;
+      // A part of an employer's name, or the country of a city they named, is theirs.
+      const { countries, cities } = resolvePlace(m[1]);
+      if (!countries.length || (!cities.length && countries.some(c => ownCountries.has(c)))) continue;
+      warn('place', m[1], piece, closestText(piece), 'The user never named this place. Check it.');
+    }
+  };
+  /** Hours and days somebody offers to work are promises: only what the user said. */
+  const checkHours = piece => {
+    for (const [name, re] of HOURS) {
+      const m = normal(piece.text).match(re);
+      if (m && !re.test(normal(spoken))) warn('availability', m[0], piece, '', `The user never offered ${name}. Ask, or leave it out.`);
+    }
+  };
   const checkLanguages = (piece) => {
     const low = normal(piece.text).toLowerCase();
     for (const lang of LANGUAGES) {
@@ -823,8 +918,8 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       if (!/\b(?:fluent|speak\w*|native|bilingual|proficien\w+|language|written|spoken|c[12]|b[12]|a[12])\b|بطلاقة|اللغة/iu.test(around)) continue;
       const mine = facts.filter(f => normal(f.text).toLowerCase().includes(lang));
       if (!mine.length) warn('language', lang, piece, facts.filter(f => f.kind === 'language').map(f => f.text).join('; '), 'The user never mentioned this language. Remove it.');
-      else if (HIGH_LEVEL_RE.test(around) && mine.every(f => LOW_LEVEL_RE.test(normal(f.text)))) warn('language', lang, piece, mine[0].text, 'Use the level the user gave.');
     }
+    checkLevels(piece);
   };
   // --- run ------------------------------------------------------------------------
   const isLetter = typeof draft === 'string';
@@ -853,6 +948,8 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
     checkNames(piece, source, about);
     checkProseTitles(piece);
     checkMeaning(piece, source, about);
+    checkOutcome(piece, about);
+    if (!about) { checkPlaces(piece); checkHours(piece); }
     checkLanguages(piece);
   }
 
@@ -871,6 +968,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const strangers = tokensOf(held).filter(t => VENDOR.has(t) && !vocab.has(t));
       if (strangers.length) block('employer', strangers[0], piece, employers.map(e => e.name).join(', '), 'Use only employers and tools the user named.');
       for (const d of tokensOf(held)) if (vocab.denied.has(d)) block('tool', d, piece, '', 'The user said they do not have this. Remove it.');
+      checkLevels(piece);
       checkNumbers(piece, null, false);
       checkCredentials(piece, false);
       for (const tool of toolHits(headline)) if (!toolKnown(tool)) block('tool', tool, piece, '', `Remove "${tool}" from the headline.`);
@@ -899,7 +997,9 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       if (!name) { block('employer', str(job2.title) || '(no employer)', piece, employers.map(e => e.name).join(', '), 'Name the employer the user gave.'); return; }
       if (!candidates.length && !(translated && byDates.length)) { block('employer', name, piece, employers.map(e => e.name).join(', '), 'Use only employers the user named.'); return; }
       const pool = candidates.length ? candidates : byDates;
-      const title = str(job2.title || job2.role);
+      // Two roles at one employer told as one job: "(promoted from Accountant in 2019)", from the first start to the last end.
+      const isJoined = pool.length > 1;
+      const title = isJoined ? str(job2.title || job2.role).replace(/\s*[(,،–—-]\s*(?:promoted|previously|formerly|before that|ترقية|سابق[اً]*)(?!\p{L}).*$/iu, '') : str(job2.title || job2.role);
       const exact = pool.filter(e => normal(e.title).toLowerCase() === normal(title).toLowerCase());
       if (title && !exact.length) {
         const allowed = pool.map(e => str(e.title)).join(' ; ');
@@ -910,7 +1010,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const to = job2.isCurrent ? { current: true } : parseDate(job2.endDate || job2.endYear);
       const isBroken = v => (/^\d{4}-\d+/.test(str(v)) && !readMonths(str(v)).length) || (/^\d{4}-\d\d-\d\d$/.test(str(v)) && (d => Number.isNaN(d.getTime()) || d.getUTCDate() !== Number(str(v).slice(8)))(new Date(`${str(v)}T00:00:00Z`)));
       const fits = (got, own) => got.empty || (got.current ? own.current : Boolean(got.year) && got.year === own.year && (!got.month || got.month === own.month));
-      if (isBroken(job2.startDate) || isBroken(job2.endDate) || !(exact.length ? exact : pool).some(e => fits(from, e.start) && fits(to, e.end))) {
+      if (isBroken(job2.startDate) || isBroken(job2.endDate) || !((exact.length ? exact : pool).some(e => fits(from, e.start) && fits(to, e.end)) || (isJoined && pool.some(e => fits(from, e.start)) && pool.some(e => fits(to, e.end))))) {
         block('date', [job2.startDate || job2.startYear, job2.isCurrent ? 'present' : (job2.endDate || job2.endYear)].map(str).filter(Boolean).join(' to '), piece,
           (exact.length ? exact : pool).map(e => [e.startDate || e.startYear, e.isCurrent ? 'present' : (e.endDate || e.endYear)].map(str).filter(Boolean).join(' to ')).join('; '), 'Use the dates the user gave.');
       }
@@ -932,6 +1032,8 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const text = str(item && typeof item === 'object' ? item.name : item);
       const piece = at(`skillGroups[${gi}].items[${i}]`, text, { groupIndex: gi, itemIndex: i });
       if (!text) return;
+      checkLevels(piece);
+      checkHours(piece);
       if (CONFIRM_RE.test(text) || isHeld(item)) { block('open question', text, piece, '', 'Ask the user, or remove it.'); return; }
       if (heldSkill(text)) { block('open question', text, piece, '', 'This skill is still an open question. Ask the user, or remove it.'); return; }
       checkCredentials(piece, false);
@@ -946,7 +1048,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       if (blocks.some(b => b.where === piece.where)) return;
       const odd = text.split(/[\s,()]+/).filter(w => /^\p{Lu}[\p{Lu}\p{N}&+#]{1,}$|\p{Ll}\p{Lu}/u.test(w) && !vocab.has(w) && !PLAIN_ACRONYMS.has(w.toLowerCase()) && !isHedgedAsSaid(w, text));
       if (odd.length) block('tool', odd.join(' '), piece, '', `The user never mentioned "${odd.join(' ')}". Remove it, or ask about it.`);
-      else if (isArabic(text) === factsAreArabic && contentStems(text).length && contentStems(text).filter(s => vocab.stems.has(s)).length * 2 <= contentStems(text).length && !tokensOf(text).every(t => vocab.has(t))) warn('skill', text, piece, '', 'The user never mentioned this skill. Ask about it, or remove it.');
+      else if (isArabic(text) === factsAreArabic && contentStems(text).length && contentStems(text).filter(s => vocab.stems.has(s)).length * 2 <= contentStems(text).length && !tokensOf(text).every(t => vocab.has(t)) && !(findTerms(text).length && findTerms(text).every(t => isSaid(t.word)))) warn('skill', text, piece, '', 'The user never mentioned this skill. Ask about it, or remove it.');
     }));
     for (const key of ['education', 'certifications']) (Array.isArray(draft[key]) ? draft[key] : []).forEach((entry, i) => {
       const text = typeof entry === 'string' ? entry : [entry.degree || entry.name, entry.institution || entry.issuer, entry.year || entry.date, entry.note].map(str).filter(Boolean).join(', ');
@@ -956,7 +1058,9 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       checkCredentials(piece, false);
       if (blocks.some(b => b.where === piece.where) || isArabic(text) !== factsAreArabic) return;
       const credentials = facts.filter(f => f.kind === 'credential' || f.kind === 'claim' || f.kind === 'language');
-      const words = tokensOf(text).filter(t => t.length > 2 && !STOP.has(t) && !/^\d+$/.test(t));
+      // "Strategic Business Reporting (SBR)" when the user said SBR.
+      const unspelled = text.replace(/((?:\p{Lu}\p{L}+\s+(?:(?:of|and|for|in)\s+)?){2,6})\(([A-Z]{2,6})\)/gu, (m, long, acronym) => (vocab.has(acronym) ? acronym : m));
+      const words = tokensOf(unspelled).filter(t => t.length > 2 && !STOP.has(t) && !/^\d+$/.test(t));
       const cover = words.filter(w => credentials.some(f => tokensOf(f.text).includes(w)) || vocab.has(w)).length / Math.max(1, words.length);
       const isNamed = credentials.some(f => f.main && tokensOf(f.main).every(t => tokensOf(text).includes(t)));
       if (cover < (isNamed ? 0.4 : 0.7)) block('certificate', text, piece, credentials.filter(f => f.kind === 'credential').map(f => f.text).join('; '), 'Use the user\'s own degrees and certificates.');
@@ -1022,4 +1126,4 @@ function repairText(text, blocks) {
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { checkFacts, collectFacts, mustFix, repairDocument, repairText, stripTags, contentStems, parseDate, readNumbers };
+module.exports = { PLACE_PAIRS, checkFacts, collectFacts, mustFix, repairDocument, repairText, stripTags, contentStems, parseDate, readNumbers };

@@ -114,6 +114,7 @@ test('Seal 02: crew_apply_pack verifies overrides, blocks stale/mismatched draft
     });
     // What the profile does not hold is named in the result; the files arrive as drafted.
     const invented = await mcp.callTool('crew_apply_pack', {
+      details: true, // full paths only on request
       job_id: 'j1',
       cv_text: 'Experience\nCTO | NASA\n- Raised $4B for Mars rockets [C-99].'
     });
@@ -122,7 +123,7 @@ test('Seal 02: crew_apply_pack verifies overrides, blocks stale/mismatched draft
     assert.ok(extractDocxOoxmlText(fs.readFileSync(invented.files['CV.docx'])).includes('NASA'));
 
     // Nothing written yet: the plain CV comes from the profile, and says so.
-    const plain = await mcp.callTool('crew_apply_pack', { job_id: 'j1', claims_used: [], cv_text: '' });
+    const plain = await mcp.callTool('crew_apply_pack', { job_id: 'j1', claims_used: [], cv_text: '', details: true });
     assert.ok(plain.files['CV.docx']);
 
     // A page limit is told to the user; it never withholds the files.
@@ -701,8 +702,7 @@ test('Seal 08: hand-edited CV blocks readiness, currentTitleStatus quarantine, c
     assert.ok(p2.messages.some(m => /Your copy is kept/.test(m)));
     const qD = { ...BASE_DOSSIER, candidate: { ...BASE_DOSSIER.candidate, currentTitle: 'VP Engineering', currentTitleStatus: 'CONFIRM' } };
     const ans = ApplyPackGenerator.generateScreeningAnswers(qD, { title: 'Eng', company: 'Acme' });
-    assert.ok(typeof ans.customMotivation === 'string' && ans.customMotivation.length > 0);
-    assert.equal(ans.customMotivation.includes('VP Engineering'), false);
+    assert.equal(JSON.stringify(ans).includes('VP Engineering'), false); // the pasted-together motivation is gone: the letter does that
     const subsetDocx = extractDocxOoxmlText(DocGenerator.generateCvDocx({ ...qD, claims: [BASE_DOSSIER.claims[0]] }));
     assert.equal(subsetDocx.includes('VP Engineering'), false);
   } finally {
@@ -2558,7 +2558,7 @@ test('Seal 23: importers keep every marker, ended jobs are never "Present", and 
   // Legacy profile labels, and a notice period read with its own unit
   const legacy = read(parseLegacyProfile('# J P — Master Career Profile\n## Contact\n- **Mobile [CONFIRM]:** +966 50 111 2222\n## Tools\nCloud [CONFIRM]: Terraform, Ansible\nCI: Jenkins\n## Work authorization\n- **Status [CONFIRM]:** Saudi national\n- **Notice period:** 60 days (2 months)\n'));
   const plan = ApplyPackGenerator.buildPreFillPlan({ company: 'Globex', title: 'Engineer', url: 'https://boards.greenhouse.io/globex/jobs/1' }, legacy);
-  assert.deepEqual(plan.fieldMappings.map(f => [f.field, f.value]), [['firstName', 'J'], ['lastName', 'P'], ['noticePeriod', '60 Days']]);
+  assert.deepEqual(plan.fieldMappings.map(f => [f.field, f.value]), [['firstName', 'J'], ['lastName', 'P'], ['noticePeriod', '60 days']]);
   assert.deepEqual(shown(legacy, ['Terraform', 'Ansible', 'Jenkins']), ['Jenkins']);
 
   // Current and ended jobs

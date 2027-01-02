@@ -267,18 +267,22 @@ function boardTitles(titles, max = 8) {
 }
 
 /**
- * The words that make a title on a board worth handing over in full, as the source of a pattern for the plan's own text.
+ * The words that make a title on a board worth handing over in full, as the source of a pattern for a title in small
+ * letters without accents (see pageScript).
  * Everything else on the page comes back as its bare title, so that a page costs few words and nothing is hidden.
  */
 function wantedWords(plan) {
   const languages = ['en', ...Object.keys(plan.local || {})];
   const { terms } = widenTitles([...(plan.titles || []), ...(plan.also || [])], languages);
   const words = new Set();
-  for (const t of terms) if (t.from !== 'official' && (!t.lang || languages.includes(t.lang))) for (const w of t.core) if (w.length > 2 && !/^(?:vice|president|centre|center)$/.test(w)) words.add(w.slice(0, 6));
+  for (const t of terms) if (t.from !== 'official' && (!t.lang || languages.includes(t.lang))) for (const w of t.core) if (!/^(?:vice|president|centre|center)$/.test(w)) words.add(w.slice(0, 6));
   // The page writes Arabic letters in all their forms.
   const loose = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ا/g, '[اأإآ]').replace(/ي/g, '[يى]').replace(/ه$/, '[هة]').replace(/و/g, '[وؤ]');
   const boss = terms.some(t => t.from === 'user' && BOSS_RE.test(fold(t.text))) ? ['general manager', 'managing director', 'director general', '(?:country|regional) (?:manager|director|head)', 'مدير عام', 'المدير العام'] : [];
-  return [...[...words].slice(0, 120).map(loose), ...boss].join('|');
+  // "HR" and "QA" stand alone; inside other words they mean nothing.
+  const edged = w => (w.length < 4 && /^[a-z]+$/.test(w) ? `(?<![a-z])${w}(?![a-z])` : loose(w));
+  const own = terms.filter(t => t.from === 'user' || t.from === 'assistant').map(t => loose(fold(t.text)));
+  return [...new Set([...[...words].slice(0, 120).map(edged), ...boss, ...own])].join('|');
 }
 
 /** The wanted jobs in one of the country's languages: each kind of work once, those at the wanted level first. */

@@ -231,8 +231,9 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard =
   }).filter(Boolean);
   for (const c of cities) if (!countries.includes(c.country)) countries.push(c.country);
   const places = countries.flatMap(cc => {
-    const here = cities.filter(c => c.country === cc).slice(0, 3);
-    return here.length > 0 ? here.map(c => ({ city: c.name, cc })) : [{ city: '', cc }];
+    const here = cities.filter(c => c.country === cc);
+    // More cities than that: one search of the whole country has them all.
+    return here.length > 0 && here.length < 4 ? here.map(c => ({ city: c.name, cc })) : [{ city: '', cc }];
   });
   const asked = list(plan.titles).map(String);
   const latin = asked.filter(t => !ARABIC.test(t));
@@ -257,7 +258,8 @@ function samePage(link, read) {
   try {
     const [a, b] = [new URL(link), new URL(read)];
     const path = u => decodeURIComponent(u.pathname.replace(/\/$/, ''));
-    return path(a) === path(b) && [...a.searchParams].every(([k, v]) => b.searchParams.get(k) === v);
+    const host = u => u.hostname.replace(/^(?:www|arabic|ar|en|m)\./, ''); // saudi. and egypt. are two sites
+    return host(a) === host(b) && path(a) === path(b) && [...a.searchParams].every(([k, v]) => b.searchParams.get(k) === v);
   } catch { return false; }
 }
 
@@ -269,8 +271,10 @@ function samePage(link, read) {
  */
 function boardsToRead(plan, read = [], titles = 4) {
   return boardLinks(plan, { pages: 1, titlesPerBoard: titles }).filter(b => b.live === 'opens' && !b.note).map(b => {
-    // Only the searches in the board's first language: the others are for whoever has time.
-    const wanted = b.links.slice(0, titles);
+    // Each place gets its turn: with several, two or three searches there are a full round.
+    const spots = [...new Set(b.links.map(l => l.place))];
+    const each = Math.max(2, titles - (spots.length - 1));
+    const wanted = spots.flatMap(place => b.links.filter(l => l.place === place).slice(0, each));
     const left = wanted.filter(l => !read.some(r => samePage(l.url, r)));
     return { id: b.board, name: b.name, searches: wanted.length, left: left.map(l => l.url) };
   }).filter(b => b.left.length > 0);
@@ -400,7 +404,7 @@ function pageScript(id, plan = null) {
   return `(()=>{const go=()=>{const page=(${source})(document,{${BOARDS[id] ? o : 'host:"^"+location.hostname.replace(/\\./g,"\\\\.")+"$"'},url:location.href,title:document.title});
 let had=new Set();try{had=new Set((sessionStorage.crewSeen||'').split(' '))}catch{}
 const all=page.cards.length;page.cards=page.cards.filter(c=>!had.has(c[0])&&had.add(c[0]));page.known=all-page.cards.length;
-${want ? `const want=new RegExp(${JSON.stringify(want)},'i');page.others=[];page.cards=page.cards.filter(c=>{const t=c[3]||(c[4].length<3&&c[5]||c[4]);return want.test(t)||!page.others.push(t.slice(0,60))});
+${want ? `const want=new RegExp(${JSON.stringify(want)},'i');const plain=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/ø/g,'o').replace(/ł/g,'l').replace(/đ/g,'d').replace(/æ/g,'ae').normalize('NFD').replace(/[\\u0300-\\u036f\\u064b-\\u0655]/g,'');page.others=[];page.cards=page.cards.filter(c=>{const t=c[3]||(c[4].length<3&&c[5]||c[4]);return want.test(plain(t))||!page.others.push(t.slice(0,60))});
 ` : ''}try{sessionStorage.crewSeen=[...had].join(' ')}catch{}
 return JSON.stringify(page)};
 try{sessionStorage.crewRead='('+go+')()'}catch{}return go()})()`;
@@ -641,7 +645,7 @@ function rowOf(source, spec, card, { url, now }) {
   if (!title) return null;
   const own = spec.ownTitle && ARABIC.test(title) && spec.ownTitle.exec(href);
   const translated = own ? title : '';
-  if (own) title = own[1].split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+  if (own) title = own[1].split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
   const pick = spec.pick ? spec.pick(after, before) : {};
   const used = new Set(pick.used || []);
   const free = test => { const i = after.findIndex((l, k) => !used.has(k) && test(l, k)); if (i >= 0) used.add(i); return i < 0 ? '' : after[i]; };

@@ -129,7 +129,7 @@ test('v0.4.0 includes 9th skill resume-enhancer and valid 512x512 PNG icon', asy
     const built = await compiler.build();
     assert.ok(built.skillsCount >= 9);
     const manifest = JSON.parse(fs.readFileSync(built.manifestPath, 'utf8'));
-    assert.ok(/^0\.(?:4|5|6|7|8|9)\.[0-9]+$/.test(manifest.version));
+    assert.ok(/^0\.(?:[4-9]|[1-9][0-9])\.[0-9]+$/.test(manifest.version));
     assert.equal(manifest.icon, '.claude-plugin/icon.png');
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', '.claude-plugin', 'icon.png')));
   } finally {
@@ -425,7 +425,7 @@ test('exportDocumentsWithCache uses the current renderer, immutable -v2 paths, S
 
 test('Command Center v0.4.0 persists Setup & Policy settings and supports reversible Unhide flow', async () => {
   const html = fs.readFileSync(path.join(repoRoot, 'lib', 'command-center', 'public', 'index.html'), 'utf8');
-  assert.match(html, /v0\.(?:4|5|6|7|8|9)\.[0-9]+<\/span>/);
+  assert.match(html, /v0\.(?:[4-9]|[1-9][0-9])\.[0-9]+<\/span>/);
   assert.ok(html.includes('id="tab-setup-policy"'));
   assert.ok(html.includes('id="hidden-by-rules-section"'));
   assert.ok(html.includes('id="setup-policy-container"'));
@@ -699,15 +699,14 @@ test('P0 regression: apply-pack form answers use only the profile, and pre-fill 
     claims: [{ id: 'C-01', employerId: 'e1', text: 'Reduced deployment duration by 40%', status: 'VERIFIED' }]
   };
   const cleanQa = ApplyPackGenerator.generateScreeningAnswers(cleanDossier, { title: 'Senior Engineer', company: 'Beta' });
-  assert.ok(cleanQa.customMotivation.includes('Reduced deployment duration by 40%'));
-  assert.ok(!cleanQa.customMotivation.includes('[C-01]'), 'no internal tag in an answer the user pastes');
-  assert.ok(!/\bOne result\b/.test(cleanQa.customMotivation));
+  assert.ok(!JSON.stringify(cleanQa).includes('[C-01]'), 'no internal tag in an answer the user pastes');
+  assert.equal(cleanQa.customMotivation, undefined, 'the letter is the motivation; pasted fragments are not');
 
   // What the user wrote about themself is believed; what is still an open question stays out.
   const openQa = ApplyPackGenerator.generateScreeningAnswers({
     candidate: { name: 'Rami', currentTitle: 'Engineer', summary: 'Saved $99M across 500 engineers. [CONFIRM]' }, employers: [], claims: []
   }, { title: 'Engineer', company: 'Beta' });
-  assert.ok(!openQa.customMotivation.includes('$99M'));
+  assert.ok(!JSON.stringify(openQa).includes('$99M'));
   assert.ok(openQa.confirmRequired.some(c => c.field === 'summary'));
 
   // Expanded homoglyph/zero-width/CSS/Arabic/PII guard checks
@@ -898,8 +897,7 @@ test('Seal #2 regression: complete import quarantine across export, CV gen, Clai
 
   // Screening answers omit unconfirmed currentRole & summary and flag [CONFIRM]
   const qa = ApplyPackGenerator.generateScreeningAnswers(d, { company: 'TargetCo', title: 'VP Engineering' });
-  assert.ok(!qa.customMotivation.includes('CTO'));
-  assert.ok(!qa.customMotivation.includes('40 engineers'));
+  assert.doesNotMatch(JSON.stringify(qa), /CTO|40 engineers/);
   assert.ok(qa.confirmRequired.some(item => item.field === 'currentRole' && item.tag === '[CONFIRM]'));
   assert.ok(qa.confirmRequired.some(item => item.field === 'summary' && item.tag === '[CONFIRM]'));
 

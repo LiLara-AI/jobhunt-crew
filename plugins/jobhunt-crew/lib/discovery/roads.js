@@ -27,18 +27,20 @@ function readJson(file) {
 /** Which result pages were read in this search, so that the next step can name what is left. */
 function rememberPages(workspace, plan, urls) {
   const file = pagesFile(workspace);
-  const fresh = pagesRead(workspace, plan);
+  const fresh = freshPages(workspace, plan);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ key: plan ? plan.key : '', at: new Date().toISOString(), urls: [...new Set([...fresh, ...urls])] }));
+  fs.writeFileSync(file, JSON.stringify({ key: plan ? plan.key : '', read: { ...fresh, ...Object.fromEntries(urls.map(u => [u, new Date().toISOString()])) } }));
 }
 
-/** Pages older than two days do not count: the boards have new adverts by then. */
-function pagesRead(workspace, plan) {
+/** A page read more than two days ago does not count: the board has new adverts by then. */
+function freshPages(workspace, plan) {
   try {
     const kept = readJson(pagesFile(workspace));
-    return kept.key === (plan ? plan.key : '') && Date.now() - Date.parse(kept.at) < 2 * 86400000 ? kept.urls : [];
-  } catch { return []; }
+    if (kept.key !== (plan ? plan.key : '')) return {};
+    return Object.fromEntries(Object.entries(kept.read).filter(([, at]) => Date.now() - Date.parse(at) < 2 * 86400000));
+  } catch { return {}; }
 }
+const pagesRead = (workspace, plan) => Object.keys(freshPages(workspace, plan));
 
 /** The page script's answer, { url, title, html | snapshot | text }, or a list of either. */
 function readPages(given) {

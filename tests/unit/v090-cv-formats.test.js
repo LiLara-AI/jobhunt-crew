@@ -112,7 +112,7 @@ test('the order reaches every file, early jobs stand in one line, and French kee
   const html = DocGenerator.generateCvHtml(doc, { template: 'executive-modern' });
   const places = ['Compétences', 'Résultats', 'Expérience professionnelle', 'Projets'].map(h => html.indexOf(`<h2>${h}`));
   assert.ok(places.every((p, i) => p > 0 && (i === 0 || p > places[i - 1])), places.join());
-  assert.match(html, /<p class="jobline"><strong class="lead">Vendeur<\/strong>, Maison C, Town \| janv\. \d{4} – déc\. \d{4}<\/p>/);
+  assert.match(html, /<p class="jobline"><strong class="lead">Vendeur<\/strong>, Maison C, Town <span class="beside role-date">janv\. \d{4} – déc\. \d{4}<\/span><\/p>/);
   assert.match(html, /<strong class="lead">Équipe\u00a0:<\/strong> Turnover/);
   assert.match(html, /<strong>Gestion\u00a0:<\/strong> Plannings/);
   const text = DocGenerator.generatePlainTextAts(doc, {});

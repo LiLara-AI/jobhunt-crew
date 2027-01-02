@@ -18,7 +18,9 @@ const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 const { loadTurboModule } = require('../turbo/loader');
 const { matchesBilingualTerm } = require('./bilingual-concepts');
+const { readTerms } = require('./same-terms');
 const { cvLabels } = require('./cv-labels');
+const { countryName } = require('../discovery/places');
 
 let ATS_PROFILES_CACHE = null;
 
@@ -36,85 +38,16 @@ function getAtsProfile(vendorId) {
   return (table.profiles || []).find(p => p.id === id) || null;
 }
 
-const KEEP_SHORT_TECH = new Set([
-  'aws', 'gcp', 'sql', 'llm', 'rag', 'sre', 'go', 'c#', 'c++', '.net', 'ai', 'ml',
-  'qa', 'ui', 'ux', 'k8s', 'ci', 'cd', 'api', 'iam', 'sso', 'tls', 'dns', 'sap', 'erp',
-  'pmo', 'kpi', 'okr', 'p&l', 'roi', 'ifrs', 'gaap', 'sox', 'ehr', 'emr', 'jci'
-]);
-
-const JD_BOILERPLATE_STOP = new Set([
-  'with', 'that', 'this', 'from', 'have', 'will', 'your', 'about', 'into', 'over',
-  'more', 'than', 'team', 'role', 'work', 'must', 'been', 'were', 'they', 'them',
-  'also', 'such', 'both', 'good', 'high', 'plus', 'years', 'experience', 'strong',
-  'skills', 'required', 'preferred', 'ability', 'happy', 'customers', 'company',
-  'founded', 'leading', 'global', 'world', 'mission', 'vision', 'benefits', 'equal',
-  'opportunity', 'employer', 'join', 'looking', 'seeking', 'ideal', 'candidate',
-  'who', 'are', 'our', 'you', 'the', 'and', 'for', 'not', 'but', 'all', 'can', 'has',
-  'سنوات', 'خبرة', 'العمل', 'وظيفة', 'مطلوب', 'القدرة', 'فريق', 'شركة', 'ضمن', 'على', 'من', 'في', 'إلى', 'مع'
-]);
-
-const MUST_HEADER_RE = /(?:^|[\s.,;:!?()\-*•])(?:requirements|required|must[- ]?have|minimum\s+qualifications|essential|what\s+you(?:'ll|\s+will)\s+bring|متطلبات|المتطلبات|يشترط|إلزامي)(?=$|[\s.,;:!?()\-*•])/i;
-const PREF_HEADER_RE = /(?:^|[\s.,;:!?()\-*•])(?:preferred|nice[- ]?to[- ]?have|bonus|plus|desired|يفضل|ميزة\s+إضافية)(?=$|[\s.,;:!?()\-*•])/i;
-const ABOUT_HEADER_RE = /(?:^|[\s.,;:!?()\-*•])(?:about\s+us|who\s+we\s+are|our\s+company|benefits|equal\s+opportunity|نبذة\s+عن|المزايا)(?=$|[\s.,;:!?()\-*•])/i;
-
 /**
- * Extracts weighted requirement terms and multi-word phrases across the ENTIRE JD
- * (never truncating to the first 20 tokens!). Prioritizes requirement sections over
- * company blurbs and distinguishes mustHave (weight 2) vs preferred (weight 1).
+ * What the whole advert asks for by name, by the finder of the answer table, as weighted terms:
+ * a requirement counts 2, a duty 1.2, a wish 1. Benefits and the company's story are not read.
  */
 function extractJdRequirements(jdText = '') {
-  const raw = String(jdText || '').replace(/\r\n/g, '\n');
-  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
-  let section = 'general';
-  const reqMap = new Map();
-
-  const addTerm = (term, priority) => {
-    const clean = String(term || '').trim().replace(/^[.,;:!?()[\]{}]+|[.,;:!?()[\]{}]+$/g, '');
-    if (!clean) return;
-    const low = clean.toLowerCase();
-    if (JD_BOILERPLATE_STOP.has(low)) return;
-    if (!KEEP_SHORT_TECH.has(low) && !/[\u0600-\u06FF]/.test(low) && low.length < 3) return;
-    if (/[\u0600-\u06FF]/.test(low) && low.length < 3) return;
-    const existing = reqMap.get(low);
-    const weight = priority === 'must' ? 2 : (priority === 'preferred' ? 1 : 1.2);
-    if (!existing || weight > existing.weight) {
-      reqMap.set(low, { term: clean, key: low, priority, weight });
-    }
-  };
-
-  for (const line of lines) {
-    const words = line.split(/\s+/).filter(Boolean).length;
-    const strippedLine = line.replace(/[:.\-–—•*]+/g, ' ').trim();
-    const onlyHeaderWord = strippedLine.split(/\s+/).filter(Boolean).every(w => /^(?:requirements|required|must|have|minimum|qualifications|essential|preferred|nice|to|bonus|plus|desired|about|us|who|we|are|our|company|benefits|equal|opportunity|متطلبات|المتطلبات|يشترط|إلزامي|يفضل|ميزة|إضافية|نبذة|عن|المزايا)$/i.test(w));
-    const isBareHeader = line.length < 64 && words <= 4 && onlyHeaderWord && !/[.,;]\s*\S/.test(line) && !/:\s*\S/.test(line);
-    if (isBareHeader) {
-      if (ABOUT_HEADER_RE.test(line)) { section = 'about'; continue; }
-      if (PREF_HEADER_RE.test(line)) { section = 'preferred'; continue; }
-      if (MUST_HEADER_RE.test(line)) { section = 'must'; continue; }
-    }
-    if (section === 'about') continue;
-    const priority = section === 'preferred' || PREF_HEADER_RE.test(line)
-      ? 'preferred'
-      : (section === 'must' || MUST_HEADER_RE.test(line) ? 'must' : 'general');
-
-    // Keep well-known multi-word technical/executive phrases intact
-    for (const phraseMatch of line.matchAll(/\b(?:distributed\s+systems|machine\s+learning|supply\s+chain|product\s+management|project\s+management|financial\s+modeling|vision\s+2030|cloud\s+architecture|ci\/cd|power\s+bi|six\s+sigma|p&l\s+ownership|stakeholder\s+management|change\s+management|software\s+architecture)\b/gi)) {
-      addTerm(phraseMatch[0], priority);
-    }
-    // Extract individual terms including Arabic, acronyms, and tech tokens
-    for (const tok of line.split(/[^a-zA-Z0-9\u0600-\u06FF+#./&-]+/)) {
-      const clean = tok.replace(/^[.,;:!?()[\]{}]+|[.,;:!?()[\]{}]+$/g, '');
-      const low = clean.toLowerCase();
-      if (KEEP_SHORT_TECH.has(low) || /[A-Z]{2,}/.test(clean) || (low.length >= 4 && !JD_BOILERPLATE_STOP.has(low))) {
-        addTerm(clean, priority);
-      }
-    }
-  }
-
-  // Sort must-have first, then general, then preferred (keep up to 60 meaningful requirements)
-  return [...reqMap.values()]
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, 60);
+  const { advertTerms } = require('./answer-table');
+  const weight = { must: 2, plus: 1 };
+  return advertTerms(jdText).slice(0, 60)
+    .map(t => ({ term: t.term, key: t.term.toLowerCase(), priority: t.ask === 'plus' ? 'preferred' : t.ask === 'must' ? 'must' : 'general', weight: weight[t.ask] || 1.2 }))
+    .sort((a, b) => b.weight - a.weight);
 }
 
 /**
@@ -140,6 +73,7 @@ function scoreRequirementCoverage(verifiedText, jdText, options = {}) {
   const stuffedTerms = [];
   let earnedWeight = 0;
   let totalWeight = 0;
+  const read = readTerms(pool);
   const maxMentions = Number(options.stuffingThreshold || 6);
 
   const countOccurrences = (text, term) => {
@@ -152,7 +86,7 @@ function scoreRequirementCoverage(verifiedText, jdText, options = {}) {
   for (const r of reqs) {
     totalWeight += r.weight;
     const occ = countOccurrences(pool, r.term);
-    const hit = occ > 0 || matchesBilingualTerm(pool, r.term);
+    const hit = occ > 0 || matchesBilingualTerm(pool, r.term) || Boolean(read.shows(r.term));
     if (hit) {
       matched.push(r.term);
       earnedWeight += r.weight; // Credit ONCE per requirement (zero bonus for repetition)
@@ -639,9 +573,9 @@ async function runAtsRoundTrip(filePathOrBuffer, expectedDoc, options = {}) {
     } else {
       // Explicit basic fallback label when Turbo pdfjs-dist is not installed
       extraction = 'basic';
-      const { inspectAtsTextLayer } = require('./doc-generator');
+      const { inspectAtsTextLayer, normalizePdfTextLinear } = require('./doc-generator');
       const basic = inspectAtsTextLayer(buf, [], { format: 'pdf' });
-      extractedText = basic.normalizedText || basic.text || '';
+      extractedText = String(basic.text || '').split('\n').map(normalizePdfTextLinear).filter(Boolean).join('\n');
     }
   } else if (fmt === 'docx') {
     extraction = 'ooxml';
@@ -887,7 +821,108 @@ async function runAtsRoundTrip(filePathOrBuffer, expectedDoc, options = {}) {
   };
 }
 
+/** Each employer after the one before, with its title and start close by; spaces inside words do not matter. */
+function jobsInOrder(text, experience) {
+  const squeeze = v => normalizeForRecall(v).replace(/\s+/g, '');
+  const hay = squeeze(text);
+  let at = 0;
+  for (const e of experience) {
+    const name = squeeze(e.employer);
+    const found = name ? hay.indexOf(name, at) : at;
+    if (found < 0) return false;
+    const near = hay.slice(Math.max(0, found - 160), found + name.length + 160);
+    if (![e.title, e.startDate].filter(Boolean).every(v => near.includes(squeeze(v)))) return false;
+    at = found + name.length;
+  }
+  return true;
+}
+
+const headingName = { summary: 'summary', experience: 'experience', education: 'education', certifications: 'certificates', skills: 'skills' };
+const MONTH_OR_YEAR_RE = /(?:19|20)\d\d/;
+
+/**
+ * Reads a finished CV back the way an applicant system does, and says what it finds: name, contact, headings,
+ * each job with employer, title and dates, and which of the advert's own terms stand in the file.
+ * It gives no score: a number would hide what matters.
+ *
+ * @param {string} file path of a PDF, Word, HTML or text file
+ * @param {{expected?: Object, job?: {title?: string, company?: string, location?: string, description?: string}, dossier?: Object, keywords?: string[]}} [about]
+ *   `expected` is the CV as it was written ({candidate, experience}); without it the profile's jobs are looked for
+ */
+async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keywords } = {}) {
+  const { advertTerms, textLines, findIn, scriptOf, canCompare } = require('./answer-table');
+  const { chooseFormat } = require('./cv-format');
+  const { sectionOfHeading } = require('./cv-labels');
+  const doc = expected || { candidate: dossier.candidate || {}, employers: [] };
+  const back = await runAtsRoundTrip(file, doc);
+  const text = back.extractedText || '';
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const out = { file: path.basename(String(file)), format: back.format, canBeRead: back.readable && normalizeForRecall(text).length > 80 };
+  const problems = [];
+  if (!out.canBeRead) {
+    return { ...out, problems: [back.format === 'pdf' ? 'No text can be read from this file: it is a picture, or its letters are locked. Send the Word file, or print the PDF again from it.' : 'No text can be read from this file.'] };
+  }
+  const isArabic = scriptOf(textLines(text)) === 'ar';
+  const wrongOrder = 'For an online form send the Word file: some systems read the letters of an Arabic PDF in the wrong order.';
+
+  // 1. The header.
+  const contact = (doc.candidate && doc.candidate.contact) || doc.candidate || {};
+  const name = String((doc.candidate || {}).name || '').trim();
+  const isNamed = name ? back.fields.name.recall === 1 : null;
+  const email = (text.replace(/\s*@\s*/g, '@').match(/[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{2,63}){1,4}/) || [''])[0];
+  const phone = (text.match(/\+?\d[\d\s().-]{7,18}\d/) || [''])[0].trim();
+  const at = name ? lines.findIndex(l => normalizeForRecall(l).includes(normalizeForRecall(name))) : 0;
+  if (isNamed === false) problems.push(`The name "${name}" is not found in the text.`);
+  else if (at > 0) problems.push(`The name is not the first thing in the text; "${lines[0].slice(0, 50)}" comes before it.`);
+  if (!email) problems.push(contact.email ? 'The email address cannot be read.' : 'There is no email address.');
+  if (!phone) problems.push(contact.phone ? 'The phone number cannot be read.' : 'There is no phone number.');
+
+  // 2. The headings an applicant system sorts by.
+  const headings = [...new Set(lines.filter(l => l.length < 60).map(l => sectionOfHeading(l.replace(/[:：]$/, '')) || (/^(?:work |professional |employment )?(?:experience|history)$/i.test(l) ? 'experience' : /^licences? and certifications?$/i.test(l) ? 'certifications' : /^(?:summary|profile|about me)$/i.test(l) ? 'summary' : null)).filter(Boolean))].map(h => headingName[h] || h);
+  // A program that cannot find one Arabic heading reads the letters in the order they are drawn.
+  if (back.format === 'pdf' && !headings.length && /[\u0600-\u06FF]/.test(text) && (isArabic || doc.language === 'ar')) {
+    return { ...out, canBeRead: false, problems: ['The Arabic letters of this PDF come out in the order they are drawn, not read. People see it right; a program may not.'], advice: wrongOrder };
+  }
+  for (const need of ['experience', 'education']) if (!headings.includes(need)) problems.push(`No heading for ${need} that an applicant system knows.`);
+
+  // 3. Each job with employer, title and dates.
+  const jobs = (Array.isArray(doc.experience) ? doc.experience : []).map(e => {
+    const missing = ['employer', 'title', 'startDate', 'endDate'].filter(k => e[k] && !checkFieldRecall(text, [e[k]]).matched.length);
+    return { job: [...new Set([e.title, e.employer].filter(Boolean))].join(', '), ...(missing.length ? { notFound: missing.map(k => ({ startDate: 'start', endDate: 'end' }[k] || k)) } : {}) };
+  });
+  const broken = jobs.filter(j => j.notFound);
+  for (const j of broken) problems.push(`${j.job}: ${j.notFound.join(', ')} not found in the text.`);
+  const isInOrder = back.readingOrderOk || jobsInOrder(text, doc.experience || []);
+  if (jobs.length && !broken.length && !isInOrder) problems.push('The jobs are all there, but title, employer and dates do not stand together in the order they are read.');
+  const dated = jobs.length || lines.filter(l => l.length < 140 && MONTH_OR_YEAR_RE.test(l) && /[–-]|present|حتى/i.test(l)).length;
+
+  // 4. The advert's own terms, by the finder of the answer table.
+  const read = textLines(text);
+  const script = scriptOf(read);
+  const asked = Array.isArray(keywords) && keywords.length ? keywords.map(k => ({ term: String(k), ask: 'must', isStrong: true })) : advertTerms(job.description, job).filter(t => t.isStrong);
+  const terms = { inFile: [], notInFile: [], notCompared: [] };
+  for (const t of asked) {
+    const hit = findIn(read, t.term, t.isStrong);
+    if (hit) terms.inFile.push(hit.exact ? t.term : `${t.term} (as ${hit.word})`);
+    else if (!canCompare(t.term, t.isStrong, script)) terms.notCompared.push(t.term);
+    else terms.notInFile.push(t.ask === 'plus' ? `${t.term} (only a plus)` : t.term);
+  }
+
+  // 5. Length, by the country of the job and the person's own career.
+  const pages = back.pageCount || (back.format === 'pdf' ? (fs.readFileSync(file).toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length : 0) || null;
+  const format = chooseFormat(expected && expected.experience ? { ...dossier, ...expected, experience: expected.experience } : dossier, job, { language: isArabic ? 'ar' : 'en' });
+  const { min, max } = format.pages;
+  const usual = max === null ? 'as many pages as the record needs' : min === max ? `${max} page${max > 1 ? 's' : ''}` : `${min} to ${max} pages`;
+  const length = `${pages ? `${pages} page${pages > 1 ? 's' : ''}; ` : ''}${usual} ${max === 1 || max === null ? 'is' : 'are'} usual for this career${format.country ? ` in ${countryName(format.country)}` : ''}.`;
+  return {
+    ...out, ...(pages ? { pages } : {}), name: isNamed !== false, email: Boolean(email), phone: Boolean(phone), headings, jobs: jobs.length ? jobs : `${dated} dated lines`, inOrder: jobs.length ? isInOrder : null, problems,
+    ...(asked.length ? { terms: Object.fromEntries(Object.entries(terms).filter(([, v]) => v.length)) } : {}), length,
+    ...(back.format === 'pdf' && isArabic ? { advice: wrongOrder } : {})
+  };
+}
+
 module.exports = {
+  checkCvFile,
   loadAtsProfiles,
   getAtsProfile,
   extractJdRequirements,

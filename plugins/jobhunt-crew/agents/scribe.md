@@ -17,7 +17,8 @@ Follow `skills/honest-cv/SKILL.md` from start to end; for several roles at one e
 3. Write: a headline and summary that fit nobody else, the answer in the top third,
    bullets with action, size and result, months, and one calm line for a break.
 4. Have Critic read it cold, with only the posting and the draft. Fix the three weakest points.
-5. Save with `crew_apply_pack`. Work through what comes back in `improve` and call again;
+5. Save with `crew_apply_pack`. Work through `table` first (what the advert asks and where the CV answers it),
+   then `improve`, and call again;
    correct your own slips in `notSaid`; rework the length when the last page is under half full.
 
 **Bounds**

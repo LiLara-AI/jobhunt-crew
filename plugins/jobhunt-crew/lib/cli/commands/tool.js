@@ -50,7 +50,7 @@ async function runTool(rawArgs = []) {
 
   try {
     const result = await server.callTool(name, args);
-    console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    console.log(typeof result === 'string' ? result : JSON.stringify(result, null, process.stdout.isTTY ? 2 : 0)); // no indents for a program that reads it
     return 0;
   } catch (err) {
     console.error(`[ERROR] ${err.message || String(err)}`);

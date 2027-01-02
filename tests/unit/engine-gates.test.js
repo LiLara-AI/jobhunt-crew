@@ -38,7 +38,7 @@ test('apply pack always writes the files as drafted, names what the profile does
   const { ws, server } = await workspace();
   try {
     // Nothing drafted and nothing reviewed: a plain CV from the profile still arrives.
-    const plain = await server.callTool('crew_apply_pack', { job_id: 'job_1' });
+    const plain = await server.callTool('crew_apply_pack', { job_id: 'job_1', details: true }); // full paths only on request
     assert.equal(plain.status, 'ready');
     assert.ok(plain.messages.some(m => /not tailored/.test(m)));
     for (const name of ['CV.docx', 'CV.pdf', 'notes.md']) assert.ok(fs.statSync(plain.files[name]).size > 0, name);
@@ -46,7 +46,7 @@ test('apply pack always writes the files as drafted, names what the profile does
     // Details the profile does not hold are named for the assistant; the text stays as written.
     assert.equal((await server.callTool('crew_verify_draft', { draft_path: BAD, job_id: 'job_1' })).passed, false);
     const letterText = `Dear hiring team,\n\n${GOOD}\n\n${BAD}`;
-    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: letterText });
+    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', claims_used: ['C-01'], cover_letter_text: letterText, details: true });
     assert.equal(pack.status, 'ready');
     assert.deepEqual(pack.fixes, []);
     assert.ok(pack.notSaid.length > 0 && pack.notSaid.every(f => f.where === 'letter' && f.words && f.fix));
@@ -60,7 +60,7 @@ test('apply pack always writes the files as drafted, names what the profile does
 
     // A letter the user changed by hand is kept beside the new one.
     fs.writeFileSync(letter, 'edited by hand');
-    const again = await server.callTool('crew_apply_pack', { job_id: 'job_1', cover_letter_text: 'Dear team,\n\nA newer letter.' });
+    const again = await server.callTool('crew_apply_pack', { job_id: 'job_1', cover_letter_text: 'Dear team,\n\nA newer letter.', details: true });
     assert.equal(fs.readFileSync(path.join(again.dir, 'Letter (your version 1).docx'), 'utf8'), 'edited by hand');
     assert.match(extractDocxOoxmlText(fs.readFileSync(again.files['Letter.docx'])), /A newer letter/);
     assert.equal(again.status, 'ready');
@@ -148,7 +148,7 @@ test('a review that asks for changes is advice: the pack is delivered', async ()
   try {
     await server.callTool('crew_verify_draft', { draft_path: GOOD, job_id: 'job_1' });
     await server.callTool('crew_review_record', { job_id: 'job_1', verdict: 'REQUEST_CHANGES', overall_score: 2.1 });
-    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1' });
+    const pack = await server.callTool('crew_apply_pack', { job_id: 'job_1', details: true });
     assert.equal(pack.status, 'ready');
     assert.doesNotMatch(fs.readFileSync(pack.files['notes.md'], 'utf8'), /REQUEST_CHANGES|blocked|NOT RUN|\[C-\d+\]/);
   } finally {

@@ -326,23 +326,6 @@ const HIRING_MANAGER_WEIGHT = 0.6;
 const MAX_REVISION_LOOPS = 2;
 const { detectRoleFamily } = require('./role-playbooks');
 
-// Filler words in job descriptions that say nothing about fit.
-const JD_STOPWORDS = new Set([
-  'with', 'that', 'this', 'from', 'have', 'will', 'your', 'their', 'they', 'them', 'what', 'when',
-  'where', 'which', 'would', 'should', 'must', 'into', 'over', 'such', 'than', 'then', 'also', 'able',
-  'both', 'each', 'more', 'most', 'other', 'some', 'were', 'been', 'being', 'about', 'across',
-  'including', 'looking', 'seeking', 'strong', 'role', 'work', 'working', 'year', 'years',
-  'experience', 'experienced', 'required', 'requirements', 'preferred', 'plus', 'ideal', 'candidate',
-  'within', 'ability', 'proven', 'excellent', 'knowledge', 'understanding', 'responsibilities',
-  'using', 'well', 'good', 'least', 'minimum', 'join', 'help', 'need', 'needs'
-]);
-
-const AR_STOPWORDS = new Set([
-  'في', 'من', 'على', 'إلى', 'الى', 'عن', 'مع', 'هذا', 'هذه', 'ذلك', 'تلك', 'الذي', 'التي',
-  'الذين', 'أن', 'ان', 'إن', 'أو', 'او', 'كما', 'بين', 'خلال', 'حول', 'عند', 'بعد', 'قبل',
-  'أكثر', 'لدى', 'يكون', 'تكون', 'العمل', 'وظيفة', 'دور', 'خبرة', 'سنوات', 'مطلوب', 'القدرة'
-]);
-
 const ACTION_VERBS = ['architected', 'reduced', 'engineered', 'led', 'maintained', 'cut', 'guided', 'built', 'optimized', 'developed', 'managed', 'mentored', 'delivered', 'launched', 'improved', 'increased', 'negotiated', 'owned', 'directed', 'designed'];
 const ACTION_VERB_PATTERN = new RegExp(`\\b(?:${ACTION_VERBS.join('|')})\\b`, 'g');
 const AR_ACTION_VERB_PATTERN = /(?:^|[\s،,.])(?:قاد|طوّر|طور|صمّم|صمم|بنى|أدار|ادار|قلّص|قلص|حسّن|حسن|أنشأ|انشأ|أطلق|اطلق|نفّذ|نفذ|درّب|درب|رفع|خفض|أسّس|اسس)(?=$|[\s،,.])/gu;
@@ -368,7 +351,7 @@ class DualPersonaEvaluator {
     const draft = reviewPayload.draft || {};
     const mode = reviewPayload.mode || 'standard';
     const text = draft.content || '';
-    const jdText = `${jd.title || ''} ${jd.requirementsText || ''}`.trim();
+    const jdText = `${jd.title || ''}\n${jd.requirementsText || ''}`.trim();
 
     // 1. Recruiter Evaluation
     const recruiter = DualPersonaEvaluator.evaluateRecruiter(text, jdText, draft.documentType);
@@ -421,37 +404,27 @@ class DualPersonaEvaluator {
   }
 
   /**
-   * Distinct job keywords: words longer than 3 letters that are not filler,
-   * plus short upper-case acronyms (AWS, SQL, PMP).
+   * What the posting asks for by name, and which of it the draft shows: the same finder as the answer table.
+   * Terms that cannot be compared across two languages are left out.
    */
-  static extractJobKeywords(jdText) {
-    const keywords = new Set();
-    for (const raw of String(jdText || '').split(/[^\p{L}\p{N}+#.]+/u)) {
-      if (!raw) continue;
-      const word = raw.toLowerCase();
-      const isArabic = /[\u0600-\u06FF]/.test(word);
-      if (isArabic) {
-        if (word.length >= 3 && !AR_STOPWORDS.has(word)) keywords.add(word);
-      } else if ((word.length > 3 && !JD_STOPWORDS.has(word)) || /^[A-Z][A-Z0-9]{1,2}$/.test(raw)) {
-        keywords.add(word);
-      }
-    }
-    return [...keywords];
+  static matchJobKeywords(draftText, jdText) {
+    const { advertTerms, textLines, findIn, scriptOf, canCompare } = require('./answer-table');
+    const read = textLines(draftText);
+    const script = scriptOf(read);
+    const terms = advertTerms(jdText).filter(t => canCompare(t.term, t.isStrong, script));
+    const isShown = t => Boolean(findIn(read, t.term, t.isStrong));
+    const name = t => t.term.toLowerCase();
+    return { keywords: terms.map(name), matched: terms.filter(isShown).map(name), missing: terms.filter(t => !isShown(t)).map(name) };
   }
 
   static evaluateRecruiter(draftText, jdText, documentType = 'cv') {
     const draftLower = draftText.toLowerCase();
-    const draftWords = new Set(draftLower.split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean));
     const strengths = [];
     const improvements = [];
     const wordCount = draftText.split(/\s+/).filter(Boolean).length;
     if (wordCount === 0) improvements.push('The draft is empty');
 
-    // ATS keywords: long words may match inside a longer form ("architect" in
-    // "architected"); short acronyms must match as whole words.
-    const keywords = DualPersonaEvaluator.extractJobKeywords(jdText);
-    const matched = keywords.filter(k => (k.length > 3 ? draftLower.includes(k) : draftWords.has(k)));
-    const missing = keywords.filter(k => !matched.includes(k));
+    const { keywords, matched, missing } = DualPersonaEvaluator.matchJobKeywords(draftText, jdText);
     const keywordDensity = keywords.length > 0 ? scaleScore(matched.length / keywords.length, 0.6) : 1.0;
     if (keywords.length === 0) {
       improvements.push('No job requirements were supplied, so fit to the vacancy cannot be assessed — provide the job description');
@@ -509,9 +482,7 @@ class DualPersonaEvaluator {
     // Technical/domain depth calibrated to the actual JD role family (never hardcoded backend-only)
     const rolePlaybook = detectRoleFamily(reqText);
     const depthHits = countHits(rolePlaybook.depthPatterns);
-    const jdKeywords = DualPersonaEvaluator.extractJobKeywords(reqText);
-    const draftTokens = new Set(draftLower.split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean));
-    const reqMatched = jdKeywords.filter(k => (k.length > 3 ? draftLower.includes(k) : draftTokens.has(k)));
+    const { keywords: jdKeywords, matched: reqMatched } = DualPersonaEvaluator.matchJobKeywords(draftText, reqText);
     const reqRatio = jdKeywords.length > 0 ? reqMatched.length / jdKeywords.length : 0;
     const rawDepthScore = scaleScore(depthHits, 4);
     const reqAlignScore = jdKeywords.length > 0 ? scaleScore(reqRatio, 0.55) : rawDepthScore;

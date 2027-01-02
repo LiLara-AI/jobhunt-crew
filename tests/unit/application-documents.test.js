@@ -66,7 +66,7 @@ const EXPECTED_ORDER = [
   'Professional Summary', 'Experience',
   'Apex Cloud Technologies', '2022 - Present', '12,000 requests per second', 'Mentored 6 junior',
   'Oasis Digital Commerce', '2018 - 2022', 'expenditures by 28%',
-  'Education', 'B.Sc. Computer Science, Example University (2015)',
+  'Education', 'B.Sc. Computer Science', 'Example University (2015)',
   'Certifications', 'AWS Certified Solutions Architect, Amazon Web Services (2023)',
   'Skills', 'PostgreSQL'
 ];
@@ -170,10 +170,10 @@ test('apply pack writes the CV files it lists and never cites a missing one', ()
 test('screening answers and pre-fill plan come from the dossier, not a software template', () => {
   const job = { id: 'job_1', company: 'Acme Health', title: 'Head Nurse', url: 'https://boards.greenhouse.io/acme-health/jobs/1' };
   const answers = ApplyPackGenerator.generateScreeningAnswers(nurse(), job);
-  assert.doesNotMatch(answers.customMotivation, /distributed systems|architecture/i);
-  assert.match(answers.customMotivation, /Head Nurse role at Acme Health.*Charge Nurse.*intensive care experience\. .*Led a 12-bed/);
-  assert.ok(!answers.customMotivation.includes('medication errors'), 'unverified claims are not quoted');
-  assert.equal(answers.noticePeriod, '60 Days');
+  // No pasted-together motivation any more: the letter is written for the job.
+  assert.equal(answers.customMotivation, undefined);
+  assert.doesNotMatch(JSON.stringify(answers), /distributed systems|architecture|medication errors/i);
+  assert.equal(answers.noticePeriod, '60 days');
   assert.equal(ApplyPackGenerator.generateScreeningAnswers({ candidate: {} }, job).noticePeriod, '', 'no invented notice period');
 
   // mandatory_only: the salary input is skipped, never filled with instructions.

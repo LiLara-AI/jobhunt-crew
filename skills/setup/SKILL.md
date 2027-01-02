@@ -18,17 +18,39 @@ studies, certificates, languages. Copy numbers and names exactly. Nothing is too
 
 Whatever the CV or the user says is true. Do not read facts back to be approved.
 
-## 2. Ask once, five things at most
+## 2. Ask once
 
-One friendly message. Skip whatever the CV or the chat already answered; if nothing is missing, ask
+One friendly message, five things at most. Skip whatever the CV or the chat already answered; if nothing is missing, ask
 nothing. Say they can skip any of it.
 
 1. What work do you want? Offer two or three titles that fit their CV.
 2. Where: which cities or countries, and is remote or hybrid fine?
 3. The least pay you would accept (optional, stays on your computer).
 4. Your nationality, and where you may already work or need a visa (many adverts, above all in the Gulf,
-   take certain nationalities only). Notice period, if any.
+   take certain nationalities only). Notice period, if any, and whether they would move.
 5. Anything you refuse: companies, fields, shifts, travel.
+
+**No CV, or one with titles only?** Then there is nothing to write from yet, and five questions are too few. Ask for the
+jobs first (where, as what, from when to when), then for each of the last two or three jobs the line of its trade from
+this table, and for studies, certificates and languages. Two or three short messages are fine; take "roughly".
+
+### What each trade is judged by
+
+| Trade | Ask for |
+|---|---|
+| Hotel, front desk | rooms and stars, check-ins a shift, system used, cash handled, nights alone |
+| Restaurant, kitchen | covers or tables a shift, station, team, orders and stock, hygiene certificate |
+| Shop, sales | sales or target a month and how often met, customers a day, size of the shop, till and stock |
+| Call center, support | calls or chats a day, handling time, satisfaction score, system, team size if they lead |
+| Software, data | what it does and for how many, traffic or volume, speed before and after, what they built alone, on-call |
+| Accounting, finance | days to close, companies and branches, invoices a month, audit adjustments, system, returns they file, team size and since when |
+| Nursing, care | beds or patients a shift, ward, licence and until when, procedures, staff led |
+| Trades, maintenance | kind and number of machines or sites, faults a week, licences, what broke less after them |
+| Driving, warehouse | vehicle class, kilometres or drops a day, orders or pallets a shift, accidents, system |
+| Teaching | ages and class size, subjects, results or progress, what they made for the school |
+| Office, HR | people or managers served, hires or files a month, system, what became faster |
+| Projects, construction | value and size of the project, people and contractors, on time or not, their part |
+| Leading anything | people, sites, budget, what it was like before and after, since when |
 
 In the same message, mention what looks odd in the CV once, in a line, as a statement and not a sixth
 question: a missing date, a gap, two jobs that overlap. They may explain it or not.
@@ -57,6 +79,7 @@ folder yourself, in this shape. Text in
   "candidate": {
     "name": "", "email": "", "phone": "", "location": "",
     "currentTitle": "", "summary": "",
+    "linkedin": "", "github": "", "website": "", "links": [ { "label": "", "url": "" } ],
     "nationality": "", "workAuthorization": "<in their words>", "noticePeriodDays": "<number, only if they said it>"
   },
   "employers": [
@@ -68,23 +91,29 @@ folder yourself, in this shape. Text in
     { "id": "C-01", "employerId": "emp_01", "category": "general", "text": "<one thing they did, as written>",
       "metrics": ["<each number with its unit>"], "tools": [], "status": "VERIFIED" }
   ],
-  "degrees": [ { "degree": "", "institution": "", "year": "<number>" } ],
+  "projects": [ { "name": "", "text": "<what it is, for whom, what came of it>", "link": "", "year": "<number>" } ],
+  "degrees": [ { "degree": "", "field": "", "institution": "", "startYear": "<number>", "year": "<number>", "grade": "", "thesis": "" } ],
   "certifications": [ { "name": "", "issuer": "", "year": "<number>" } ],
   "skills": { "general": [] },
   "preferences": {
     "titles": [], "countries": ["<two-letter code>"], "cities": [], "workModes": ["<remote | hybrid | onsite>"],
     "fields": [], "refuses": [],
     "salaryFloors": [ { "amount": "<number>", "currency": "", "period": "<month | year>", "place": "" } ],
-    "noticePeriod": "", "workRights": [ { "country": "<two-letter code>", "status": "" } ],
-    "languages": [ { "name": "", "level": "" } ]
-  }
+    "noticePeriod": "<their words>", "relocation": "<their words>", "workRights": [ { "country": "<two-letter code>", "status": "" } ],
+    "languages": [ { "name": "", "level": "<their words, or A1 to C2>" } ]
+  },
+  "facts": [ "<anything else they said that a CV, a letter or a form may need>" ]
 }
 ```
 
 - `startDate` and `endDate` are `YYYY-MM`. Use `YYYY` when only the year is known. The current job has
   `isCurrent: true` and no `endDate`. A missing date stays missing.
-- Two roles at one employer are two entries. Every claim names the `id` of the job it belongs to. Work
-  done outside a job (volunteering, freelance, a course project) gets an entry of its own.
+- Two roles at one employer are two entries. When they did not say which duty belongs to which, save the duties under
+  the later role; the CV may show both as one job with the promotion named.
+- Informal work (a family shop, helping an uncle, no contract) is a job like any other: say it in the title only if they
+  do, and never ask for papers.
+- Every claim names the `id` of the job it belongs to. Volunteering and freelance work get an entry of their own; something they
+  made without an employer goes in `projects`.
 - One claim for each thing they did, with all its numbers in `metrics`. `status` is always
   `VERIFIED`. The ids are for the engine only.
 - A gap is three months or more between jobs. Save it even with no explanation.

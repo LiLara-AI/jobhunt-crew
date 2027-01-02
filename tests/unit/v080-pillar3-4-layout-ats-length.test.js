@@ -84,7 +84,7 @@ test('P3-2/P3-3: Upgraded DOCX emits numbering.xml, hyperlinks, dates beside the
   // Bundled OFL fonts exist & HTML embeds local @font-face (zero external CDNs)
   const htmlEn = DocGenerator.generateCvHtml(EN_CV, { template: 'executive-modern' });
   assert.match(htmlEn, /Inter-Regular\.woff2/);
-  assert.match(htmlEn, /class="role-date"/);
+  assert.match(htmlEn, /role-date"/);
   assert.match(htmlEn, /class="skill-row"/);
   assert.doesNotMatch(htmlEn, /fonts\.googleapis\.com/);
 

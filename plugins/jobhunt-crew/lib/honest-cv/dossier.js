@@ -264,6 +264,9 @@ function splitHeldList(text, separator) {
   return { label: label ? label[1] : '', items };
 }
 
+/** Fields that are saved as they were given. */
+const kept = (from, keys) => Object.fromEntries(keys.filter(k => from[k] !== undefined && from[k] !== null).map(k => [k, from[k]]));
+
 class CareerDossier {
   /**
    * @param {Object} data Raw dossier data object
@@ -286,6 +289,7 @@ class CareerDossier {
       noticePeriodDays: Number.isFinite(cand.noticePeriodDays) ? cand.noticePeriodDays : null,
       currentTitle: cand.currentTitle || '',
       summary: cand.summary || '',
+      ...kept(cand, ['linkedin', 'github', 'website', 'portfolio', 'links', 'nationality', 'relocationPreference', 'relocationPreferenceStatus']),
       ...(cand.nameStatus !== undefined ? { nameStatus: cand.nameStatus === null ? '' : String(cand.nameStatus) } : {}),
       ...(cand.headlineStatus !== undefined ? { headlineStatus: cand.headlineStatus === null ? '' : String(cand.headlineStatus) } : {}),
       ...(cand.labelStatus !== undefined ? { labelStatus: cand.labelStatus === null ? '' : String(cand.labelStatus) } : {}),
@@ -320,6 +324,7 @@ class CareerDossier {
         disclosurePolicy: 'mandatory_only'
       }
     };
+    Object.assign(this, kept(raw, ['projects', 'facts']));
     if (raw.pendingFacts && typeof raw.pendingFacts === 'object') {
       this.pendingFacts = raw.pendingFacts;
     }
@@ -393,6 +398,7 @@ class CareerDossier {
         ...(d.endDate ? { endDate: String(d.endDate) } : {}),
         ...(d.date ? { date: String(d.date) } : {}),
         thesis: d.thesis ? String(d.thesis) : undefined,
+        ...kept(d, ['field', 'grade', 'note']),
         ...(d.status !== undefined ? { status: degHasConfirm && String(d.status).trim().toUpperCase() === 'VERIFIED' ? 'CONFIRM' : (d.status === null ? '' : String(d.status)) } : (degHasConfirm ? { status: 'CONFIRM' } : {})),
         ...(d.pendingConfirmation === true || degHasConfirm ? { pendingConfirmation: true } : {})
       };
@@ -763,6 +769,7 @@ class CareerDossier {
       preferences: this.preferences,
       ...(this.gaps ? { gaps: this.gaps } : {}),
       ...(this.languages ? { languages: this.languages } : {}),
+      ...kept(this, ['projects', 'facts']),
       claimVerificationAppendix: this.claimVerificationAppendix
     };
     return pretty ? JSON.stringify(obj, null, 2) : JSON.stringify(obj);

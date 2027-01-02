@@ -84,8 +84,8 @@ Every `crew_*` tool runs the same way over MCP or from the shell:
 node "<plugin root>/bin/crew.js" tool <crew_tool_name> --workspace "<folder>" --args-file <file.json>
 ```
 
-- Files made for a job go in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`, `Letter.docx` and
-  `notes.md`.
+- Files made for a job go in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`, `Letter.pdf`,
+  `Letter.docx` and `notes.md`, with `-ar` and the like in the name for a second language.
 - `crew tool list` prints all tools and arguments. `--profile compact` on `crew-mcp.js` gives 12
   grouped tools instead of the full list.
 - `.crew/ledger.jsonl` is the append-only record and `.crew/snapshot.json` is built from it. Change
