@@ -80,8 +80,9 @@ Accept no terms, and press nothing but search, page buttons, "show more" and a j
 
 ## Save, then read the closest
 
-1. Save all pages of a board in one call. When you write the file, leave out cards that are plainly other work (a
-   barista for an accountant), and copy the others as they came. Rows are merged with what is known, so the same job from three boards is
+1. Save all pages of a board in one call. Copy the cards as they came; you may leave out the ones that are
+   plainly other work. `others` in the script's answer are the page's remaining titles: look them over, and take one in
+   by hand if it fits after all. Rows are merged with what is known, so the same job from three boards is
    one job. `setAside` names what was left out and why.
 2. Open the 10 to 15 closest adverts for the full text and save them the same way: the text joins the saved job.
    Conditions such as nationality often stand only there.

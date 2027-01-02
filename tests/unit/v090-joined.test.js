@@ -156,3 +156,14 @@ test('coverage names the boards still to be read in a browser, search by search'
   assert.equal(after ? after.left.length : 0, bayt.left.length - 1);
   assert.deepEqual(readCoverage(ws, buildPlan({ titles: ['Operations Manager'], workModes: ['remote'] })).notSearched.readInBrowser, []);
 }));
+
+test('with the plan the page script hands over the wanted work in full and the rest as bare titles', () => {
+  const vm = require('vm');
+  const { pageScript, parseHtml, readBoardPage } = require('../../lib/discovery/board-pages');
+  const card = (n, title) => `<li><h2><a href="/en/saudi-arabia/jobs/x-700000${n}/">${title}</a></h2><div>Blue Rides</div><div>Riyadh, Saudi Arabia</div><div>2 days ago</div></li>`;
+  const html = `<title>Jobs</title><ul>${card(1, 'Operations Manager')}${card(2, 'مدير أول للعمليات')}${card(3, 'Spa Manager')}</ul>`;
+  const answer = vm.runInNewContext(pageScript('bayt', plan()), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), sessionStorage: {}, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } });
+  assert.deepEqual(JSON.parse(answer).others, ['Spa Manager']);
+  const page = readBoardPage({ json: answer });
+  assert.deepEqual([page.rows.length, page.otherWork, page.shown, page.searched], [2, 1, 3, true]);
+});
