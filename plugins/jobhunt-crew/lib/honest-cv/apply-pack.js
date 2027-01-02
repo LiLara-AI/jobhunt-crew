@@ -348,7 +348,8 @@ function confirmedFormFacts(candidate, preferences = {}, job = {}, language = 'e
 }
 
 // "Ready to move to Al Khobar", said in the chat.
-const MOVE_RE = /\b(?:relocat\w+|(?:would|will|can|could|ready to|willing to|happy to|able to|open to|wants? to) (?:move|moving)(?! (?:the|his|her|my|data|files)))\b|(?:مستعد\p{L}*|أقدر|ممكن|موافق\p{L}*) (?:لل|على ال|أ)?(?:انتقال|نتقل|نقل)/iu;
+const WILLING = "(?:(?<!not )(?:ready|willing|happy|able|open|prepared|glad) to|would(?: like to| love to)?|will|can|could|wants? to|no problem to)";
+const MOVE_RE = new RegExp(`\\b${WILLING} (?:relocate|mov(?:e|ing))(?=\\s*(?:$|[.,;]|(?:to|for|if|when|anywhere|there|abroad|within|with)\\b))|\\bopen to (?:relocation|relocating|moving (?:to|for))|\\brelocation (?:is )?(?:ok|okay|fine|possible|no problem|welcome)\\b|(?:مستعد(?:ة)?|أقدر|ممكن|موافق(?:ة)?|أستطيع|يمكنني) (?:لل|ل|على ال|أ|ال)?(?:انتقال|لانتقال|نتقل|نقل)`, 'iu');
 
 class ApplyPackGenerator {
   /**
@@ -362,6 +363,7 @@ class ApplyPackGenerator {
       const said = [...(options.facts || []), ...(Array.isArray(dossier.facts) ? dossier.facts : [])].map(f => String((f && f.text) || f || '')).find(f => MOVE_RE.test(f) && !hasConfirmMarker(f));
       if (said) candidate.relocationPreference = said.trim();
     }
+    const isFromHome = /^\s*(?:remote|home ?office|عن بعد|télétravail|teletrabajo)/iu.test(String(jobRecord.location || ''));
     candidate.relocationPreference = moveAnswer(candidate.relocationPreference, candidate.location, jobRecord.location, language);
     const floor = candidate.salaryFloor || { currency: 'SAR', minimumBase: 0, disclosurePolicy: 'mandatory_only' };
     const currency = floor.currency || 'SAR';
@@ -407,7 +409,7 @@ class ApplyPackGenerator {
     if (!minBase) {
       confirmRequired.push({ field: 'salaryExpectations', tag: '[CONFIRM]', reason: 'Salary floor is missing from dossier.' });
     }
-    if (candidate.relocationPreference === undefined || candidate.relocationPreference === null || String(candidate.relocationPreference).trim() === '') {
+    if (isFromHome) { /* nobody moves for a job done from home */ } else if (candidate.relocationPreference === undefined || candidate.relocationPreference === null || String(candidate.relocationPreference).trim() === '') {
       confirmRequired.push({ field: 'relocation', tag: '[CONFIRM]', reason: 'Relocation preference is not specified in dossier.' });
     }
 
@@ -596,7 +598,7 @@ class ApplyPackGenerator {
       doc = documentFromDossier(dossier, { ...docOptions, claimsUsed: packData.claimsUsed });
       messages.push('This CV was built from the saved profile as it is. It is not tailored to this job yet.');
     }
-    const hasContent = Boolean((doc.experience || []).length || (doc.summary && doc.summary.text) || (doc.skillGroups || []).length || (doc.education || []).length);
+    const hasContent = Boolean((doc.experience || []).length || (doc.sections || []).some(x => x.items.length) || (doc.summary && doc.summary.text) || (doc.skillGroups || []).length || (doc.education || []).length);
     if (!hasContent) messages.splice(0, messages.length, 'There is no profile to write a CV from yet. Tell me about your work, or give me your present CV.');
     const language = packData.language || doc.language || 'en';
     const cvCheck = checkFacts({ dossier, facts: packData.facts, draft: doc, job });
@@ -629,6 +631,8 @@ class ApplyPackGenerator {
     const suffix = cvLanguage(language) === main ? '' : `-${cvLanguage(language)}`;
     const letterLanguage = hasArabic(letter) ? 'ar' : cvLanguage(language) === 'ar' ? 'en' : cvLanguage(language);
     const letterSuffix = letterLanguage === main ? '' : `-${letterLanguage}`;
+    const noteKey = suffix || 'main';
+    const letters = { ...(record.letters || {}) };
     const save = (name, buffer) => {
       const target = path.join(appDir, name);
       if (fs.existsSync(target) && sha256(fs.readFileSync(target)) !== written[name]) {
@@ -656,9 +660,28 @@ class ApplyPackGenerator {
     }
     if (letter) {
       const place = packData.jobLocation || '';
-      const options = { ...fit.options, language: letterLanguage, title: [cleanDoc.candidate.name, roleTitle].filter(Boolean).join(' – '), letter: { title: roleTitle, country: countryCode(place) || countryCode(String(place).split(/[,،]/).pop()) || resolvePlace(`${place} ${format.country || ''}`).countries[0] || format.country || '' } };
-      save(`Letter${letterSuffix}.docx`, DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, options));
-      const pdf = DocGenerator.generateLetterPdf(letter, cleanDoc.candidate, options);
+      // The look of the CV, unless that runs the other way: an English letter beside an Arabic CV is an English letter.
+      const isArLetter = letterLanguage === 'ar';
+      const isSameWay = (cvLanguage(language) === 'ar') === isArLetter;
+      const look = isSameWay ? fit.options : { pageSize: format.pageSize, template: isArLetter ? 'arabic-rtl' : 'executive-modern' };
+      const ownName = (dossier.candidate || {}).name;
+      const writer = !isSameWay && ownName && hasArabic(ownName) === isArLetter ? { name: ownName, contact: { ...cleanDoc.candidate.contact, location: hasArabic((dossier.candidate || {}).location || '') === isArLetter ? (dossier.candidate || {}).location : '' } } : cleanDoc.candidate;
+      // A letter written with the CV of the other language is another letter: the first one stays.
+      const before = (record.letters || {})[letterLanguage];
+      if (before && before.cv !== noteKey && before.text !== sha256(letter)) {
+        for (const ext of ['.docx', '.pdf']) {
+          const old = path.join(appDir, `Letter${letterSuffix}${ext}`);
+          if (!fs.existsSync(old)) continue;
+          let n = 1;
+          while (fs.existsSync(path.join(appDir, `Letter${letterSuffix} (earlier ${n})${ext}`))) n++;
+          fs.renameSync(old, path.join(appDir, `Letter${letterSuffix} (earlier ${n})${ext}`));
+          if (ext === '.docx') messages.push(`There was already a letter in this language for the job. It is kept as "Letter${letterSuffix} (earlier ${n})".`);
+        }
+      }
+      letters[letterLanguage] = { cv: noteKey, text: sha256(letter) };
+      const options = { ...look, language: letterLanguage, title: [writer.name, roleTitle].filter(Boolean).join(' – '), letter: { title: roleTitle, country: countryCode(place) || countryCode(String(place).split(/[,،]/).pop()) || resolvePlace(`${place} ${format.country || ''}`).countries[0] || format.country || '' } };
+      save(`Letter${letterSuffix}.docx`, DocGenerator.generateLetterDocx(letter, writer, options));
+      const pdf = DocGenerator.generateLetterPdf(letter, writer, options);
       if (pdf) save(`Letter${letterSuffix}.pdf`, pdf);
       else messages.push('The letter is there as a Word file only: a PDF needs Chrome or Edge on this computer.');
     }
@@ -674,7 +697,6 @@ class ApplyPackGenerator {
     const warnings = [...cvCheck.warnings, ...letterCheck.warnings.map(w => ({ ...w, where: 'letter' }))];
     const table = answerTable({ job, doc: hasContent ? cleanDoc : null, dossier, facts: packData.facts });
     // A second save without notes keeps the ones written before.
-    const noteKey = suffix || 'main';
     const hasNotes = packData.notes && Object.values(packData.notes).flat().some(Boolean);
     const notes = hasNotes ? packData.notes : ((record.notes || {})[noteKey] || {});
     const openNeeds = requiredGaps(table, job).slice(0, 8);
@@ -682,7 +704,7 @@ class ApplyPackGenerator {
     // Adverts disappear, and the interview comes weeks later.
     const advert = String(packData.jobDescription || '').trim();
     if (advert.length > 200) save('Posting.md', Buffer.from(`# ${roleTitle}, ${company}\n${packData.jobUrl ? `\n${packData.jobUrl}\n` : ''}\nSaved on ${new Date().toISOString().slice(0, 10)}\n\n${advert}\n`, 'utf8'));
-    fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, language: main, job: { company, title: roleTitle, location: packData.jobLocation || '' }, files: written, notes: { ...(record.notes || {}), [noteKey]: notes }, cv: { ...(record.cv || {}), [noteKey]: readable(cleanDoc) } }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, language: main, job: { company, title: roleTitle, location: packData.jobLocation || '' }, files: written, letters, notes: { ...(record.notes || {}), [noteKey]: notes }, cv: { ...(record.cv || {}), [noteKey]: readable(cleanDoc) } }, null, 2) + '\n', 'utf8');
 
     return {
       status: fixes.length ? 'ready-with-fixes' : 'ready',

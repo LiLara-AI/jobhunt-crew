@@ -999,7 +999,7 @@ function checkFacts({ dossier = {}, facts: extra = [], draft, job = {} } = {}) {
       const pool = candidates.length ? candidates : byDates;
       // Two roles at one employer told as one job: "(promoted from Accountant in 2019)", from the first start to the last end.
       const isJoined = pool.length > 1;
-      const title = isJoined ? str(job2.title || job2.role).replace(/\s*[(–—-]\s*(?:promoted|previously|formerly|before that|ترقية|سابق[اً]*)(?!\p{L}).*$/iu, '') : str(job2.title || job2.role);
+      const title = isJoined ? str(job2.title || job2.role).replace(/\s*[(,،–—-]\s*(?:promoted|previously|formerly|before that|ترقية|سابق[اً]*)(?!\p{L}).*$/iu, '') : str(job2.title || job2.role);
       const exact = pool.filter(e => normal(e.title).toLowerCase() === normal(title).toLowerCase());
       if (title && !exact.length) {
         const allowed = pool.map(e => str(e.title)).join(' ; ');

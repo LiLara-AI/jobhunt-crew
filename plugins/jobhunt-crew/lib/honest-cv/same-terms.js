@@ -87,9 +87,14 @@ for (const [names, members] of DATA.kinds) {
 // ---------------------------------------------------------------------------
 
 const LACK_BEFORE_RE = /(?:\b(?:never|not(?: yet)?|haven't|hasn't|didn't|don't|doesn't) (?:\p{L}+ ){0,2}?(?:used|use|worked|work|touched|tried|learned|learnt|know|held|hold|had|have)\b|\b(?:no|without|lack\p{L}*|little) (?:\p{L}+[ -]){0,3}?(?:experience|knowledge|exposure|background|training)\b|\bnot (?:yet )?(?:an?|familiar|certified|qualified|licen[cs]ed)\b|\b(?:want|like|hope|plan|keen|eager|ready|willing)s? to (?:learn|try|study)\b|\b(?:new to|yet to)\b|(?:^|[\s،])(?:لم|ليس|ليست|لا|بدون|دون) (?:\p{L}+ ){0,2}?(?:استخدم|أستخدم|أعمل|اعمل|أعرف|اعرف|لدي|لدى|أملك|خبرة|يسبق)|أرغب في تعلم|أود تعلم)[^.;:!?؟]{0,60}$/iu;
+const NO_RE = /(?<!\p{L})(?:no|without|not an?|لا (?:توجد|يوجد|أملك)|بدون)\s+(?:\p{L}+\s)?$/iu;
+const NO_END_RE = /^\s*(?:$|[.,;:)،؛]|(?:yet|so far|and|or|membership|certificate|certification|licen[cs]e|experience|عضوية)(?!\p{L}))/iu;
 const LACK_AFTER_RE = /^[^.;!?؟]{0,60}?(?:\b(?:(?:would be|is|are|was|were) (?:all )?new (?:to|for) (?:me|him|her|them)|(?:never|not) (?:yet )?(?:used|touched|tried|held|done)|(?:is|are) (?:the one|something|what) i (?:want|would like|hope) to learn|i (?:want|would like|'d like) to learn)\b|(?:^|\s)(?:جديدة? علي|لم أستخدم))/iu;
 const isLacking = (s, m) => {
   const before = LACK_BEFORE_RE.exec(s.slice(Math.max(0, m.at - 140), m.at));
+  // "No SOCPA membership", "no SAP yet", "SOCPA: no"; but "no payroll errors" is no lack of payroll.
+  const after = s.slice(m.end, m.end + 40);
+  if ((NO_RE.test(s.slice(Math.max(0, m.at - 40), m.at)) && NO_END_RE.test(after)) || /^\s*[:=–-]?\s*(?:no|none|لا)\s*(?:$|[.,;\n])/iu.test(after)) return true;
   // "Never used SAP, only Odoo" says that Odoo is there.
   return Boolean(before && !/(?<!\p{L})(?:but|only|except|instead|just|لكن|سوى|فقط)(?!\p{L})/iu.test(before[0])) || LACK_AFTER_RE.test(s.slice(m.end, m.end + 140));
 };
@@ -160,10 +165,10 @@ function saysLacking(text, term) {
 // How well somebody speaks a language, 1 to 6. A text without any such word has no level: 0.
 const LEVELS = [
   [6, /\b(?:native|mother[- ]tongue|first language|muttersprach\w*|langue maternelle|nativo|madrelingua|moedertaal)\b|اللغة الأم|لغة أم|اللغة الام/iu],
-  [5, /\b(?:fluen\w+|excellent|c[12]|advanced|perfect|full professional|bilingual|very good|fließend|verhandlungssicher|courant|fluido|fluente|vloeiend)\b|بطلاقة|طلاقة|ممتاز|إجادة تامة|جيد جد[اً]/iu],
-  [3, /\b(?:b1|intermediate|conversational|fair|limited working|working (?:level|knowledge)|average|okay|not (?:so |very )?good)\b|متوسط|مقبول/iu],
+  [5, /\b(?:fluen\w+|excellent|c[12]|advanced|perfect|full professional|bilingual|(?<!not )very good|sehr gute?[nrs]?|fließend|verhandlungssicher|courant|fluido|fluente|vloeiend)\b|بطلاقة|طلاقة|ممتاز|إجادة تامة|جيد جد[اً]/iu],
+  [3, /\b(?:b1|intermediate|conversational|fair|limited working|working (?:level|knowledge)|average|okay|not (?:so |very |yet )?(?:good|fluent))\b|متوسط|مقبول/iu],
   [2, /\b(?:a2|basic|beginner|elementary|little|weak|poor|grundkenntnisse)\b|مبتدئ|أساسي|ضعيف/iu], [1, /\ba1\b/iu],
-  [4, /\b(?:b2|professional|business|proficien\w+|good|strong|solid|gut|bon)\b|جيد/iu]
+  [4, /\b(?:b2|professional|business|proficien\w+|good|strong|solid|gute?[nrs]?|bon(?:ne)?)\b|جيد/iu]
 ];
 const languageLevel = text => { const hit = LEVELS.find(([, re]) => re.test(String(text || ''))); return hit ? { level: hit[0], word: String(text).match(hit[1])[0].toLowerCase() } : { level: 0, word: '' }; };
 const LANGUAGE_IDS = new Map(Object.keys(DATA.languages).map(n => [FIRST.get(keyOf(n)), n]));
@@ -171,6 +176,7 @@ const LANGUAGE_IDS = new Map(Object.keys(DATA.languages).map(n => [FIRST.get(key
 function languagesIn(text) {
   const s = String(text || '');
   const hits = findTerms(s).filter(t => !t.lacking).map(t => ({ ...t, name: [...t.ids].map(id => LANGUAGE_IDS.get(id)).find(Boolean) })).filter(t => t.name);
+  let shared = null;
   return hits.map((t, i) => {
     const next = i + 1 < hits.length ? hits[i + 1].at : t.end + 60;
     const after = s.slice(t.end, next).split(/[;,\n،؛)]/)[0];
@@ -178,7 +184,11 @@ function languagesIn(text) {
     // "English: good", "English (C1)", "English is fluent" say it after the name, "fluent in Arabic and good English" before it.
     const isAfter = /^\s*(?:[:(–—-]|(?:is|language|proficiency|skills|at|level)(?!\p{L}))/iu.test(after) || isArabic(after);
     const order = isAfter ? [after, before] : [before, (after.match(/^\s*\S+/) || [''])[0]];
-    return { name: t.name, ...(order.map(languageLevel).find(l => l.level) || { level: 0, word: '' }) };
+    // "Fluent in English and Arabic" says it once for both.
+    const isJoined = i > 0 && /^\s*(?:,|and|&|und|et|y|و)\s*$/iu.test(s.slice(hits[i - 1].end, t.at)) && !isAfter;
+    const own = order.map(languageLevel).find(l => l.level) || (isJoined ? shared : null);
+    shared = isAfter ? null : own;
+    return { name: t.name, ...(own || { level: 0, word: '' }) };
   });
 }
 

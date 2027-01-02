@@ -8,8 +8,8 @@
  */
 
 const SUBJECT_RE = /^(?:\*\*)?(?:subject|re|betreff|betrifft|objet|asunto|oggetto|betreft|onderwerp|assunto|dotyczy|ang|ämne|emne|الموضوع|application for|bewerbung (?:als|um)|candidature (?:au|pour)|sollicitatie)(?![\p{L}])/iu;
-const GREETING_RE = /^(?:dear|hello|hi|to whom|sehr geehrte|guten tag|liebe|hallo|madame|monsieur|bonjour|estimad|a la atención|gentil|egregi|spettabile|geachte|beste|exm|caro|prezad|szanown|السادة|السيد|السيدة|سعادة|عزيز|الأستاذ)/iu;
-const CLOSING_RE = /^(?:(?:kind|best|warm) (?:regards|wishes)|regards|yours|sincerely|respectfully|many thanks|thank you|mit (?:freundlichen|besten)|freundliche|viele grüße|beste grüße|cordialement|bien à vous|veuillez agréer|je vous prie|salutations|atentamente|un (?:cordial )?saludo|saludos|cordiali|distinti|met vriendelijke|hoogachtend|com os melhores|atenciosamente|z poważaniem|med vänlig|med venlig|med vennlig|ystävällisin|s pozdravem|cu stimă|üdvözlettel|με εκτίμηση|وتفضلوا|مع (?:خالص|فائق|أطيب)|تفضلوا|ولكم|خالص)/iu;
+const GREETING_RE = /^(?:dear|hello|hi|hej|hei|good (?:morning|afternoon|evening|day)|to (?:whom|the)|attention|guten (?:morgen|tag)|goedendag|buongiorno|buen(?:os|as)|bom dia|dzień dobry|إلى|تحية طيبة|السلام عليكم|sehr geehrte|guten tag|liebe|hallo|madame|monsieur|bonjour|estimad|a la atención|gentil|egregi|spettabile|geachte|beste|exm|caro|prezad|szanown|السادة|السيد|السيدة|سعادة|عزيز|الأستاذ)/iu;
+const CLOSING_RE = /^(?:(?:with )?(?:kind(?:est)?|best|warm(?:est)?|many) (?:regards|wishes|thanks)|(?:best|thanks|warmly|cheers|faithfully|all the best|in gratitude|with (?:thanks|gratitude|appreciation))(?=[,.!]?$)|herzlich|hochachtungsvoll|bien (?:cordialement|à vous)|cordialmente|vriendelijke|groet|pozdrawiam|cumprimentos|vänliga|hälsningar|تحياتي|مع التحية|والسلام|regards|yours|sincerely|respectfully|many thanks|thank you|mit (?:freundlichen|besten)|freundliche|viele grüße|beste grüße|cordialement|bien à vous|veuillez agréer|je vous prie|salutations|atentamente|un (?:cordial )?saludo|saludos|cordiali|distinti|met vriendelijke|hoogachtend|com os melhores|atenciosamente|z poważaniem|med vänlig|med venlig|med vennlig|ystävällisin|s pozdravem|cu stimă|üdvözlettel|με εκτίμηση|وتفضلوا|مع (?:خالص|فائق|أطيب)|تفضلوا|ولكم|خالص)/iu;
 
 // Where a formal letter names its subject. English letters to English-speaking countries do without.
 const SUBJECT_COUNTRIES = new Set('DE AT CH FR BE LU ES IT PT NL PL CZ SK HU RO GR BR MX AR SA AE QA KW BH OM EG JO LB MA DZ TN IQ IN PK'.split(' '));
@@ -40,9 +40,12 @@ function letterBlocks(text, candidate = {}, { language = 'en', country = '', tit
   // The header already carries the name and contact details.
   while (lines.length && (!lines[0] || own.some(v => lines[0] === v || (v !== name && lines[0].includes(v))))) lines.shift();
   const body = lines.filter(Boolean);
-  const greeting = body.findIndex(l => l.length < 90 && GREETING_RE.test(l));
-  const opening = body.slice(0, greeting < 0 ? 0 : greeting);
-  const hasDate = opening.some(l => l.length < 60 && /(?:19|20)\d\d/.test(l));
+  const isDated = l => l.length < 60 && l.split(/\s+/).length <= 7 && /(?:19|20)\d\d|[٠-٩]{4}|\d{1,2}[./]\d{1,2}[./]\d{2}/.test(l);
+  const greeting = body.slice(0, 7).findIndex(l => l.length < 90 && !isDated(l) && GREETING_RE.test(l));
+  // Whoever the letter greets, and in whatever words: a date in its first lines is its date.
+  const dated = body.slice(0, 4).findIndex(isDated);
+  const opening = body.slice(0, greeting >= 0 ? greeting : dated + 1);
+  const hasDate = dated >= 0;
   const hasSubject = body.slice(0, 6).some(l => l.length < 160 && SUBJECT_RE.test(l));
   const blocks = [
     { kind: 'name', text: name },
@@ -52,9 +55,15 @@ function letterBlocks(text, candidate = {}, { language = 'en', country = '', tit
     { kind: 'subject', text: !hasSubject && title && (SUBJECT_COUNTRIES.has(country) || (!country && language !== 'en')) ? (SUBJECTS[language] || '{t}').replace('{t}', title) : '' },
     ...body.slice(opening.length).map(line => ({ kind: !opening.includes(line) && SUBJECT_RE.test(line) && line.length < 160 ? 'subject' : 'para', text: line }))
   ];
-  const last = blocks.slice(-4).map(b => b.text);
-  if (body.length > 1 && !last.some(l => CLOSING_RE.test(l))) {
-    const signature = name && blocks[blocks.length - 1].text.toLowerCase() === name.toLowerCase() ? blocks.pop() : { kind: 'para', text: name };
+  // The closing stands just before the name, in any words, or is a short line near the end that stops at a comma.
+  const own1 = name.toLowerCase().split(/\s+/);
+  const isName = t => Boolean(name) && t.replace(/[.,،]$/, '').toLowerCase().split(/\s+/).every(x => own1.includes(x));
+  const isShort = t => t.length < 60 && t.split(/\s+/).length <= 7 && !/[.?!؟:]$/.test(t.replace(/^(?:best|thanks|cheers)[.!]$/i, ''));
+  const tail = blocks.slice(-4).filter(b => b.kind === 'para').map(b => b.text);
+  const isSigned = tail.length > 0 && isName(tail[tail.length - 1]);
+  const hasClosing = tail.some((t, n) => t.length < 120 && n > 0 && CLOSING_RE.test(t) && !/^(?:many thanks|thank you)\b.{12,}[.]$/i.test(t)) || (isSigned && tail.length > 1 && isShort(tail[tail.length - 2])) || tail.slice(-2).some(t => isShort(t) && /[,،]$/.test(t) && !GREETING_RE.test(t));
+  if (body.length > 1 && !hasClosing) {
+    const signature = isSigned ? blocks.pop() : { kind: 'para', text: name };
     blocks.push({ kind: 'para', text: CLOSINGS[language] || CLOSINGS.en }, signature);
   }
   return blocks.filter(b => b.text);

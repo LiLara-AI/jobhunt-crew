@@ -821,6 +821,22 @@ async function runAtsRoundTrip(filePathOrBuffer, expectedDoc, options = {}) {
   };
 }
 
+/** Each employer after the one before, with its title and start close by; spaces inside words do not matter. */
+function jobsInOrder(text, experience) {
+  const squeeze = v => normalizeForRecall(v).replace(/\s+/g, '');
+  const hay = squeeze(text);
+  let at = 0;
+  for (const e of experience) {
+    const name = squeeze(e.employer);
+    const found = name ? hay.indexOf(name, at) : at;
+    if (found < 0) return false;
+    const near = hay.slice(Math.max(0, found - 160), found + name.length + 160);
+    if (![e.title, e.startDate].filter(Boolean).every(v => near.includes(squeeze(v)))) return false;
+    at = found + name.length;
+  }
+  return true;
+}
+
 const headingName = { summary: 'summary', experience: 'experience', education: 'education', certifications: 'certificates', skills: 'skills' };
 const MONTH_OR_YEAR_RE = /(?:19|20)\d\d/;
 
@@ -848,9 +864,6 @@ async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keyw
   }
   const isArabic = scriptOf(textLines(text)) === 'ar';
   const wrongOrder = 'For an online form send the Word file: some systems read the letters of an Arabic PDF in the wrong order.';
-  if (isArabic && back.format === 'pdf' && back.fields.name.recall < 1) {
-    return { ...out, canBeRead: false, problems: ['The Arabic letters of this PDF come out in the order they are drawn, not read. People see it right; a program may not.'], advice: wrongOrder };
-  }
 
   // 1. The header.
   const contact = (doc.candidate && doc.candidate.contact) || doc.candidate || {};
@@ -866,6 +879,10 @@ async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keyw
 
   // 2. The headings an applicant system sorts by.
   const headings = [...new Set(lines.filter(l => l.length < 60).map(l => sectionOfHeading(l.replace(/[:：]$/, '')) || (/^(?:work |professional |employment )?(?:experience|history)$/i.test(l) ? 'experience' : /^licences? and certifications?$/i.test(l) ? 'certifications' : /^(?:summary|profile|about me)$/i.test(l) ? 'summary' : null)).filter(Boolean))].map(h => headingName[h] || h);
+  // A program that cannot find one Arabic heading reads the letters in the order they are drawn.
+  if (back.format === 'pdf' && !headings.length && /[\u0600-\u06FF]/.test(text) && (isArabic || doc.language === 'ar')) {
+    return { ...out, canBeRead: false, problems: ['The Arabic letters of this PDF come out in the order they are drawn, not read. People see it right; a program may not.'], advice: wrongOrder };
+  }
   for (const need of ['experience', 'education']) if (!headings.includes(need)) problems.push(`No heading for ${need} that an applicant system knows.`);
 
   // 3. Each job with employer, title and dates.
@@ -875,7 +892,8 @@ async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keyw
   });
   const broken = jobs.filter(j => j.notFound);
   for (const j of broken) problems.push(`${j.job}: ${j.notFound.join(', ')} not found in the text.`);
-  if (jobs.length && !broken.length && !back.readingOrderOk) problems.push('The jobs are all there, but title, employer and dates do not stand together in the order they are read.');
+  const isInOrder = back.readingOrderOk || jobsInOrder(text, doc.experience || []);
+  if (jobs.length && !broken.length && !isInOrder) problems.push('The jobs are all there, but title, employer and dates do not stand together in the order they are read.');
   const dated = jobs.length || lines.filter(l => l.length < 140 && MONTH_OR_YEAR_RE.test(l) && /[–-]|present|حتى/i.test(l)).length;
 
   // 4. The advert's own terms, by the finder of the answer table.
@@ -897,7 +915,7 @@ async function checkCvFile(file, { expected = null, job = {}, dossier = {}, keyw
   const usual = max === null ? 'as many pages as the record needs' : min === max ? `${max} page${max > 1 ? 's' : ''}` : `${min} to ${max} pages`;
   const length = `${pages ? `${pages} page${pages > 1 ? 's' : ''}; ` : ''}${usual} ${max === 1 || max === null ? 'is' : 'are'} usual for this career${format.country ? ` in ${countryName(format.country)}` : ''}.`;
   return {
-    ...out, ...(pages ? { pages } : {}), name: isNamed !== false, email: Boolean(email), phone: Boolean(phone), headings, jobs: jobs.length ? jobs : `${dated} dated lines`, inOrder: jobs.length ? back.readingOrderOk : null, problems,
+    ...out, ...(pages ? { pages } : {}), name: isNamed !== false, email: Boolean(email), phone: Boolean(phone), headings, jobs: jobs.length ? jobs : `${dated} dated lines`, inOrder: jobs.length ? isInOrder : null, problems,
     ...(asked.length ? { terms: Object.fromEntries(Object.entries(terms).filter(([, v]) => v.length)) } : {}), length,
     ...(back.format === 'pdf' && isArabic ? { advice: wrongOrder } : {})
   };
