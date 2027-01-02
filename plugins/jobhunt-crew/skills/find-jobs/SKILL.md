@@ -65,7 +65,9 @@ First look at what you can use, then work through the plan:
 
 - **A browser you can drive** (the user's Chrome, or a browser pane): follow `boards.md` beside this file. It reads
   Google jobs, Bayt, GulfTalent, Naukrigulf, LinkedIn, Indeed and others page by page, with ready links.
-  Do this in every search for a country where `browser` is not empty: it is where most adverts stand.
+  **Without this step a search is not finished.** Of 24 operations posts that one Gulf board listed for Riyadh,
+  the automatic search knew 4. `coverage` names the searches still to be read in `readInBrowser`; go on until
+  it is empty, and begin with the first title on each board.
 - **What the user already has:** a key for a job data service, a job search connector in this app, a
   scraping tool or a file of results. Follow `services.md`, use all of it, save everything it brings.
 - **Mails from job boards:** follow `alerts.md`.
