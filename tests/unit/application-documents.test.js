@@ -66,7 +66,7 @@ const EXPECTED_ORDER = [
   'Professional Summary', 'Experience',
   'Apex Cloud Technologies', '2022 - Present', '12,000 requests per second', 'Mentored 6 junior',
   'Oasis Digital Commerce', '2018 - 2022', 'expenditures by 28%',
-  'Education', 'B.Sc. Computer Science, Example University (2015)',
+  'Education', 'B.Sc. Computer Science', 'Example University (2015)',
   'Certifications', 'AWS Certified Solutions Architect, Amazon Web Services (2023)',
   'Skills', 'PostgreSQL'
 ];

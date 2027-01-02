@@ -1,0 +1,46 @@
+{
+  "jobId": null,
+  "language": "en",
+  "job": {
+    "company": "Lakeview Outdoor",
+    "title": "Marketing Assistant",
+    "location": "Chicago, USA"
+  },
+  "files": {
+    "CV.docx": "9492e941f1308c21bbf87cd9595488b4f90e3ceaad29a643d79ef417131b9837",
+    "CV.pdf": "000d8a3ebc61d78c4b3ce8c10e517393b80d097b74a4b36f5bb3221118214358",
+    "notes.md": "3c51712248882423e913a5a587cac051fbdaf354e147cb2ff223a9e7a87ab87d"
+  },
+  "notes": {
+    "main": {}
+  },
+  "cv": {
+    "main": {
+      "language": "en",
+      "candidate": {
+        "name": "",
+        "contact": {
+          "phone": "",
+          "email": "",
+          "location": "",
+          "linkedin": "",
+          "website": ""
+        }
+      },
+      "experience": [
+        {
+          "employer": "Prairie State Hiking Club",
+          "title": "Newsletter Editor",
+          "startDate": "Aug 2025",
+          "endDate": "May 2026"
+        },
+        {
+          "employer": "Corner Mug Coffee",
+          "title": "Barista, part-time",
+          "startDate": "Sep 2023",
+          "endDate": "Jun 2025"
+        }
+      ]
+    }
+  }
+}

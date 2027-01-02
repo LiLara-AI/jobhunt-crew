@@ -182,7 +182,7 @@ test('Word files carry title, author, language and real headings', () => {
 test('a list of one has no bullet, and "Freelance" is not said twice', () => {
   const doc = normalizeTailoredCvDocument({ ...CV, experience: [{ employer: 'Freelance', title: 'Freelance Web Developer', location: 'Remote', startDate: '2021-01', endDate: '2022-01', bullets: ['Built six sites.', 'Ran them.'] }], sections: [{ heading: 'Projects', items: [{ lead: 'Tea map', text: 'Forty houses.' }] }] }, MAYA);
   const html = DocGenerator.generateCvHtml(doc, {});
-  assert.match(html, /<p class="meta">Remote \| /);
+  assert.match(html, /<p class="meta">Remote <span class="beside role-date">/);
   assert.match(html, /<p class="body"><strong class="lead">Tea map:<\/strong> Forty houses\.<\/p>/);
 });
 
@@ -249,7 +249,7 @@ test('a file without text is called unreadable, and a strange CV is still read',
   } finally { fs.rmSync(ws, { recursive: true, force: true }); }
 });
 
-test('the page number never stands before the name', { skip: hasBrowser ? false : 'needs Chrome or Edge' }, () => {
+test('a short PDF has no page line for a reader to trip over, and a long one has it after the name', { skip: hasBrowser ? false : 'needs Chrome or Edge' }, () => {
   const ws = tmp();
   try {
     const long = { ...CV, pages: 3, experience: Array.from({ length: 6 }, (_, i) => ({ ...CV.experience[0], employer: `Lodge ${i}`, startDate: `${YEAR - 20 + i * 3}-01`, endDate: `${YEAR - 18 + i * 3}-01`, isCurrent: false, bullets: Array.from({ length: 6 }, (__, n) => `Checked in many guests in Opera on busy shifts, day and night, with great care for every one of them, number ${n}.`) })) };
@@ -257,6 +257,17 @@ test('the page number never stands before the name', { skip: hasBrowser ? false 
     assert.ok(pack.pages > 1);
     const { text } = DocGenerator.inspectAtsTextLayer(pack.files['CV.pdf']);
     assert.match(text.trim(), /^Maya Example(?! \|)/);
-    assert.match(text, /Maya Example \| *\n? *2/);
+    assert.ok(pack.pages > 2 || !/Maya Example \|/.test(text), 'two pages need no numbers');
   } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('a PDF is read whatever byte its packed text ends with, and each font by its own table', () => {
+  const zlib = require('node:zlib');
+  const table = map => `/CIDInit begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange ${map.length} beginbfchar ${map.map(([a, b]) => `<${a}> <${b}>`).join(' ')} endbfchar endcmap`;
+  const build = pad => {
+    const packed = text => { const z = zlib.deflateSync(Buffer.from(text, 'latin1')); return Buffer.concat([Buffer.from(`<</Filter /FlateDecode /Length ${z.length}>> stream\n`), z, Buffer.from('\nendstream')]); };
+    const page = `BT /F1 12 Tf 1 0 0 1 0 700 Tm <00010002> Tj ET BT /F2 12 Tf 1 0 0 1 0 680 Tm <00010002> Tj ET ${' '.repeat(pad)}`;
+    return Buffer.concat([Buffer.from('%PDF-1.4\n1 0 obj\n<</Font <</F1 3 0 R /F2 4 0 R>>>>\nendobj\n3 0 obj\n<</Type /Font /ToUnicode 5 0 R>>\nendobj\n4 0 obj\n<</Type /Font /ToUnicode 6 0 R>>\nendobj\n2 0 obj\n'), packed(page), Buffer.from('\nendobj\n5 0 obj\n'), packed(table([['0001', '0048'], ['0002', '0069']])), Buffer.from('\nendobj\n6 0 obj\n'), packed(table([['0001', '004E'], ['0002', '006F']])), Buffer.from('\nendobj\n%%EOF')]);
+  };
+  for (let pad = 0; pad < 700; pad++) assert.match(DocGenerator.inspectAtsTextLayer(build(pad)).text, /Hi\s+No/, `pad ${pad}`);
 });

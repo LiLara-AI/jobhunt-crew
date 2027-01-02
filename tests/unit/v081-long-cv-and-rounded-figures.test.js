@@ -109,9 +109,10 @@ test('both files carry the line about the job, bold labels, results before skill
   const html = DocGenerator.generateCvHtml(LONG_CV, { template: 'auto' });
   assert.match(html, /<strong class="lead">Process efficiency:<\/strong> Halved idle cost\./);
   assert.match(html, /<p class="intro">Rental firm A\. Led the yard team\.<\/p>/);
-  assert.match(html, /<strong class="lead">Operations Manager<\/strong> \| Firm A/);
-  assert.match(html, /<p class="meta">Mar 2020 – Feb 2022 \| Muscat<\/p>/);
-  assert.match(html, /@bottom-right\{content:"Omar \\22 Sam\\22  Nassar" " \| " counter\(page\)/);
+  assert.match(html, /<strong class="lead">Operations Manager<\/strong> <span class="beside">Firm A/);
+  assert.match(html, /<p class="meta">Mar 2020 – Feb 2022 <span class="beside">Muscat<\/span><\/p>/);
+  assert.doesNotMatch(html, /@bottom-right/, 'in a PDF a page line lands in the middle of a job');
+  assert.match(DocGenerator.generateCvHtml(LONG_CV, { template: 'auto', pages: 3 }), /@bottom-right\{content:"Omar \\22 Sam\\22  Nassar" " \| " counter\(page\)/);
   assert.ok(html.indexOf('Selected results') < html.indexOf('Scheduling'));
   const docx = DocGenerator.generateCvDocx(LONG_CV, { template: 'auto' });
   const text = extractDocxOoxmlText(docx);
@@ -124,7 +125,7 @@ test('the other looks keep their shape and show the line about the job too', () 
   const docx = DocGenerator.generateCvDocx(LONG_CV, { template: 'executive-modern' });
   assert.ok(extractDocxOoxmlText(docx).includes('Rental firm A. Led the yard team.'));
   assert.ok(!entry(docx, 'word/document.xml').includes('footerReference'));
-  assert.match(DocGenerator.generateCvHtml(LONG_CV, { template: 'executive-modern' }), /class="role-date">Mar 2020 – Feb 2022</);
+  assert.match(DocGenerator.generateCvHtml(LONG_CV, { template: 'executive-modern' }), /role-date">Mar 2020 – Feb 2022</);
 });
 
 test('the line about the job is checked, and only its wrong sentence is taken out', () => {
