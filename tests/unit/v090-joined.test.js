@@ -187,3 +187,47 @@ test('years in the country are counted from where the jobs were, and a known pro
   assert.ok(r.fits.some(f => /4\+ years in Saudi Arabia/.test(f)), r.fits.join(' | '));
   assert.doesNotMatch(said, /SOCPA|ZATCA|does not show this kind/);
 });
+
+test('short words, accents and the user\'s own title are wanted work too', () => {
+  const vm = require('vm');
+  const { pageScript, parseHtml } = require('../../lib/discovery/board-pages');
+  const run1 = (wanted, country, shown) => {
+    const p = buildPlan({ titles: [wanted], countries: [country] });
+    const html = `<title>Jobs</title><ul>${[...shown, 'Spa Therapist'].map((t, i) => `<li><h2><a href="/en/saudi-arabia/jobs/x-700000${i}/">${t}</a></h2><div>Blue Rides</div><div>Riyadh, Saudi Arabia</div><div>2 days ago</div></li>`).join('')}</ul>`;
+    return JSON.parse(vm.runInNewContext(pageScript('bayt', p), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), sessionStorage: {}, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } })).others;
+  };
+  for (const [wanted, country, ...shown] of [['HR Manager', 'Saudi Arabia', 'HR Manager', 'Senior HR Officer'], ['QA Engineer', 'Egypt', 'QA Engineer'], ['UX Designer', 'Germany', 'UX Designer'], ['Verkäufer', 'Germany', 'Verkäufer (m/w/d)'], ['Électricien', 'France', 'Électricien F/H'], ['Inżynier', 'Poland', 'Inżynier budowy'], ['محاسب أول', 'Egypt', 'محاسب أوّل']]) {
+    assert.deepEqual(run1(wanted, country, shown), ['Spa Therapist'], wanted);
+  }
+});
+
+test('every country and city gets its turn on the boards, and a page read days ago is read again', () => inWorkspace(async ws => {
+  const { boardsToRead } = require('../../lib/discovery/board-pages');
+  const three = buildPlan({ titles: ['Accountant', 'Auditor', 'Financial Analyst', 'Finance Manager'], countries: ['Saudi Arabia', 'United Arab Emirates', 'Egypt'] });
+  const bayt = boardsToRead(three).find(b => b.id === 'bayt').left.join(' ');
+  for (const place of ['saudi-arabia', 'uae', 'egypt']) assert.match(bayt, new RegExp(place));
+  const tanqeeb = boardsToRead(three).find(b => b.id === 'tanqeeb').left;
+  const saudi = tanqeeb.filter(u => u.includes('saudi.'));
+  assert.ok(boardsToRead(three, saudi).find(b => b.id === 'tanqeeb').left.some(u => u.includes('egypt.')));
+  const many = buildPlan({ titles: ['Accountant'], countries: ['Saudi Arabia'], cities: ['Riyadh', 'Jeddah', 'Dammam', 'Khobar', 'Mecca', 'Medina'] });
+  assert.match(boardsToRead(many).find(b => b.id === 'bayt').left[0], /saudi-arabia\/jobs\/accountant-jobs\/$/, 'many cities: the whole country');
+
+  const { pagesRead } = require('../../lib/discovery/roads');
+  const link = boardsToRead(plan()).find(b => b.id === 'bayt').left[0];
+  await run(ws, 'read_page', { page: { url: link, html: `<title>Jobs</title>${posting(7000004, 'Blue Rides')}${posting(7000005, 'Green Rides')}` }, save: true }, plan());
+  const file = path.join(ws, '.crew', 'search', 'pages.json');
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  kept.read['https://www.bayt.com/en/old/'] = new Date(Date.now() - 50 * 3600000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(kept));
+  assert.deepEqual(pagesRead(ws, plan()), [link]);
+}));
+
+test('where the post is says nothing about where the years were', () => {
+  const { judgeJob, readPerson } = require('../../lib/discovery/job-judge');
+  const me = readPerson({ dossier: { candidate: { name: 'Mona Example', location: 'Riyadh, Saudi Arabia' }, skills: ['Accounting'], claims: [],
+    employers: [{ id: 'e1', name: 'Blue Foods', title: 'Accountant', location: 'Riyadh, Saudi Arabia', startDate: '2025-01', isCurrent: true }, { id: 'e2', name: 'Nile Foods', title: 'Accountant', location: 'Cairo, Egypt', startDate: '2016-01', endDate: '2024-12' }] }, preferences: { titles: ['Accountant'], countries: ['Saudi Arabia'] } });
+  for (const line of ['5 years of experience. You will work in Saudi Arabia', "8+ years' experience in accounting, role based in Saudi Arabia"]) {
+    const r = judgeJob({ title: 'Accountant', location: 'Riyadh, Saudi Arabia', description: `Requirements\n- ${line}` }, me);
+    assert.doesNotMatch([...r.gaps, ...r.fits].join(' '), /years in Saudi Arabia/, line);
+  }
+});
