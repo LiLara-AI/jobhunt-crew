@@ -36,6 +36,10 @@ A signed-in Chrome often passes where a plain one does not.
 - **GulfTalent, Forasna, Jadarat:** go on with the page buttons. **Google:** scroll with the browser's own wheel or Page Down; scrolling by script loads nothing. **Glassdoor:** "Show more
   jobs". Everywhere else open the next link in `pages`.
 - **LinkedIn, signed in:** scroll its list to the end first. Cards further down are empty until then.
+- **LinkedIn, not signed in:** the search address leads to its sign-in page. Open `withoutAccount` of the link instead: LinkedIn's
+  own public list for that title and city, up to 60 adverts, whose adverts open in full too. Decide before the first page which
+  of the two you use. Its rules against automated reading hold there as well, so the user's yes comes first. When a sign-in page
+  shows, stop, and take the rest from alert emails or Google jobs.
 
 ## Read a page
 
