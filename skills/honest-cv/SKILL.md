@@ -61,11 +61,11 @@ Work this out for yourself, in a few lines:
 
 ## 3. Write the CV
 
-**Headline.** What the person is, plus the part that matters for this job: a
-title they held, or a description at their real level. Someone who leads people or runs an
-operation is an "Operations leader", whatever the badge said and however they started. In the
-`title` of a job, keep the title they held. A changer puts the part that already fits first: "Stage manager and
-dance teacher, moving into event production". No string of keywords.
+**Headline.** It must be believable beside the last job title, which the reader meets a moment later. Start from that
+title or its real level, then the field and the strongest proof: "Senior accountant, deputy to the finance manager",
+"Receptionist with Opera and three languages". "Leader" is right for somebody who leads people, or when the user wants
+it, and then the proof stands beside it. In the `title` of a job, keep the title they held. A changer puts the part that
+already fits first: "Stage manager and dance teacher, moving into event production". No string of keywords.
 
 **Summary.** Two or three sentences, about 45 to 65 words. It must be
 impossible to paste onto another person's CV. Sentence one: who they are, in the
@@ -108,11 +108,12 @@ where the how is the proof. Someone between two rows gets the higher one when th
 already see the answer to the posting's main needs. From about ten years of work, or when
 the best proof is not in the current job, put a short section before the experience
 ("Selected results", "Museum projects") with three to five items. Each item's `lead` is one need
-of this posting in its own words ("Vendor management", "Launch readiness"), and its text is the best
-result for it from **any** job, with the employer's name. Needs first, in the posting's order: the
-reader ticks off their list. A recent proof with a result beats an old one that only names the
-duty. Then the same result is not told again further down in the same
-words; the job's own bullets add how it was done, or other results.
+of this posting in its own words ("Vendor management"), and its text is the best result for it from **any** job. Name the
+employer only where it is not the current one; the same name in brackets five times is clutter.
+
+**Proof stands under its job.** The results section repeats the best of the jobs in a few words; it never replaces a
+job's own lines. Every required thing and main duty the user has done is said under the job where it happened, and those
+lines come first there. A current job whose bullets lack the posting's main duties reads as if they were never done.
 
 **Bullets.**
 - Start with the action. Then the size of it, then what came of it.
@@ -135,6 +136,8 @@ words; the job's own bullets add how it was done, or other results.
   and how it was reached. A page where every line is a bare percentage stops convincing.
 - Say what it meant when the user's facts show it: a profit, a contract kept, a launch on time,
   hours saved. "Reduced waiting time by 70%" is good; "…by redesigning the booking flow" is better.
+- Say what, not only when: "connected invoicing to ZATCA in 2023" leaves the reader asking for the part the user had, the
+  volume or the effect. Ask for it. Small tasks (counting stock, answering the phone) go last in a leader's job, or out.
 - Different verbs, normal ones, and no first person.
 
 **Private figures.** A CV travels. When a figure is the employer's own business (money
@@ -167,9 +170,9 @@ groups for software, data and engineering, where the reader looks tools up. Only
 group holds what the posting asks for. Leave out what every adult has.
 
 **Languages.** They come from the profile by themselves, as the last row of the skills. Place them yourself, as a
-group or in the headline, when the posting asks for them. When it wants "excellent" and the user said "good" or
-"fair", write what they do with it ("English, every day with guests and in email"): neither the higher word nor a
-low mark.
+group or in the headline, when the posting asks for them. Always with the level in the user's words or A1 to C2, since
+that is what the reader looks for: "English (good; audit meetings and all email)". When the posting wants "excellent" and
+the user said "fair", leave the level as it is, add what they do with it, and tell them about the gap in `notes`.
 
 **Certificates and degrees.** Exactly as they are: "in progress, expected July
 2028", "Level 2", "exam booked for October". A licence the employer checks goes near the top; a course certificate
@@ -211,6 +214,8 @@ make someone conclude it.
 ## 4. Arabic CVs
 
 Write it in Arabic from the start; do not write English and translate.
+- Send `candidate.name` and `location` in Arabic too. When the spelling of the name is not sure, ask once how they write
+  it; names of companies as they write them themselves, with the Latin name in brackets where it helps.
 - Bullets open with a verbal noun or a past verb, one pattern through the whole
   CV: «إعداد كشوف…»، «متابعة…» or «أعددت…»، «تابعت…». No «قمت بـ», no «تم» with a noun.
 - Short, clear sentences in the words the posting uses in that country. Keep the
@@ -346,6 +351,8 @@ adverts disappear.
 - `shown`: done. `sayAlso` gives the posting's own word for something the CV calls by another name; put it beside,
   if it is true.
 - `known`: the user told you this, and the CV leaves it out. Use the quoted fact, best in an experience line.
+- `topOnly`: stands in the summary or the results, and not under the job where it happened. Say it there too.
+- `level`: the language is there, below the level asked, or without one. Write the true level; ask when none is known.
 - `skillsOnly`: stands in a list without proof. Move it into the line of the job where it was used.
 - `nowhere`: nobody has said anything about it. Pick at most three that matter most for this job and ask about them
   in **one** message ("Have you used X, even a little?"). What the user does not have stays out of the CV: never
