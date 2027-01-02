@@ -7,25 +7,25 @@
  * @module lib/honest-cv/cv-labels
  */
 
-const KEYS = ['summary', 'experience', 'education', 'certifications', 'skills', 'present', 'gap'];
+const KEYS = ['summary', 'experience', 'education', 'certifications', 'skills', 'present', 'gap', 'languages', 'projects'];
 const LABELS = Object.fromEntries(Object.entries({
-  en: ['Professional Summary', 'Experience', 'Education', 'Certifications', 'Skills', 'Present', 'Career break'],
-  ar: ['الملخص المهني', 'الخبرات المهنية', 'التعليم', 'الشهادات', 'المهارات', 'حتى الآن', 'انقطاع مهني'],
-  fr: ['Profil', 'Expérience professionnelle', 'Formation', 'Certifications', 'Compétences', 'aujourd\'hui', 'Interruption de carrière'],
-  de: ['Profil', 'Berufserfahrung', 'Ausbildung', 'Zertifikate', 'Kenntnisse', 'heute', 'Berufliche Auszeit'],
-  es: ['Perfil profesional', 'Experiencia profesional', 'Formación', 'Certificaciones', 'Competencias', 'actualidad', 'Pausa profesional'],
-  it: ['Profilo', 'Esperienza professionale', 'Istruzione e formazione', 'Certificazioni', 'Competenze', 'oggi', 'Pausa lavorativa'],
-  nl: ['Profiel', 'Werkervaring', 'Opleiding', 'Certificaten', 'Vaardigheden', 'heden', 'Loopbaanonderbreking'],
-  pt: ['Perfil profissional', 'Experiência profissional', 'Formação', 'Certificações', 'Competências', 'atual', 'Pausa na carreira'],
-  pl: ['Profil zawodowy', 'Doświadczenie zawodowe', 'Wykształcenie', 'Certyfikaty', 'Umiejętności', 'obecnie', 'Przerwa zawodowa'],
-  sv: ['Profil', 'Arbetslivserfarenhet', 'Utbildning', 'Certifikat', 'Kompetenser', 'nu', 'Karriäruppehåll'],
-  da: ['Profil', 'Erhvervserfaring', 'Uddannelse', 'Certifikater', 'Kompetencer', 'nu', 'Karrierepause'],
-  no: ['Profil', 'Arbeidserfaring', 'Utdanning', 'Sertifikater', 'Kompetanse', 'nå', 'Karrierepause'],
-  fi: ['Profiili', 'Työkokemus', 'Koulutus', 'Sertifikaatit', 'Osaaminen', 'nykyhetki', 'Urakatko'],
-  cs: ['Profil', 'Pracovní zkušenosti', 'Vzdělání', 'Certifikáty', 'Dovednosti', 'současnost', 'Přestávka v kariéře'],
-  ro: ['Profil profesional', 'Experiență profesională', 'Educație', 'Certificări', 'Competențe', 'prezent', 'Pauză profesională'],
-  hu: ['Szakmai profil', 'Szakmai tapasztalat', 'Tanulmányok', 'Tanúsítványok', 'Készségek', 'jelenleg', 'Karrierszünet'],
-  el: ['Επαγγελματικό προφίλ', 'Επαγγελματική εμπειρία', 'Εκπαίδευση', 'Πιστοποιήσεις', 'Δεξιότητες', 'σήμερα', 'Διακοπή σταδιοδρομίας']
+  en: ['Professional Summary', 'Experience', 'Education', 'Certifications', 'Skills', 'Present', 'Career break', 'Languages', 'Projects'],
+  ar: ['الملخص المهني', 'الخبرات المهنية', 'التعليم', 'الشهادات', 'المهارات', 'حتى الآن', 'انقطاع مهني', 'اللغات', 'المشاريع'],
+  fr: ['Profil', 'Expérience professionnelle', 'Formation', 'Certifications', 'Compétences', 'aujourd\'hui', 'Interruption de carrière', 'Langues', 'Projets'],
+  de: ['Profil', 'Berufserfahrung', 'Ausbildung', 'Zertifikate', 'Kenntnisse', 'heute', 'Berufliche Auszeit', 'Sprachen', 'Projekte'],
+  es: ['Perfil profesional', 'Experiencia profesional', 'Formación', 'Certificaciones', 'Competencias', 'actualidad', 'Pausa profesional', 'Idiomas', 'Proyectos'],
+  it: ['Profilo', 'Esperienza professionale', 'Istruzione e formazione', 'Certificazioni', 'Competenze', 'oggi', 'Pausa lavorativa', 'Lingue', 'Progetti'],
+  nl: ['Profiel', 'Werkervaring', 'Opleiding', 'Certificaten', 'Vaardigheden', 'heden', 'Loopbaanonderbreking', 'Talen', 'Projecten'],
+  pt: ['Perfil profissional', 'Experiência profissional', 'Formação', 'Certificações', 'Competências', 'atual', 'Pausa na carreira', 'Idiomas', 'Projetos'],
+  pl: ['Profil zawodowy', 'Doświadczenie zawodowe', 'Wykształcenie', 'Certyfikaty', 'Umiejętności', 'obecnie', 'Przerwa zawodowa', 'Języki', 'Projekty'],
+  sv: ['Profil', 'Arbetslivserfarenhet', 'Utbildning', 'Certifikat', 'Kompetenser', 'nu', 'Karriäruppehåll', 'Språk', 'Projekt'],
+  da: ['Profil', 'Erhvervserfaring', 'Uddannelse', 'Certifikater', 'Kompetencer', 'nu', 'Karrierepause', 'Sprog', 'Projekter'],
+  no: ['Profil', 'Arbeidserfaring', 'Utdanning', 'Sertifikater', 'Kompetanse', 'nå', 'Karrierepause', 'Språk', 'Prosjekter'],
+  fi: ['Profiili', 'Työkokemus', 'Koulutus', 'Sertifikaatit', 'Osaaminen', 'nykyhetki', 'Urakatko', 'Kielet', 'Projektit'],
+  cs: ['Profil', 'Pracovní zkušenosti', 'Vzdělání', 'Certifikáty', 'Dovednosti', 'současnost', 'Přestávka v kariéře', 'Jazyky', 'Projekty'],
+  ro: ['Profil profesional', 'Experiență profesională', 'Educație', 'Certificări', 'Competențe', 'prezent', 'Pauză profesională', 'Limbi străine', 'Proiecte'],
+  hu: ['Szakmai profil', 'Szakmai tapasztalat', 'Tanulmányok', 'Tanúsítványok', 'Készségek', 'jelenleg', 'Karrierszünet', 'Nyelvek', 'Projektek'],
+  el: ['Επαγγελματικό προφίλ', 'Επαγγελματική εμπειρία', 'Εκπαίδευση', 'Πιστοποιήσεις', 'Δεξιότητες', 'σήμερα', 'Διακοπή σταδιοδρομίας', 'Γλώσσες', 'Έργα']
 }).map(([lang, words]) => [lang, Object.freeze(Object.fromEntries(KEYS.map((k, i) => [k, words[i]])))]));
 
 const MONTHS = {

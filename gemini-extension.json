@@ -1,7 +1,7 @@
 {
   "name": "jobhunt-crew",
   "description": "Finds jobs in any country and field, judges which ones suit you, and writes CVs and letters that fit them. You talk normally, your files stay on your computer, and you press Submit.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "author": "JobHunt Crew Authors",
   "license": "MIT",
   "contextFileName": "rules/AGENTS.md",

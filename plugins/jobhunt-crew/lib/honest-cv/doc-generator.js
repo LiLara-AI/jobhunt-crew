@@ -23,11 +23,12 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
+const { letterBlocks } = require('./letter-format');
 const { cvLanguage, cvLabels } = require('./cv-labels');
 const { PROJECTS_RE } = require('./cv-format');
 const { resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
-const RENDERER_VERSION = 'jhc-renderer-v8';
+const RENDERER_VERSION = 'jhc-renderer-v9';
 
 // ============================================================================
 // 1. IN-MEMORY PKZIP 2.0 ARCHIVER (MiniZipBuilder)
@@ -612,6 +613,12 @@ function resolveTemplate(nameOrRaw, options = {}) {
   throw new Error(`Unknown CV template "${trimmed}". Valid templates: ${validList}`);
 }
 
+/** The parts of the contact line, each link once. */
+function contactLine(parts) {
+  const seen = new Set();
+  return parts.map(v => String(v || '').trim()).filter(v => { const key = v.toLowerCase().replace(/^https?:\/\/(?:www\.)?|\/$/g, ''); return v && !seen.has(key) && seen.add(key); }).join(' | ');
+}
+
 /**
  * Structured CV content shared by the DOCX, HTML and fallback-PDF renderers, so
  * all three carry the same sections. Only facts present in the dossier are used.
@@ -636,7 +643,7 @@ function buildCvModel(cvData, options = {}) {
     const safeAstLocation = isAstFieldBlocked(contactObj.location, 'locationStatus') ? '' : String(contactObj.location || '').trim();
     const safeAstLinkedin = isAstFieldBlocked(contactObj.linkedin, 'linkedinStatus') ? '' : String(contactObj.linkedin || '').trim();
     const safeAstWebsite = isAstFieldBlocked(contactObj.website, 'websiteStatus') ? '' : String(contactObj.website || '').trim();
-    const contactStr = [safeAstPhone, safeAstEmail, safeAstLocation, safeAstLinkedin, safeAstWebsite].filter(Boolean).join(' | ');
+    const contactStr = contactLine([safeAstPhone, safeAstEmail, safeAstLocation, safeAstLinkedin, contactObj.github, safeAstWebsite, ...(Array.isArray(contactObj.links) ? contactObj.links : [])].filter(v => !isUnconfStr(v)));
     const isObjUnconfirmed = (obj) => Boolean(obj && typeof obj === 'object' && (
       obj.pendingConfirmation === true ||
       (obj.status !== undefined && String(obj.status === null ? '' : obj.status).trim().toUpperCase() !== 'VERIFIED')
@@ -816,17 +823,19 @@ function buildCvModel(cvData, options = {}) {
   return {
     name: isCandidateFieldBlocked(c.name, 'nameStatus') ? '' : str(c.name),
     title: isCandidateFieldBlocked(c.currentTitle, ...TITLE_STATUS_KEYS) ? '' : str(c.currentTitle),
-    contact: join([
+    contact: contactLine([
       safeContactField(c.phone, 'phoneStatus'),
       safeEmail,
       safeContactField(c.location, 'locationStatus'),
       safeLinkedin,
-      safeWebsite
-    ], ' | '),
+      safeContactField(c.github),
+      safeWebsite,
+      ...list(c.links).map(l => safeContactField(l && typeof l === 'object' ? l.url : l))
+    ]),
     contactLinks: { email: safeEmail, linkedin: safeLinkedin, website: safeWebsite },
     summary: isCandidateFieldBlocked(c.summary, 'summaryStatus') ? '' : str(c.summary),
     experience,
-    education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => dated(g.degree, g.institution, g.year)).filter(Boolean),
+    education: list(d.degrees).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => join([dated(g.degree, g.institution, g.startYear && g.year ? `${g.startYear} – ${g.year}` : g.year), g.grade, g.thesis], ', ')).filter(Boolean),
     certifications: list(d.certifications).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
     gaps: list(d.gaps).filter(g => g && g.from && !hasConfirmMarker(g)),
     language: lang,
@@ -839,9 +848,16 @@ function buildCvModel(cvData, options = {}) {
   };
 }
 
+const OWN_BOSS_RE = /^(?:freelance|self[- ]employed|independent|contractor|freiberuflich|selbstständig|indépendant|autónomo|مستقل|عمل حر)$/iu;
 const DEFAULT_ORDER = ['summary', 'results', 'experience', 'sections', 'education', 'certifications', 'skills'];
 
 /** Flattens the CV model into ordered { kind, text } blocks (single column, standard ATS headings). */
+/** "BSc Accounting, Cairo University, 2014": the degree and the year, which readers file in boxes of their own. */
+function degreeParts(text) {
+  const m = /^(.{2,90}?)[,،] .{2,}?(?:[,،] ((?:\p{L}+ )?(?:19|20)\d\d(?: ?[–-] ?(?:(?:19|20)\d\d|\p{L}{3,12}))?))?$/u.exec(text);
+  return m ? { isDegree: true, lead: m[1], ...(m[2] ? { dates: m[2] } : {}) } : {};
+}
+
 function cvBlocks(model, options = {}) {
   const lang = langOf(options, model);
   const labels = { ...cvLabels(lang), ...(model.headings || {}) };
@@ -859,7 +875,8 @@ function cvBlocks(model, options = {}) {
     add('heading', x.heading);
     x.items.forEach(({ text: own, lead }, i) => {
       const text = lead && own.startsWith(`${lead}:`) ? `${lead}${colon}${own.slice(lead.length + 1)}` : own;
-      add('bullet', text, { index: i, of: x.items.length, ...(lead && text.startsWith(lead) ? { lead } : {}) });
+      // A list of one needs no bullet.
+      add(x.items.length === 1 ? 'body' : 'bullet', text, { index: i, of: x.items.length, ...(lead && text.startsWith(lead) ? { lead } : {}) });
     });
   });
   const addExperience = () => {
@@ -880,17 +897,19 @@ function cvBlocks(model, options = {}) {
       const started = month(String(job.dateRange || '').split(/\s[–-]\s/)[0]);
       while (gaps.length && started && month(gaps[0].from) > started) addGap(gaps.shift());
       const title = job.title || job.company || job.heading;
-      const place = [job.title ? job.company : '', job.location].filter(Boolean);
+      // "Freelance web developer, Freelance" says the same thing twice.
+      const isRepeat = OWN_BOSS_RE.test(job.company || '') && String(job.title || '').toLowerCase().includes(job.company.toLowerCase());
+      const place = [job.title && !isRepeat ? job.company : '', job.location].filter(Boolean);
       // Dates stand beside the employer and not at the far edge, where some readers take them for a column of their own.
       const withDates = text => [text, job.dateRange].filter(Boolean).join(' | ');
       if (n >= short) {
-        add('jobline', withDates([title, ...place].join(comma)), { lead: title });
+        add('jobline', withDates([title, ...place].join(comma)), { lead: title, dates: job.dateRange });
       } else if (options.longCareer) {
         add('job', job.heading, { lead: job.title });
         add('meta', [job.dateRange, job.location].filter(Boolean).join(' | '));
       } else if (title) {
         add('job', title);
-        add('meta', withDates(place.join(comma)), { dates: job.dateRange, ...(job.title && job.company ? { lead: job.company } : {}) });
+        add('meta', withDates(place.join(comma)), { dates: job.dateRange, ...(job.title && job.company && !isRepeat ? { lead: job.company } : {}) });
       }
       add('intro', job.intro);
       job.bullets.forEach((t, i) => add('bullet', t, { index: i, of: job.bullets.length }));
@@ -905,7 +924,7 @@ function cvBlocks(model, options = {}) {
     experience: addExperience,
     projects: () => addSections(sections.filter(x => x.before !== 'experience' && isProject(x))),
     sections: () => addSections(sections.filter(x => x.before !== 'experience' && !(order.includes('projects') && isProject(x)))),
-    education: () => { if (model.education.length) { add('heading', labels.education); model.education.forEach(t => add('body', t)); } },
+    education: () => { if (model.education.length) { add('heading', labels.education); model.education.forEach(t => add('body', t, degreeParts(t))); } },
     certifications: () => { if (model.certifications.length) { add('heading', labels.certifications); model.certifications.forEach(t => add('body', t)); } },
     skills: () => {
       const groups = model.skillGroups || [];
@@ -972,13 +991,13 @@ function wrapBdiLtrHtml(text) {
 }
 
 /** Where the bold opening of a line ends; the label of a bullet keeps its colon. */
-const labelEnd = ({ kind, text, lead }) => lead.length + (kind === 'bullet' ? (text.slice(lead.length).match(/^\s?:/) || [' '])[0].length : 0);
+const labelEnd = ({ kind, text, lead }) => lead.length + (kind === 'bullet' || kind === 'body' ? (text.slice(lead.length).match(/^\s?:/) || [' '])[0].length : 0);
 
 /** Where a part of the contact line leads, or '' for plain text. */
 function contactLink(part) {
   if (/^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$/.test(part)) return `mailto:${part}`;
   if (/^https?:\/\/\S+$/i.test(part)) return part;
-  return /^(?:www\.|linkedin\.com\/|github\.com\/|behance\.net\/)\S+$/i.test(part) ? `https://${part}` : '';
+  return /^(?:www\.\S+|(?:[a-z\d-]+\.)+[a-z]{2,}(?:\/\S*)?)$/i.test(part) ? `https://${part}` : '';
 }
 const showLink = part => part.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 
@@ -1000,12 +1019,13 @@ const DOCX_KINDS = {
   contact: { sizeOffset: -2 },
   heading: { style: 'Heading1', keepNext: true },
   summary: { keepLines: true },
-  job: { keepNext: true, keepLines: true, bold: true },
+  job: { style: 'Heading2', keepNext: true, keepLines: true, bold: true },
   meta: { keepNext: true },
   jobline: { keepLines: true },
   intro: { keepNext: true, keepLines: true },
   gap: { keepLines: true },
   para: {},
+  subject: { bold: true },
   skillGroup: {},
   bullet: { isBullet: true, style: 'ListBullet' }
 };
@@ -1092,7 +1112,7 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     if (k.style) pParts.pStyle = `<w:pStyle w:val="${k.style}"/>`;
     // A job never leaves its first bullet, or its last one, alone on a page.
     if (k.keepNext || (kind === 'bullet' && block.of > 1 && (block.index === 0 || block.index === block.of - 2))) pParts.keepNext = '<w:keepNext/>';
-    if (kind === 'para') pParts.spacing = '<w:spacing w:after="160" w:line="276" w:lineRule="auto"/>';
+    if (kind === 'para' || kind === 'subject') pParts.spacing = '<w:spacing w:after="160" w:line="276" w:lineRule="auto"/>';
     if (kind === 'job') pParts.spacing = `<w:spacing w:before="${isAfterHeading ? 0 : Math.round(spec.docxSpacingAfter * 2.2)}" w:after="10"/>`;
     if (kind === 'meta') pParts.spacing = '<w:spacing w:after="40"/>';
     if (kind === 'jobline') pParts.spacing = `<w:spacing w:before="${at > 0 && blocks[at - 1].kind === 'jobline' ? 0 : Math.round(spec.docxSpacingAfter * 1.8)}" w:after="40"/>`;
@@ -1103,6 +1123,7 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
       pParts.spacing = `<w:spacing w:before="${spec.docxHeadingBefore}" w:after="${spec.docxHeadingAfter}"/>`;
       pParts.outlineLvl = '<w:outlineLvl w:val="0"/>';
     }
+    if (kind === 'job') pParts.outlineLvl = '<w:outlineLvl w:val="1"/>';
     if (kind === 'summary' && spec.docxShadedSummary) {
       // Borders in the colour of the band are its padding; the bar stands where reading begins.
       const edgeOf = (side, bar) => `<w:${side} w:val="single" w:sz="${bar ? 18 : 4}" w:space="${side === 'left' || side === 'right' ? 6 : 4}" w:color="${bar ? accentColor : 'F2F4F7'}"/>`;
@@ -1167,11 +1188,14 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     `<w:document ${langAttr} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ${rNs}>`,
     `  <w:body>`,
     xmlParagraphs,
-    `    <w:sectPr>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ''}<w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="${edge}" w:footer="${edge}" w:gutter="0"/></w:sectPr>`,
+    `    <w:sectPr>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ''}<w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="${edge}" w:footer="${edge}" w:gutter="0"/>${footer ? '<w:titlePg/>' : ''}</w:sectPr>`,
     `  </w:body>`,
     `</w:document>`
   ].join('\n');
 }
+
+/** The tag Word checks spelling by. */
+const wordLanguage = language => ({ en: 'en-US', ar: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', nl: 'nl-NL', pt: 'pt-PT', pl: 'pl-PL', sv: 'sv-SE', da: 'da-DK', no: 'nb-NO', fi: 'fi-FI', cs: 'cs-CZ', ro: 'ro-RO', hu: 'hu-HU', el: 'el-GR' }[language] || 'en-US');
 
 class DocxGenerator {
   static createContentTypesXml(footer = '') {
@@ -1184,6 +1208,7 @@ class DocxGenerator {
       `  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`,
       `  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>`,
       ...(footer ? ['  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'] : []),
+      `  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>`,
       `</Types>`
     ].join('\n');
   }
@@ -1193,8 +1218,15 @@ class DocxGenerator {
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`,
       `  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>`,
+      `  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>`,
       `</Relationships>`
     ].join('\n');
+  }
+
+  /** Title, author and language, as Word and applicant systems show them. */
+  static createCoreXml({ title = '', author = '', language = 'en' } = {}) {
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">` +
+      `<dc:title>${escapeXml(title)}</dc:title><dc:creator>${escapeXml(author)}</dc:creator><dc:language>${escapeXml(language)}</dc:language></cp:coreProperties>`;
   }
 
   static createFooterXml(name, spec, isArabicRtl = false) {
@@ -1239,7 +1271,7 @@ class DocxGenerator {
     ].join('\n');
   }
 
-  static createStylesXml(spec = CV_TEMPLATES['executive-modern']) {
+  static createStylesXml(spec = CV_TEMPLATES['executive-modern'], language = 'en') {
     const s = spec || CV_TEMPLATES['executive-modern'];
     return [
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
@@ -1250,6 +1282,7 @@ class DocxGenerator {
       `    <w:rPr>`,
       `      <w:rFonts w:ascii="${s.docxFont}" w:hAnsi="${s.docxFont}" w:cs="${s.docxCsFont}"/>`,
       `      <w:sz w:val="${s.docxSize}"/><w:szCs w:val="${s.docxSize}"/>`,
+      `      <w:lang w:val="${wordLanguage(language)}" w:bidi="ar-SA"/>`,
       `    </w:rPr>`,
       `  </w:style>`,
       `  <w:style w:type="paragraph" w:styleId="Title">`,
@@ -1261,6 +1294,11 @@ class DocxGenerator {
       `    <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>`,
       `    <w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="${s.docxHeadingBorderSz}" w:space="1" w:color="${s.docxHeadingBorderColor}"/></w:pBdr><w:spacing w:before="${s.docxHeadingBefore}" w:after="${s.docxHeadingAfter}"/><w:outlineLvl w:val="0"/></w:pPr>`,
       `    <w:rPr><w:rFonts w:ascii="${s.docxHeadingFont}" w:hAnsi="${s.docxHeadingFont}" w:cs="${s.docxCsFont}"/><w:b/><w:bCs/><w:sz w:val="${s.docxHeadingSize}"/><w:szCs w:val="${s.docxHeadingSize}"/></w:rPr>`,
+      `  </w:style>`,
+      `  <w:style w:type="paragraph" w:styleId="Heading2">`,
+      `    <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>`,
+      `    <w:pPr><w:keepNext/><w:outlineLvl w:val="1"/></w:pPr>`,
+      `    <w:rPr><w:b/><w:bCs/></w:rPr>`,
       `  </w:style>`,
       `  <w:style w:type="paragraph" w:styleId="ListBullet">`,
       `    <w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/>`,
@@ -1288,9 +1326,11 @@ class DocxGenerator {
     const zip = new MiniZipBuilder();
     zip.addFile('[Content_Types].xml', DocxGenerator.createContentTypesXml(resolvedOpts.footer));
     zip.addFile('_rels/.rels', DocxGenerator.createRelsXml());
+    const author = (blocks.find(b => b.kind === 'name') || {}).text || '';
+    zip.addFile('docProps/core.xml', DocxGenerator.createCoreXml({ title: resolvedOpts.docTitle || [author, (blocks.find(b => b.kind === 'title') || {}).text].filter(Boolean).join(' – '), author, language: resolvedOpts.language }));
     zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml(hyperlinks, resolvedOpts.footer));
     if (resolvedOpts.footer) zip.addFile('word/footer1.xml', DocxGenerator.createFooterXml(resolvedOpts.footer, resolvedOpts.spec, resolvedOpts.rtl));
-    zip.addFile('word/styles.xml', DocxGenerator.createStylesXml(scaleDocxSpec(resolvedOpts.spec, resolvedOpts.fit)));
+    zip.addFile('word/styles.xml', DocxGenerator.createStylesXml(scaleDocxSpec(resolvedOpts.spec, resolvedOpts.fit), resolvedOpts.language));
     zip.addFile('word/numbering.xml', DocxGenerator.createNumberingXml(resolvedOpts.rtl));
     zip.addFile('word/document.xml', documentXml);
 
@@ -1563,7 +1603,7 @@ function fitCv(cvData, options = {}) {
     let step = FIT_STEPS.length - 1;
     while (step > 0 && heights[step] > room - 0.02) step--;
     for (; step >= 0; step--) {
-      const fitted = { ...base, pageNumbers: pages > 1, fit: FIT_STEPS[step] };
+      const fitted = { ...base, pages, pageNumbers: pages > 1, fit: FIT_STEPS[step] };
       const pdf = printHtmlToPdf(renderCvHtml(cvData, { ...fitted, title: options.title }), { quiet: true });
       if (!pdf) return { options: fitted, pdf: null, pages: null, lastPageFill: null };
       const printed = countPdfPages(pdf);
@@ -1671,7 +1711,7 @@ function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
   ].join('') : '';
   return [
     fontFaces,
-    name ? `@page{@bottom-${rtl ? 'left' : 'right'}{content:${cssString(name)} " | " counter(page);font:8pt ${bodyFont};color:#334155}}` : '',
+    name ? `@page{@bottom-${rtl ? 'left' : 'right'}{content:${cssString(name)} " | " counter(page);font:8pt ${bodyFont};color:#334155}}@page:first{@bottom-${rtl ? 'left' : 'right'}{content:none}}` : '', // browsers write the margin first, and a reader would meet it before the name
     `:root{--font:${fit ? fit.font : 1};--space:${fit ? fit.space : 1}}`,
     `@page{size:${pg};margin:${scaledMargin(spec, fit)}}`,
     `*{box-sizing:border-box}`,
@@ -1681,6 +1721,7 @@ function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
     `${t} .contact{font-size:${pt(9.2)};color:#475569;text-align:${spec.cssHeaderAlign};margin:0 0 ${gap(8)}}`,
     `${t} .contact a{color:${spec.cssAccent};text-decoration:none;white-space:nowrap}`,
     `${t} h2{font-family:${headingFont};font-size:${pt(bodySize + (spec.plainHeadings || rtl ? 2 : 0.8))};font-weight:700;${headingCase}color:${spec.cssAccent};border-bottom:${spec.cssRuleStyle};margin:${gap(14)} 0 ${gap(6)};padding-bottom:2px;break-after:avoid}`,
+    `${t} .beside{margin-inline-start:.45em;padding-inline-start:.7em;border-inline-start:1px solid #94a3b8}`,
     `${t} .role-date{color:#1f2937;white-space:nowrap;font-variant-numeric:tabular-nums;unicode-bidi:isolate}`,
     `${t} .gap{color:#475569;margin:${gap(10)} 0 0}`, `${t} h2+.gap{margin-top:0}`,
     `${t} .jobline{margin:${gap(3)} 0 0;break-inside:avoid}`, `${t} :not(.jobline)+.jobline{margin-top:${gap(10)}}`,
@@ -1726,11 +1767,16 @@ function blocksToHtml(blocks, options = {}) {
       continue;
     }
     const cut = block.lead ? labelEnd(block) : 0;
-    const body = block.dates && text.endsWith(block.dates) ? text.slice(0, -block.dates.length) : text;
+    // The bar between employer and dates is drawn, not written: with a letter between them, and no real gap,
+    // applicant systems take the two for one entry.
+    const isEntry = ['job', 'meta', 'jobline', 'gap'].includes(kind);
+    const [body, ...beside] = block.isDegree
+      ? [block.lead, text.slice(block.lead.length, block.dates ? -block.dates.length : undefined).replace(/^[\s,،]+|[\s,،]+$/g, ''), block.dates].filter(Boolean)
+      : isEntry ? text.split(' | ') : [text];
     const content = cut ? `<strong class="lead">${escText(body.slice(0, cut))}</strong>${escText(body.slice(cut))}` : escText(body);
     const tag = HTML_TAGS[kind];
-    const dates = body === text ? '' : `<span class="role-date">${escText(block.dates)}</span>`;
-    out.push(tag ? `<${tag}>${content}</${tag}>` : `<p class="${kind}">${content}${dates}</p>`);
+    const rest = beside.map(part => ` <span class="beside${part === block.dates ? ' role-date' : ''}">${escText(part)}</span>`).join('');
+    out.push(tag ? `<${tag}>${content}${rest}</${tag}>` : `<p class="${kind}">${content}${rest}</p>`);
   }
   if (inList) out.push('</ul>');
   return out.join('\n');
@@ -1747,7 +1793,7 @@ function renderCvHtml(cvData, options = {}) {
   const rtl = isRtl(options) || (resolved.kind === 'builtin' && resolved.spec.direction === 'rtl');
   const model = buildCvModel(cvData, { rtl, language: options.language || options.lang, allowAsk: options.allowAsk });
   const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
-  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit, spec.longCareer || options.pageNumbers ? model.name : '');
+  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit, options.pages > 2 ? model.name : ''); // in a PDF a page line lands in the middle of a job's text
   return [
     '<!DOCTYPE html>', `<html lang="${model.language}" dir="${rtl ? 'rtl' : 'ltr'}">`, '<head><meta charset="utf-8">',
     `<title>${escapeHtml(options.title || model.name || 'Curriculum Vitae')}</title>`, `<style>${css}</style></head><body class="tpl-${spec.id}">`,
@@ -2232,6 +2278,22 @@ function decodePdfHexWithCMap(hex, cmap) {
   return '';
 }
 
+/** Which letters table belongs to which font name: "F4" -> object 4 -> its /ToUnicode object. Two fonts number their letters differently. */
+function pdfFontTables(latin, tablesByObject) {
+  const tables = new Map();
+  const tableOf = id => {
+    const at = latin.search(new RegExp(`(?:^|[\\r\\n ])${id} 0 obj`));
+    const m = at < 0 ? null : /\/ToUnicode (\d{1,9}) 0 R/.exec(latin.slice(at, at + 2000).split('endobj')[0]);
+    return m ? tablesByObject.get(m[1]) : undefined;
+  };
+  for (const dict of latin.matchAll(/\/Font\s{0,4}<<([^>]{1,4000})>>/g)) {
+    for (const [, name, id] of dict[1].matchAll(/\/([^\s/]{1,60}) (\d{1,9}) 0 R/g)) {
+      if (!tables.has(name)) { const table = tableOf(id); if (table) tables.set(name, table); }
+    }
+  }
+  return tables;
+}
+
 function extractTextFromPdfBuffer(buf) {
   const latin = buf.toString('latin1');
   if (!latin.startsWith('%PDF-')) return '';
@@ -2239,6 +2301,7 @@ function extractTextFromPdfBuffer(buf) {
   // Collect all streams linearly (decompress /FlateDecode where applicable)
   const streams = [];
   const mergedCMap = new Map();
+  const tablesByObject = new Map();
   let pos = 0;
   while (pos < latin.length) {
     const sIdx = latin.indexOf('stream', pos);
@@ -2256,13 +2319,17 @@ function extractTextFromPdfBuffer(buf) {
     let decoded = '';
     const slice = buf.subarray(dataStart, dataEnd);
     if (/\/FlateDecode/.test(dict)) {
-      try { decoded = zlib.inflateSync(slice).toString('latin1'); } catch (_) { decoded = ''; }
+      // The packed data may itself end in a line-break byte, which was cut above as if it were one.
+      try { decoded = zlib.inflateSync(slice, { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString('latin1'); } catch (_) { decoded = ''; }
     } else {
       decoded = slice.toString('latin1');
     }
 
     if (decoded.includes('beginbfchar') || decoded.includes('beginbfrange')) {
-      for (const [k, v] of parseToUnicodeCMap(decoded).entries()) mergedCMap.set(k, v);
+      const table = parseToUnicodeCMap(decoded);
+      for (const [k, v] of table.entries()) mergedCMap.set(k, v);
+      const owner = /(\d{1,9}) 0 obj\s*$/.exec(latin.slice(Math.max(0, dictStart - 30), dictStart));
+      if (owner) tablesByObject.set(owner[1], table);
     } else if (decoded.includes('BT') && (decoded.includes('Tj') || decoded.includes('TJ'))) {
       streams.push(decoded);
     }
@@ -2270,20 +2337,28 @@ function extractTextFromPdfBuffer(buf) {
   }
 
   // Word cuts "Operations" into "Op" "er" "ations" to adjust the spacing. Only a wide gap, or a move to another spot, is a space.
+  const fonts = pdfFontTables(latin, tablesByObject);
   let text = '';
   for (const st of streams) {
     let i = 0;
+    let font = '';
+    let fontSeen = 0;
     let last = -1;
     let before = '';
     let size = 12;
+    let height = null;
     const add = (piece, start, end) => {
       const between = last < 0 ? 'T' : st.slice(last, start);
       // Browsers step sideways after each letter ("6.1 0 Td") and write real spaces, so that step is none.
       size = Number((st.slice(Math.max(0, last), start).match(/([\d.]+)\s+Tf/g) || []).pop()?.split(/\s/)[0]) || size;
       const step = between.match(/^[>\])\s]*T[jJ]\s+([\d.]+)\s+0\s+Td[\s[]*$/);
-      const sideways = Boolean(step) && Number(step[1]) / Math.max(1, before.length) <= size * (before.length > 1 ? 0.7 : 1.05);
+      const sideways = Boolean(step) && Number(step[1]) <= size * (before.length > 1 ? [...before].reduce((sum, ch) => sum + (/[mwMW@%]/.test(ch) ? 1.05 : 0.7), 0) : 1.05);
       const wide = !sideways && /[A-Za-z*'"]/.test(between) || (between.match(/-?\d+(?:\.\d+)?/g) || []).some(n => Number(n) < -180);
-      text += (text && wide ? ' ' : '') + piece;
+      // A move up or down is the next line.
+      const placed = [...between.matchAll(/(-?[\d.]{1,12})\s{1,4}Tm(?![A-Za-z])/g)].pop();
+      const isLower = [...between.matchAll(/(-?[\d.]{1,12})\s{1,4}T[dD](?![A-Za-z])/g)].some(m => Math.abs(Number(m[1])) >= 3) || Boolean(placed && height !== null && Math.abs(Number(placed[1]) - height) >= 3);
+      if (placed) height = Number(placed[1]);
+      text += (text && wide ? (isLower || last < 0 ? '\n' : ' ') : '') + piece;
       last = end;
       before = piece;
     };
@@ -2305,7 +2380,10 @@ function extractTextFromPdfBuffer(buf) {
         if (end === -1) break;
         const inner = st.slice(i + 1, end);
         if (/^[0-9A-Fa-f\s]+$/.test(inner) && inner.trim().length > 0) {
-          add(decodePdfHexWithCMap(inner, mergedCMap), i, end + 1);
+          const chosen = [...st.slice(fontSeen, i).matchAll(/\/([^\s/]{1,60})\s{1,4}[\d.]{1,12}\s{1,4}Tf/g)].pop();
+          if (chosen) font = chosen[1];
+          fontSeen = end;
+          add(decodePdfHexWithCMap(inner, fonts.get(font) || mergedCMap), i, end + 1);
         }
         i = end + 1;
       } else {
@@ -2490,19 +2568,23 @@ class DocGenerator {
     return fitCv(cvData, options);
   }
 
-  /** Letter with the same header as the CV and one paragraph per block of text. */
+  /** Letter with the same header as the CV and one paragraph per block of text; `options.letter` says for which job and country. */
   static generateLetterDocx(text, candidate = {}, options = {}) {
-    const contact = candidate.contact || {};
-    const own = [candidate.name, contact.email, contact.phone].map(v => String(v || '').trim()).filter(Boolean);
-    const lines = String(text).split(/\r?\n/).map(l => l.trim());
-    // The header already carries the name and contact details.
-    while (lines.length && (!lines[0] || own.some(v => lines[0] === v || (v !== candidate.name && lines[0].includes(v))))) lines.shift();
-    const blocks = [
-      { kind: 'name', text: candidate.name || '' },
-      { kind: 'contact', text: [contact.phone, contact.email, contact.location, contact.linkedin].filter(Boolean).join(' | ') },
-      ...lines.filter(Boolean).map(line => ({ kind: 'para', text: line }))
-    ].filter(b => b.text);
-    return DocxGenerator.zipBlocks(blocks, resolveDocxOptions({ ...options, fit: undefined }, {}));
+    const blocks = letterBlocks(text, candidate, { language: isRtl(options) ? 'ar' : options.language, ...(options.letter || {}) });
+    return DocxGenerator.zipBlocks(blocks, { ...resolveDocxOptions({ ...options, fit: undefined }, {}), docTitle: options.title });
+  }
+
+  /** The same letter as PDF. Null when no browser can print it and the text is beyond the built-in writer. */
+  static generateLetterPdf(text, candidate = {}, options = {}) {
+    const rtl = isRtl(options);
+    const blocks = letterBlocks(text, candidate, { language: rtl ? 'ar' : options.language, ...(options.letter || {}) });
+    const spec = options.spec && (options.spec.direction === 'rtl') === rtl ? options.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
+    const title = options.title || candidate.name || 'Letter';
+    const css = `${buildTemplateCss({ ...spec, longCareer: false }, options.pageSize || spec.defaultPageSize, rtl)}.tpl-${spec.id} .para{margin:0 0 10px;line-height:1.5}.tpl-${spec.id} .subject{margin:4px 0 12px;font-weight:700}.tpl-${spec.id} .contact{margin-bottom:22px}`;
+    const html = ['<!DOCTYPE html>', `<html lang="${langOf(options)}" dir="${rtl ? 'rtl' : 'ltr'}">`, `<head><meta charset="utf-8"><title>${escapeHtml(title)}</title>`, `<style>${css}</style></head><body class="tpl-${spec.id}">`, blocksToHtml(blocks, { rtl }), '</body></html>'].join('\n');
+    const printed = printHtmlToPdf(html, { ...options, quiet: true });
+    if (printed) return printed;
+    try { return PdfGenerator.generatePdf(title, blocks.flatMap(b => [{ text: b.text, bold: b.kind === 'subject' }, ''])); } catch (_) { return null; }
   }
 
   static generateCoverLetterDocx(clData, options = {}) {
@@ -2653,7 +2735,8 @@ function auditCvAtsReadability(cvData, options = {}) {
 
   if (jdText || explicitKeywords) {
     const { scoreRequirementCoverage } = require('./ats-audit');
-    keywordCoverage = scoreRequirementCoverage(verifiedTextPool, jdText, {
+    // With a file at hand, its own words count, not those of the profile.
+    keywordCoverage = scoreRequirementCoverage(artifactAudit && artifactAudit.readable ? artifactAudit.text : verifiedTextPool, jdText, {
       explicitKeywords,
       unverifiedText: rawUnverifiedPool
     });

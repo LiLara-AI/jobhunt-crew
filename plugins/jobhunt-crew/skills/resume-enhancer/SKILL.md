@@ -12,7 +12,8 @@ description: "Looks at the user's present CV against the jobs they want, says wh
    strongest things, the three weakest, and what the first third of page one tells
    a stranger. Judge with the guide in `skills/honest-cv/SKILL.md`.
 3. **Find the holes.** For each main need of the job: is there proof, is it there but
-   thin, or is there none? Thin proof is where questions pay off.
+   thin, or is there none? Thin proof is where questions pay off. `crew_ats_check` with the user's file
+   and the posting says whether the file can be read and which of the posting's terms stand in it.
 4. **Ask** the user one short message with at most five concrete questions:
    - First job: "Which project are you proud of, who was it for, and what came of it?" "Which grade or comment did it get?"
    - Specialist: "How many … a day/week/month?" "What was it before?" "Who used it?"

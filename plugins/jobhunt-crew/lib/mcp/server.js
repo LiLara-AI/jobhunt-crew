@@ -23,7 +23,7 @@ const { verifyPostingLiveness } = require('../discovery/posting-signals');
 const { ROADS, run: runRoad } = require('../discovery/roads');
 const { ClaimVerifier } = require('../honest-cv/verify-claims');
 const { VoiceHumanizer } = require('../honest-cv/voice-humanizer');
-const { listCvTemplates, recommendTemplate, auditCvAtsReadability, renderLatexCv } = require('../honest-cv/doc-generator');
+const { listCvTemplates, recommendTemplate, renderLatexCv } = require('../honest-cv/doc-generator');
 const { generateCareerInsights, analyzePatterns, calibrateScores, analyzeFunnelVelocity, analyzeSalaryGap, analyzeUpskillGaps } = require('../operational/career-intelligence');
 const { normalizeTotalComp, compareOffers, generateNegotiationScripts, scanContractRedFlags } = require('../crew/offer-advisor');
 const { draftApplicationEmail, draftProactivePitch } = require('../crew/email-and-pitch');
@@ -32,6 +32,7 @@ const { EditorialRuleEngine } = require('../honest-cv/editorial-rules');
 const { DiscoveryEngine, BrowserSweeps, ATS_REGISTRY, discoverCompanyPortal, mergeDiscoveredPortal, loadGlobalBoards } = require('../discovery');
 const { exportVerifiedJsonResume, importJsonResumeWithConfirm, ensureContainedPath, assertNoForbiddenExportFlags, writeJsonExclusive } = require('../cli/commands/json-resume');
 const { ApplyPackGenerator } = require('../honest-cv/apply-pack');
+const { writeFileAtomicWithRetry } = require('../utils/workspace-settings');
 const { BlindReviewPanel } = require('../honest-cv/review-panel');
 const { OutreachGenerator } = require('../crew/outreach');
 const { StarRStoryBank } = require('../crew/interview-story-bank');
@@ -83,7 +84,7 @@ function loadSavedStories(workspace, bank) {
 }
 
 const SERVER_NAME = 'jobhunt-crew-mcp';
-const SERVER_VERSION = '0.9.0';
+const SERVER_VERSION = '0.10.0';
 const PROTOCOL_VERSION = '2024-11-05';
 // Versions this server can speak; echo the client's if listed, else fall back.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
@@ -589,7 +590,7 @@ class McpServer {
 
     this.tools.set('crew_apply_pack', {
       name: 'crew_apply_pack',
-      description: 'Writes the finished files to applications/<company>-<role>/: CV.pdf, CV.docx, Letter.docx and notes.md. Always writes, as drafted. "improve" names the changes that would lift this CV most: work through them and call again. "notSaid" names details the profile does not hold, in case one is your own slip. "fixes" lists the only things not printed: open questions and wrong contact details. "pages" and "lastPageFill" show how full the last page is. A human submits.',
+      description: 'Writes the finished files to applications/<company>-<role>/: CV.pdf, CV.docx, Letter.pdf, Letter.docx and notes.md (a second language of the same job gets names such as CV-ar.pdf). Always writes, as drafted. "table" has one row for each thing the advert asks for, required first, and says where the CV answers it, what the user told you about it that the CV leaves out, and what nobody has said: work through it. "improve" names the changes that would lift this CV most: work through them and call again. "notPrinted" names saved things this CV leaves out. "notSaid" names details the profile does not hold, in case one is your own slip. "fixes" lists the only things not printed: open questions and wrong contact details. "pages" and "lastPageFill" show how full the last page is. A human submits.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -597,18 +598,20 @@ class McpServer {
           company: { type: 'string', description: 'Employer name (required when job_id is absent)' },
           role_title: { type: 'string', description: 'Role title (required when job_id is absent)' },
           job_url: { type: 'string', description: 'Posting URL' },
-          tailored_cv: { type: 'object', description: 'The CV: { schemaVersion: "1.0", language: "en", "ar", "fr", ..., template, candidate: { headline }, summary: { text }, experience: [{ employer, title, location, startDate: "YYYY-MM", endDate, isCurrent, intro: "one or two lines about the job", bullets: ["..."] }], gaps: [{ from, to, label, note }], sections: [{ heading, before: "experience"|null, items: ["..." or { lead: "short label", text }] }], skillsFirst, level ("first-job"|"specialist"|"manager"|"executive"), pages, order: ["summary","results","experience","projects","sections","education","certifications","skills"] (leave these three out unless the user wants something else), skillGroups: [{ category, items }], education: ["..."], certifications: ["..."] }. Name, contact details and career breaks come from the profile when omitted.' },
+          location: { type: 'string', description: 'Where the job is, as the posting writes it (sets paper size, length, and date and subject of the letter)' },
+          tailored_cv: { type: 'object', description: 'The CV: { schemaVersion: "1.0", language: "en", "ar", "fr", ..., template, candidate: { headline }, summary: { text }, experience: [{ employer, title, location, startDate: "YYYY-MM", endDate, isCurrent, intro: "one or two lines about the job", bullets: ["..."] }], gaps: [{ from, to, label, note }], sections: [{ heading, before: "experience"|null, items: ["..." or { lead: "short label", text }] }], skillsFirst, level ("first-job"|"specialist"|"manager"|"executive"), pages, order: ["summary","results","experience","projects","sections","education","certifications","skills"] (leave these three out unless the user wants something else), skillGroups: [{ category, items }], education: ["..."], certifications: ["..."], languages: [{ name, level }] }. Name, contact details, links, languages and career breaks come from the profile when omitted.' },
           cv_text: { type: 'string', description: 'The CV as Markdown, instead of tailored_cv' },
           cover_letter_text: { type: 'string', description: 'The letter, plain text' },
           notes: { type: 'object', description: '{ emphasis: ["..."], gaps: ["..."], questions: ["..."] } for notes.md, in the user\'s language' },
           job_description: { type: 'string', description: 'The posting text when the job is not tracked' },
-          facts: { type: 'array', items: { type: 'string' }, description: 'Things the user said in the chat that are not saved yet' },
+          facts: { type: 'array', items: { type: 'string' }, description: 'Things the user said in the chat that are not saved yet; they are added to the profile' },
           template: { type: 'string', description: 'Look of the CV: auto (default) or an id from crew_list_cv_templates' },
           language: { type: 'string', description: 'Language of the CV: en, ar, fr, de, es, it, nl, pt, pl, sv, da, no, fi, cs, ro, hu or el' },
           claims_used: { type: 'array', items: { type: 'string' }, description: 'Only without a draft: which saved facts the plain CV uses' },
           stated_page_limit: { type: 'number', description: 'Optional explicit employer/posting page limit' },
           destination: { type: 'string', description: 'Optional destination rule id (e.g. us-federal)' },
-          market: { type: 'string', description: 'Optional target market (us | eu | gcc)' }
+          market: { type: 'string', description: 'Optional target market (us | eu | gcc)' },
+          details: { type: 'boolean', description: 'Also return full paths, the whole format plan and the form pre-fill plan', default: false }
         }
       },
       handler: (args) => this.toolApplyPack(args)
@@ -751,7 +754,7 @@ class McpServer {
 
     this.tools.set('crew_evaluate_role', {
       name: 'crew_evaluate_role',
-      description: 'Checks one posting against the user\'s dossier and returns `judge` ({score, verdict: apply|maybe|skip, blockers with the posting\'s own words, fits, gaps, confidence, needsReading}) plus Sections A-H (kind of work, requirement-to-verified-claim matrix, tier strategy, FX alignment, tailoring angles, STAR+R stories, legitimacy/work-auth/repost/liveness, and Go/No-Go). It helps you read; you have the last word (skill judge-job). Always pass the location line. External JD text is fenced inside nonce-tagged <untrusted_data>.',
+      description: 'Checks one posting against the user\'s dossier and returns `judge` ({score, verdict: apply|maybe|skip, blockers with the posting\'s own words, fits, gaps, confidence, needsReading}) and `notInProfile` (what the posting requires and the profile never mentions). With details: true also Sections A-H (kind of work, requirement-to-verified-claim matrix, tier strategy, FX alignment, tailoring angles, STAR+R stories, legitimacy/work-auth/repost/liveness, and Go/No-Go). It helps you read; you have the last word (skill judge-job). Always pass the location line. External JD text is fenced inside nonce-tagged <untrusted_data>.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -762,7 +765,8 @@ class McpServer {
           url: { type: 'string', description: 'Posting URL' },
           jd_text: { type: 'string', description: 'Full job description text (untrusted external input)' },
           dossier_path: { type: 'string', description: 'Optional path to candidate dossier JSON' },
-          check_live: { type: 'boolean', description: 'Perform SSRF-safe live URL check', default: false }
+          check_live: { type: 'boolean', description: 'Perform SSRF-safe live URL check', default: false },
+          details: { type: 'boolean', description: 'Also return sections A-H and the fenced posting text', default: false }
         }
       },
       handler: (args) => this.toolEvaluateRole(args)
@@ -798,17 +802,21 @@ class McpServer {
 
     this.tools.set('crew_ats_check', {
       name: 'crew_ats_check',
-      description: 'Runs deterministic truthfulness-gated ATS readability check (0-100) with optional artifact text-layer inspection and safe LaTeX export preview.',
+      description: 'Reads a finished CV file back as an applicant system does and reports what it finds: name, contact, headings, each job with employer, title and dates, in order; which of the advert\'s own terms stand in the file and which do not; and the usual length for the country. No score. Without artifact_path it takes the CV written last, with its saved advert.',
       inputSchema: {
         type: 'object',
         properties: {
-          dossier_path: { type: 'string', description: 'Optional workspace-contained path to dossier JSON' },
-          jd_text: { type: 'string', description: 'Optional job description text for verified-only keyword coverage' },
-          keywords: { type: 'array', items: { type: 'string' }, description: 'Optional explicit keyword list' },
-          artifact_path: { type: 'string', description: 'Optional workspace-contained CV artifact (.pdf/.docx/.html/.txt)' },
-          language: { type: 'string', enum: ['en', 'ar'], description: 'Document language' },
-          template: { type: 'string', description: 'CV template ID or auto' },
-          emit_latex: { type: 'boolean', description: 'When true, includes safe single-column .tex output' }
+          artifact_path: { type: 'string', description: 'The file to read, inside the job-hunt folder (.pdf, .docx, .html or .txt)' },
+          jd_text: { type: 'string', description: 'The posting text, when the file has no Posting.md beside it' },
+          job_id: { type: 'string', description: 'Optional tracked vacancy, for its posting text and place' },
+          title: { type: 'string', description: 'Job title' },
+          company: { type: 'string', description: 'Employer' },
+          location: { type: 'string', description: 'Where the job is; decides the usual length' },
+          keywords: { type: 'array', items: { type: 'string' }, description: 'Terms to look for instead of those of the posting' },
+          dossier_path: { type: 'string', description: 'Optional path to the profile' },
+          language: { type: 'string', enum: ['en', 'ar'], description: 'Language of the LaTeX export' },
+          template: { type: 'string', description: 'Look of the LaTeX export' },
+          emit_latex: { type: 'boolean', description: 'Also return the profile as a single-column .tex file' }
         }
       },
       handler: (args) => this.toolAtsCheck(args)
@@ -1974,8 +1982,8 @@ class McpServer {
     const tailoredCv = isTailored ? args.tailored_cv : (isText ? null : draft.tailoredCv || null);
     const cvText = isText ? args.cv_text : (isTailored ? '' : String(draft.cvText || ''));
     const letterText = typeof args.cover_letter_text === 'string' && args.cover_letter_text.trim() ? args.cover_letter_text : String(draft.clText || '');
-    const jobFacts = { ...job, location: tracked.location, description: args.job_description || tracked.jdText || tracked.description };
-    const screeningAnswers = ApplyPackGenerator.generateScreeningAnswers(dossier, jobFacts);
+    const jobFacts = { ...job, location: args.location || tracked.location, description: args.job_description || tracked.jdText || tracked.description };
+    const screeningAnswers = ApplyPackGenerator.generateScreeningAnswers(dossier, jobFacts, { facts: args.facts, language: args.language || (tailoredCv || {}).language });
     const preFillPlan = ApplyPackGenerator.buildPreFillPlan(jobFacts, dossier);
 
     const pack = ApplyPackGenerator.writeApplyPack(this.workspace, job.company, job.title, {
@@ -2006,7 +2014,34 @@ class McpServer {
       await this.appendLedgerEvent('CLAIMS_VERIFIED', { jobId: args.job_id, passed: true, violationsCount: 0, violations: [], notInProfile: pack.notSaid.map(n => n.words), draftHash: computeDraftHash(cvText, letterText, tailoredCv) }, 'agent:inquisitor');
       if (cvText || tailoredCv || letterText) await this.appendLedgerEvent('PACKAGE_MARKED_READY', { jobId: args.job_id, applyPackPath: pack.relativePath, claimVerification: { passed: true, violations: [] } }, 'agent:scribe');
     }
-    return { ...pack, screeningAnswers, preFillPlan, safetyGate: preFillPlan.safetyGate };
+    const factsSaved = this.saveFacts(args.facts, args.dossier_path);
+    if (args.details === true) return { ...pack, factsSaved, screeningAnswers, preFillPlan, safetyGate: preFillPlan.safetyGate };
+    // What the writer works with, and nothing else.
+    const brief = ({ kind, words, where, yours, fix }) => ({ kind, words, where, ...(yours ? { yours } : {}), fix });
+    const { confirmRequired, ...form } = screeningAnswers;
+    return {
+      status: pack.status, dir: pack.dir, files: Object.keys(pack.files), pages: pack.pages, lastPageFill: pack.lastPageFill,
+      format: { template: pack.format.template, level: pack.format.level, pages: pack.format.pages, jobs: pack.format.jobs.map(j => `${j.employer}: ${j.bullets}`), reason: pack.format.reason },
+      table: pack.table, ...(pack.notPrinted ? { notPrinted: pack.notPrinted } : {}), improve: pack.improve, fixes: pack.fixes.map(brief), notSaid: pack.notSaid.map(brief), warnings: pack.warnings.map(brief), messages: pack.messages,
+      form: { ...form, stillOpen: confirmRequired.map(c => c.field).filter(f => f !== 'summary' && f !== 'currentRole') }, ...(factsSaved ? { factsSaved } : {})
+    };
+  }
+
+  /** What the user said in the chat belongs to the profile, so that the next letter knows it too. */
+  saveFacts(facts, dossierPath) {
+    const said = (Array.isArray(facts) ? facts : []).map(f => String((f && f.text) || f || '').trim()).filter(f => f && f.length < 1000 && !/\[\s*CONFIRM/i.test(f));
+    if (!said.length) return 0;
+    const file = (dossierPath ? [path.resolve(this.workspace, dossierPath)] : [path.join(this.workspace, '.crew', 'dossier.json'), path.join(this.workspace, 'dossier.json')]).find(f => fs.existsSync(f));
+    if (!file) return 0;
+    const target = ensureContainedPath(this.workspace, file, { allowCrewDir: true, forWrite: true });
+    const dossier = JSON.parse(fs.readFileSync(target, 'utf8'));
+    const key = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const known = new Set([...(Array.isArray(dossier.facts) ? dossier.facts : []), ...(Array.isArray(dossier.claims) ? dossier.claims.map(c => c && c.text) : [])].map(key));
+    const fresh = [...new Set(said)].filter(f => !known.has(key(f)));
+    if (!fresh.length) return 0;
+    dossier.facts = [...(Array.isArray(dossier.facts) ? dossier.facts : []), ...fresh];
+    writeFileAtomicWithRetry(target, JSON.stringify(dossier, null, 2) + '\n');
+    return fresh.length;
   }
 
   /** Resolves a tool path argument and refuses a path that leaves the workspace. Links are not followed here (toolReadResume adds a realpath check). */
@@ -2046,7 +2081,12 @@ class McpServer {
     if (!draftText && args.draft_path) {
       const resolved = ensureContainedPath(this.workspace, args.draft_path, { allowCrewDir: true, forWrite: false });
       if (!fs.existsSync(resolved)) throw new Error(`Draft file not found: ${resolved}`);
-      draftText = fs.readFileSync(resolved, 'utf8');
+      // A Word or PDF file is read as its text, never as its bytes.
+      if (/\.(?:docx|pdf|html?)$/i.test(resolved)) {
+        const { runAtsRoundTrip } = require('../honest-cv/ats-audit');
+        draftText = (await runAtsRoundTrip(resolved, {})).extractedText;
+        if (!String(draftText || '').trim()) throw new Error(`No text can be read from ${path.basename(resolved)}.`);
+      } else draftText = fs.readFileSync(resolved, 'utf8');
     }
     if (!draftText) throw new Error('Parameter "draft_text" or "draft_path" is required');
     // Fail closed when caller explicitly specifies a dossier path that does not exist.
@@ -2299,8 +2339,13 @@ class McpServer {
         }))
       }
     };
+    const { openNeeds } = require('../honest-cv/answer-table');
+    const notInProfile = openNeeds({ job: { ...job, description: rawJd }, dossier }).map(safeText);
+    // The answer first; the long sections only for whoever asks for them.
+    if (args.details !== true) return { judge: safeReport.judge, ...(notInProfile.length ? { notInProfile } : {}), note: 'details: true adds the sections A to H and the posting text.' };
     return {
       ...safeReport,
+      notInProfile,
       fencedJd: rawJd ? wrapUntrustedData('job_description', rawJd) : null
     };
   }
@@ -2396,25 +2441,29 @@ class McpServer {
 
   async toolAtsCheck(args = {}) {
     const dossier = this.loadDossier(args.dossier_path, { required: Boolean(args.dossier_path), enforceContainment: true }) || {};
-    let artifactPath = null;
+    const tracked = args.job_id ? (this.readSnapshot().jobs || {})[args.job_id] || {} : {};
+    let file = null;
     if (args.artifact_path) {
-      artifactPath = ensureContainedPath(this.workspace, args.artifact_path, { allowCrewDir: true, forWrite: false });
-      if (!fs.existsSync(artifactPath)) throw new Error(`Artifact file not found: ${artifactPath}`);
+      file = ensureContainedPath(this.workspace, args.artifact_path, { allowCrewDir: true, forWrite: false });
+      if (!fs.existsSync(file)) throw new Error(`Artifact file not found: ${file}`);
+    } else {
+      // The CV written last is the one meant.
+      const root = path.join(this.workspace, 'applications');
+      const made = fs.existsSync(root) ? fs.readdirSync(root).flatMap(d => { try { return fs.readdirSync(path.join(root, d)).filter(f => /^CV(?:-[a-z]{2})?\.(?:pdf|docx)$/.test(f)).map(f => path.join(root, d, f)); } catch (_) { return []; } }) : [];
+      [file] = made.sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs);
     }
-    const report = auditCvAtsReadability(dossier, {
-      jdText: args.jd_text || '',
-      keywords: args.keywords,
-      artifactPath,
-      language: args.language,
-      template: args.template || 'auto'
-    });
-    if (args.emit_latex === true) {
-      report.latex = renderLatexCv(dossier, {
-        language: args.language,
-        template: args.template || 'auto'
-      });
-    }
-    return report;
+    const extra = args.emit_latex === true ? { latex: renderLatexCv(dossier, { language: args.language, template: args.template || 'auto' }) } : {};
+    if (!file) return { canBeRead: false, problems: ['There is no CV file yet. Write one with crew_apply_pack, or give artifact_path.'], ...extra };
+    const folder = path.dirname(file);
+    let record = {};
+    try { record = JSON.parse(fs.readFileSync(path.join(folder, '.pack.json'), 'utf8')); } catch (_) { /* a file from elsewhere */ }
+    const code = (/^CV-([a-z]{2})\./.exec(path.basename(file)) || [])[1];
+    const isOurs = Object.prototype.hasOwnProperty.call(record.files || {}, path.basename(file));
+    const own = (isOurs && record.job) || {};
+    const posting = path.join(folder, 'Posting.md');
+    const description = args.jd_text || tracked.jdText || tracked.description || (isOurs && fs.existsSync(posting) ? fs.readFileSync(posting, 'utf8').split(/\nSaved on [\d-]+\n/).pop() : '');
+    const { checkCvFile } = require('../honest-cv/ats-audit');
+    return { ...await checkCvFile(file, { expected: isOurs ? (record.cv || {})[code ? `-${code}` : 'main'] : null, dossier, keywords: args.keywords, job: { title: args.title || tracked.title || own.title, company: args.company || tracked.company || own.company, location: args.location || tracked.location || own.location, description } }), ...extra };
   }
 
   async toolCareerAnalytics(args = {}) {

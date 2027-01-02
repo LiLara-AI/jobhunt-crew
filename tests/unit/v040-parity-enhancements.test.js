@@ -129,7 +129,7 @@ test('v0.4.0 includes 9th skill resume-enhancer and valid 512x512 PNG icon', asy
     const built = await compiler.build();
     assert.ok(built.skillsCount >= 9);
     const manifest = JSON.parse(fs.readFileSync(built.manifestPath, 'utf8'));
-    assert.ok(/^0\.(?:4|5|6|7|8|9)\.[0-9]+$/.test(manifest.version));
+    assert.ok(/^0\.(?:[4-9]|[1-9][0-9])\.[0-9]+$/.test(manifest.version));
     assert.equal(manifest.icon, '.claude-plugin/icon.png');
     assert.ok(fs.existsSync(path.join(tmpDir, 'bundle', '.claude-plugin', 'icon.png')));
   } finally {
@@ -425,7 +425,7 @@ test('exportDocumentsWithCache uses the current renderer, immutable -v2 paths, S
 
 test('Command Center v0.4.0 persists Setup & Policy settings and supports reversible Unhide flow', async () => {
   const html = fs.readFileSync(path.join(repoRoot, 'lib', 'command-center', 'public', 'index.html'), 'utf8');
-  assert.match(html, /v0\.(?:4|5|6|7|8|9)\.[0-9]+<\/span>/);
+  assert.match(html, /v0\.(?:[4-9]|[1-9][0-9])\.[0-9]+<\/span>/);
   assert.ok(html.includes('id="tab-setup-policy"'));
   assert.ok(html.includes('id="hidden-by-rules-section"'));
   assert.ok(html.includes('id="setup-policy-container"'));

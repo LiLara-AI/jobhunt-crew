@@ -16,11 +16,15 @@ const crypto = require('crypto');
 const { DocGenerator } = require('./doc-generator');
 const { chooseFormat, explainFormat } = require('./cv-format');
 const { isConfirmedCandidateField } = require('./verify-claims');
-const { hasConfirmMarker } = require('./dossier');
-const { checkFacts, mustFix, repairDocument, repairText, stripTags } = require('./fact-check');
+const { hasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
+const { checkFacts, mustFix, repairDocument, repairText, stripTags, contentStems } = require('./fact-check');
 const { findWeakSpots } = require('./cv-strength');
+const { answerTable, requiredGaps } = require('./answer-table');
+const { rightAnswer, noticeAnswer, moveAnswer } = require('./form-answers');
+const { addSaved } = require('./saved-details');
+const { cvLanguage } = require('./cv-labels');
 const { normalizeTailoredCvDocument, parseDraftTextToCvDocument, documentFromDossier, stripClaimTagsForRender } = require('./cv-document');
-const { resolvePlace } = require('../discovery/places');
+const { resolvePlace, countryCode } = require('../discovery/places');
 
 // Dossier each pre-fill plan was built from, so writeApplyPack can render the CV
 // for callers that pass the plan but not the dossier (MCP server, CLI).
@@ -306,7 +310,7 @@ const FORM_FACT_STATUS_KEYS = {
 };
 
 /** Copy of the candidate record with every unconfirmed form fact blanked, so none is typed into an application form. */
-function confirmedFormFacts(candidate, preferences = {}, job = {}) {
+function confirmedFormFacts(candidate, preferences = {}, job = {}, language = 'en') {
   const safe = { ...(candidate || {}) };
   for (const [field, statusKey] of Object.entries(FORM_FACT_STATUS_KEYS)) {
     // A bracketed name is the dossier's own "[Candidate Name]" placeholder.
@@ -321,15 +325,30 @@ function confirmedFormFacts(candidate, preferences = {}, job = {}) {
   // By place, not by spelling: a floor saved for دبي is the one for a job in Dubai.
   const here = v => { if (!v) return false; const p = resolvePlace(v); return where.toLowerCase().includes(String(v).toLowerCase()) || (p.cities.length > 0 && jobPlace.cities.length > 0 ? p.cities.some(c => jobPlace.cities.includes(c)) : p.countries.some(c => jobPlace.countries.includes(c))); };
   const rights = Array.isArray(p.workRights) ? p.workRights.filter(w => w && w.country && w.status) : [];
-  if (!safe.workAuthorization && rights.length) safe.workAuthorization = (rights.filter(w => here(w.country)).length ? rights.filter(w => here(w.country)) : rights).map(w => `${w.country}: ${w.status}`).join('; ');
+  const own = rights.filter(w => here(w.country));
+  // The entry for the country of the job says it best; a list of other countries only names them.
+  const right = own.length === 1 ? own[0] : rights.length === 1 ? rights[0] : null;
+  const codeOf = v => countryCode(String(v || '')) || resolvePlace(String(v || '')).countries[0] || '';
+  // A permit without a country is the one of the country they live in.
+  const livesIn = codeOf(safe.location);
+  const fromEntry = right ? rightAnswer(right.status, codeOf(right.country), language) : '';
+  if (safe.workAuthorization) safe.workAuthorization = rightAnswer(safe.workAuthorization, codeOf(right && right.country) || livesIn, language) || fromEntry;
+  else if (rights.length) safe.workAuthorization = right ? fromEntry : (own.length ? own : rights).map(w => `${w.country}: ${w.status}`).join('; ');
   const floors = Array.isArray(p.salaryFloors) ? p.salaryFloors.filter(f => f && Number(f.amount) > 0) : [];
   if (!safe.salaryFloor && floors.length) {
     const f = floors.find(x => here(x.place)) || floors[0];
     safe.salaryFloor = { currency: f.currency, minimumBase: Number(f.amount), disclosurePolicy: 'mandatory_only' };
   }
-  safe.noticeText = Number.isFinite(safe.noticePeriodDays) ? `${safe.noticePeriodDays} Days` : (typeof p.noticePeriod === 'number' ? `${p.noticePeriod} Days` : String(p.noticePeriod || '').trim());
+  // Their own words first: "two months to the end of a month" is not "60 days".
+  const noticeWords = typeof p.noticePeriod === 'string' && !hasConfirmMarker(p.noticePeriod) ? p.noticePeriod.trim() : '';
+  const noticeDays = Number.isFinite(safe.noticePeriodDays) ? safe.noticePeriodDays : typeof p.noticePeriod === 'number' ? p.noticePeriod : null;
+  safe.noticeText = noticeAnswer(noticeWords, noticeDays, language);
+  if (!safe.relocationPreference && p.relocation && !hasConfirmMarker(p.relocation)) safe.relocationPreference = typeof p.relocation === 'boolean' ? 'Yes' : String(p.relocation);
   return safe;
 }
+
+// "Ready to move to Al Khobar", said in the chat.
+const MOVE_RE = /\b(?:relocat\w+|(?:would|will|can|could|ready to|willing to|happy to|able to|open to|wants? to) (?:move|moving)(?! (?:the|his|her|my|data|files)))\b|(?:مستعد\p{L}*|أقدر|ممكن|موافق\p{L}*) (?:لل|على ال|أ)?(?:انتقال|نتقل|نقل)/iu;
 
 class ApplyPackGenerator {
   /**
@@ -337,7 +356,13 @@ class ApplyPackGenerator {
    * Every statement comes from the dossier; nothing is assumed about the candidate's field.
    */
   static generateScreeningAnswers(dossier, jobRecord = {}, options = {}) {
-    const candidate = confirmedFormFacts(dossier.candidate, dossier.preferences, jobRecord);
+    const language = options.language === 'ar' ? 'ar' : 'en';
+    const candidate = confirmedFormFacts(dossier.candidate, dossier.preferences, jobRecord, language);
+    if (!candidate.relocationPreference) {
+      const said = [...(options.facts || []), ...(Array.isArray(dossier.facts) ? dossier.facts : [])].map(f => String((f && f.text) || f || '')).find(f => MOVE_RE.test(f) && !hasConfirmMarker(f));
+      if (said) candidate.relocationPreference = said.trim();
+    }
+    candidate.relocationPreference = moveAnswer(candidate.relocationPreference, candidate.location, jobRecord.location, language);
     const floor = candidate.salaryFloor || { currency: 'SAR', minimumBase: 0, disclosurePolicy: 'mandatory_only' };
     const currency = floor.currency || 'SAR';
     const minBase = floor.minimumBase ? floor.minimumBase.toLocaleString() : '';
@@ -354,9 +379,6 @@ class ApplyPackGenerator {
       salaryAnswer = `${minBase} ${currency} / month base minimum.`;
     }
 
-    const { filterVisibleClaims, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
-    const claim = filterVisibleClaims(dossier, { allowAsk: options.allowAsk }).visible
-      .find(c => c && c.text && c.status === 'VERIFIED' && c.pendingConfirmation !== true && !claimHasConfirmMarker(c));
     const summaryConfirmed = Boolean(
       candidate.summary &&
       candidate.pendingConfirmation !== true &&
@@ -369,16 +391,6 @@ class ApplyPackGenerator {
       TITLE_STATUS_KEYS.every(k => candidate[k] === undefined || String(candidate[k]).trim().toUpperCase() === 'VERIFIED') &&
       !/\[\s*CONFIRM\b[^\]\n]{0,80}\]/i.test(String(candidate.currentTitle))
     );
-    const sentence = s => (/[.!?]$/.test(String(s).trim()) ? String(s).trim() : `${String(s).trim()}.`);
-    const motivation = [
-      jobRecord.title
-        ? `I am interested in the ${jobRecord.title} role at ${jobRecord.company || 'your organization'}.`
-        : `I am interested in joining ${jobRecord.company || 'the team'}.`,
-      roleConfirmed ? `My current role: ${candidate.currentTitle}.` : '',
-      summaryConfirmed ? sentence(candidate.summary) : '',
-      claim ? sentence(stripTags(claim.text)) : ''
-    ].filter(Boolean).join(' ');
-
     const confirmRequired = [];
     if (candidate.currentTitle && !roleConfirmed) {
       confirmRequired.push({ field: 'currentRole', tag: '[CONFIRM]', reason: 'Current role/label is pending confirmation and was omitted from screening answers.' });
@@ -399,14 +411,11 @@ class ApplyPackGenerator {
       confirmRequired.push({ field: 'relocation', tag: '[CONFIRM]', reason: 'Relocation preference is not specified in dossier.' });
     }
 
-    const check = checkFacts({ dossier, draft: motivation, job: jobRecord });
-
     return {
       workAuthorization: candidate.workAuthorization || '',
       noticePeriod: candidate.noticeText,
       salaryExpectations: salaryAnswer,
       relocation: candidate.relocationPreference || '',
-      customMotivation: repairText(motivation, mustFix(check.blocks)),
       confirmRequired
     };
   }
@@ -563,7 +572,7 @@ class ApplyPackGenerator {
   }
 
   /**
-   * Writes CV.pdf, CV.docx, Letter.docx and notes.md as drafted. Always writes; never blocks.
+   * Writes CV.pdf, CV.docx, Letter.pdf, Letter.docx and notes.md as drafted; a second language of the same job beside the first. Always writes; never blocks.
    * `improve` says what would make the CV stronger; `notSaid` names details the profile does not hold, for the assistant.
    *
    * @param {string} workspaceDir
@@ -593,10 +602,14 @@ class ApplyPackGenerator {
     const cvCheck = checkFacts({ dossier, facts: packData.facts, draft: doc, job });
     const cleanDoc = normalizeTailoredCvDocument(stripClaimTagsForRender(repairDocument(doc, mustFix(cvCheck.blocks), dossier)), dossier, { language });
     // What the user asked for stands; the career decides the rest.
+    const withSaved = addSaved(cleanDoc, dossier, (packData.tailoredCv || {}).languages);
+    cleanDoc.skillGroups = withSaved.doc.skillGroups;
     const userPages = packData.userPageLimit || cleanDoc.pages;
     const limits = { statedPageLimit: packData.statedPageLimit || cleanDoc.statedPageLimit, destination: packData.destination || cleanDoc.destination, market: packData.market };
     const format = chooseFormat(cleanDoc, job, { ...limits, template: wantedLook(cleanDoc.template, dossier), pageSize: cleanDoc.pageSize, order: cleanDoc.order, level: cleanDoc.level, pages: userPages, language });
     Object.assign(cleanDoc, { order: format.order, headings: format.headings });
+    // The room for each job follows what is known about it, as crew_list_cv_templates plans it before the writing.
+    if (Array.isArray(dossier.employers) && dossier.employers.length) format.jobs = chooseFormat(dossier, { title: roleTitle, location: packData.jobLocation }, { language, level: cleanDoc.level, pages: userPages }).jobs;
 
     // 2. The letter.
     const rawLetter = String(packData.coverLetterText || '').trim();
@@ -611,6 +624,11 @@ class ApplyPackGenerator {
     try { record = JSON.parse(fs.readFileSync(recordPath, 'utf8')); } catch (_) { /* first build */ }
     const written = { ...(record.files || {}) };
     const files = {};
+    // One job, two languages: the first keeps the plain names, the other carries its code ("CV-ar.pdf").
+    const main = record.language || (fs.existsSync(path.join(appDir, 'CV.docx')) ? languageOfFile(path.join(appDir, 'CV.docx')) : '') || cvLanguage(language);
+    const suffix = cvLanguage(language) === main ? '' : `-${cvLanguage(language)}`;
+    const letterLanguage = hasArabic(letter) ? 'ar' : cvLanguage(language) === 'ar' ? 'en' : cvLanguage(language);
+    const letterSuffix = letterLanguage === main ? '' : `-${letterLanguage}`;
     const save = (name, buffer) => {
       const target = path.join(appDir, name);
       if (fs.existsSync(target) && sha256(fs.readFileSync(target)) !== written[name]) {
@@ -626,17 +644,24 @@ class ApplyPackGenerator {
       files[name] = target;
     };
     const fit = !hasContent ? { options: {} } : DocGenerator.fitCv(cleanDoc, { template: format.template, look: format.look, language, pageSize: format.pageSize, minPages: format.pages.min });
-    if (hasContent) save('CV.docx', DocGenerator.generateCvDocx(cleanDoc, fit.options));
-    if (!hasContent) { /* nothing to print */ } else if (fit.pdf) save('CV.pdf', fit.pdf);
+    if (hasContent) save(`CV${suffix}.docx`, DocGenerator.generateCvDocx(cleanDoc, fit.options));
+    if (!hasContent) { /* nothing to print */ } else if (fit.pdf) save(`CV${suffix}.pdf`, fit.pdf);
     else {
       try {
-        save('CV.pdf', DocGenerator.generateCvPdf(cleanDoc, { ...fit.options, quiet: true, browser: false }));
+        save(`CV${suffix}.pdf`, DocGenerator.generateCvPdf(cleanDoc, { ...fit.options, quiet: true, browser: false }));
         messages.push('CV.pdf was made without Chrome or Edge, so it looks plainer than CV.docx.');
       } catch (_) {
         messages.push('CV.pdf needs Chrome or Edge on this computer. Open CV.docx and save it as PDF.');
       }
     }
-    if (letter) save('Letter.docx', DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, { ...fit.options, language: hasArabic(letter) ? 'ar' : language === 'ar' ? 'en' : language }));
+    if (letter) {
+      const place = packData.jobLocation || '';
+      const options = { ...fit.options, language: letterLanguage, title: [cleanDoc.candidate.name, roleTitle].filter(Boolean).join(' – '), letter: { title: roleTitle, country: countryCode(place) || countryCode(String(place).split(/[,،]/).pop()) || resolvePlace(`${place} ${format.country || ''}`).countries[0] || format.country || '' } };
+      save(`Letter${letterSuffix}.docx`, DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, options));
+      const pdf = DocGenerator.generateLetterPdf(letter, cleanDoc.candidate, options);
+      if (pdf) save(`Letter${letterSuffix}.pdf`, pdf);
+      else messages.push('The letter is there as a Word file only: a PDF needs Chrome or Edge on this computer.');
+    }
 
     const pages = fit.pages || null;
     const limit = format.pages.hardLimit;
@@ -647,23 +672,31 @@ class ApplyPackGenerator {
     const fixes = mustFix(found);
     const notSaid = found.filter(b => !fixes.includes(b));
     const warnings = [...cvCheck.warnings, ...letterCheck.warnings.map(w => ({ ...w, where: 'letter' }))];
-    save('notes.md', Buffer.from(composeNotes({ company, roleTitle, language, doc: cleanDoc, fixes, messages, ...packData }), 'utf8'));
+    const table = answerTable({ job, doc: hasContent ? cleanDoc : null, dossier, facts: packData.facts });
+    // A second save without notes keeps the ones written before.
+    const noteKey = suffix || 'main';
+    const hasNotes = packData.notes && Object.values(packData.notes).flat().some(Boolean);
+    const notes = hasNotes ? packData.notes : ((record.notes || {})[noteKey] || {});
+    const openNeeds = requiredGaps(table, job).slice(0, 8);
+    save(`notes${suffix}.md`, Buffer.from(composeNotes({ ...packData, company, roleTitle, language, doc: cleanDoc, fixes, messages, notes, openNeeds }), 'utf8'));
     // Adverts disappear, and the interview comes weeks later.
     const advert = String(packData.jobDescription || '').trim();
     if (advert.length > 200) save('Posting.md', Buffer.from(`# ${roleTitle}, ${company}\n${packData.jobUrl ? `\n${packData.jobUrl}\n` : ''}\nSaved on ${new Date().toISOString().slice(0, 10)}\n\n${advert}\n`, 'utf8'));
-    fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, files: written }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(recordPath, JSON.stringify({ jobId: packData.jobId || null, language: main, job: { company, title: roleTitle, location: packData.jobLocation || '' }, files: written, notes: { ...(record.notes || {}), [noteKey]: notes }, cv: { ...(record.cv || {}), [noteKey]: readable(cleanDoc) } }, null, 2) + '\n', 'utf8');
 
     return {
       status: fixes.length ? 'ready-with-fixes' : 'ready',
       dir: appDir,
       slug,
-      filePath: files['notes.md'],
-      relativePath: path.join('applications', slug, 'notes.md'),
+      filePath: files[`notes${suffix}.md`],
+      relativePath: path.join('applications', slug, `notes${suffix}.md`),
       files,
       pages,
       lastPageFill: fit.lastPageFill === undefined ? null : fit.lastPageFill,
       format: { template: format.template, pageSize: format.pageSize, level: format.level, order: format.order, pages: { min: format.pages.min, max: format.pages.max }, jobs: format.jobs, reason: explainFormat(format, pages) },
-      improve: hasContent ? findWeakSpots(cleanDoc, { job, dossier, facts: packData.facts, format, pages, lastPageFill: fit.lastPageFill }) : [],
+      table,
+      notPrinted: hasContent ? withSaved.notPrinted : '',
+      improve: hasContent ? [...letterTips(letter, { company, roleTitle }), ...findWeakSpots(cleanDoc, { job, dossier, facts: packData.facts, format, pages, lastPageFill: fit.lastPageFill })] : [],
       fixes,
       notSaid,
       warnings,
@@ -678,6 +711,27 @@ function wantedLook(requested, dossier) {
   const saved = dossier.preferredCvTemplate || (dossier.candidate || {}).preferredCvTemplate;
   if (!saved) return '';
   try { DocGenerator.resolveTemplate(saved); return saved; } catch (_) { return ''; }
+}
+
+/** What the file check later looks for in the file: the facts of the header and of each job. */
+const readable = doc => ({ language: doc.language, candidate: { name: doc.candidate.name, contact: doc.candidate.contact }, experience: (doc.experience || []).map(e => ({ employer: e.employer, title: e.title, startDate: e.startDate, endDate: e.endDate })) });
+
+/** Older folders did not write down the language of their first CV. */
+function languageOfFile(file) {
+  try {
+    const { readResumeFile } = require('./intake-wizard');
+    return hasArabic(readResumeFile(file)) ? 'ar' : 'en';
+  } catch (_) { return ''; }
+}
+
+function letterTips(letter, { company, roleTitle }) {
+  if (!letter) return [];
+  const out = [];
+  const count = letter.split(/\s+/).filter(Boolean).length;
+  if (count > 260) out.push({ where: 'letter', words: `${count} words`, tip: 'A letter reads best at 180 to 250 words. Cut what the CV already says.' });
+  const named = contentStems(roleTitle).filter(s => contentStems(letter).includes(s)).length;
+  if (contentStems(roleTitle).length && !named && hasArabic(letter) === hasArabic(roleTitle)) out.push({ where: 'letter', words: roleTitle, tip: `The letter never names the job${company ? ` at ${company}` : ''}. Say it once.` });
+  return out;
 }
 
 const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex');
@@ -706,7 +760,7 @@ const NOTES_LABELS = {
 };
 
 /** notes.md: what was emphasised, honest gaps, likely questions, and nothing internal. */
-function composeNotes({ company, roleTitle, language, doc, fixes, messages, notes = {}, jobUrl, screeningAnswers }) {
+function composeNotes({ company, roleTitle, language, doc, fixes, messages, notes = {}, jobUrl, screeningAnswers, openNeeds = [] }) {
   // The notes are for the user, whose language may not be the language of the CV.
   const said = Object.values(notes).flat().filter(x => typeof x === 'string').join(' ');
   const t = { ...NOTES_LABELS[(said ? hasArabic(said) : language === 'ar') ? 'ar' : 'en'], ...(notes.labels || {}) };
@@ -715,14 +769,15 @@ function composeNotes({ company, roleTitle, language, doc, fixes, messages, note
   const section = (heading, items) => { if (items.length) lines.push('', `## ${heading}`, ...items.map(i => `- ${i}`)); };
   const first = (doc.experience || []).flatMap(e => (e.bullets || []).map(b => b.text)).slice(0, 3);
   section(t.emphasis, list(notes.emphasis).length ? list(notes.emphasis) : first);
-  if (notes.gaps !== undefined) section(t.gaps, list(notes.gaps).length ? list(notes.gaps) : [t.none]);
+  if (notes.gaps !== undefined || openNeeds.length) section(t.gaps, list(notes.gaps).length ? list(notes.gaps) : openNeeds.length ? openNeeds : [t.none]);
   section(t.questions, list(notes.questions));
   const a = { ...(screeningAnswers || {}) };
+  // The form is in the language of the CV, and so are its answers; the advice on pay is for the user.
+  const f = notes.labels ? t : NOTES_LABELS[language === 'ar' ? 'ar' : 'en'];
   if (t.notice === NOTES_LABELS.ar.notice) {
-    a.noticePeriod = String(a.noticePeriod || '').replace(/^(\d+) Days$/, '$1 يومًا');
     if (/^Leave blank if optional/.test(a.salaryExpectations || '')) a.salaryExpectations = 'يُترك فارغًا إن كان اختياريًا. وإن كان إلزاميًا فالأفضل رقم من أعلى المدى المكتوب في الإعلان، من غير ذكر أقل رقم تقبله.';
   }
-  section(t.form, [[t.notice, a.noticePeriod], [t.work, a.workAuthorization], [t.move, a.relocation], [t.salary, a.salaryExpectations]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`));
+  section(t.form, [[f.notice, a.noticePeriod], [f.work, a.workAuthorization], [f.move, a.relocation], [f.salary, a.salaryExpectations]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`));
   section(t.left, fixes.map(f => `"${f.words}"${f.yours ? `. ${t.said}: ${f.yours}` : ''}`));
   section(t.check, list(messages));
   lines.push('', t.submit, '');
