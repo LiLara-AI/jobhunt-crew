@@ -190,8 +190,8 @@ test('F6/F7: 3 new zero-auth JSON adapters (offline fixtures), coverage diagnost
 
   const root = path.resolve(__dirname, '..', '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.10.1');
-  assert.equal(SERVER_VERSION, '0.10.1');
+  assert.equal(pkg.version, '0.10.2');
+  assert.equal(SERVER_VERSION, '0.10.2');
   assert.deepEqual(pkg.dependencies, {});
   assert.deepEqual(pkg.devDependencies, {});
   for (const rel of ['.codex-plugin/plugin.json', '.cursor-plugin/plugin.json', 'CLAUDE.md', 'CODEX.md', 'GEMINI.md', 'KIMI.md', 'README.ar.md']) {

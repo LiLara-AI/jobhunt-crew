@@ -254,7 +254,9 @@ async function runSearch(workspace, plan, options = {}) {
 
   let state = readJson(path.join(searchDir(workspace), 'state.json'), null);
   const resumable = state && state.key === plan.key && !state.finished && !options.restart && Date.now() - Date.parse(state.startedAt) < 24 * 3600 * 1000;
-  if (!resumable) state = { key: plan.key, startedAt: new Date().toISOString(), rounds: 0, done: {}, reports: {}, aside: [], shown: [], unread: {}, ...(state && state.rounds === 0 && state.imported ? { imported: state.imported } : {}) }; // sites read before the first round still count
+  // Searching again within three days goes on with the same list: coverage still names what was found before.
+  const sameSearch = state && state.key === plan.key && !options.restart && Date.now() - Date.parse(state.startedAt) < 3 * 86400000;
+  if (!resumable) state = { key: plan.key, startedAt: new Date().toISOString(), rounds: 0, done: {}, reports: {}, aside: [], shown: [], unread: {}, ...(state && state.rounds === 0 && state.imported ? { imported: state.imported } : {}), ...(sameSearch ? { shown: state.shown, carried: (state.shown || []).length, imported: state.imported } : {}) }; // sites read before the first round still count
   state.unread = state.unread || {};
   state.rounds++;
 
@@ -444,7 +446,7 @@ async function runSearch(workspace, plan, options = {}) {
     : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have${notSearched.readInBrowser.length > 0 ? `, read ${notSearched.readInBrowser.map(b => b.name).join(', ')} in a browser as boards.md says (most adverts stand only there)` : ''}, then run coverage and name every job in "strong".`;
   return {
     next, listed, finished: state.finished, goOn, progress: { done: allUnits.length - left.length, total: allUnits.length, adsToRead: unread }, seconds, totalSeconds: state.seconds, firstResultSeconds: state.firstResultSeconds,
-    newInThisRound: ranked.length, newJobs: ranked.slice(0, options.show || 60), allNewJobsFile: '.crew/search/new-jobs.json', newInThisSearch: state.shown.length, knownBefore: before.length, setAside: summariseAside(state.aside), coverage: goOn ? readSoFar : coverage
+    newInThisRound: ranked.length, newJobs: ranked.slice(0, options.show || 60), allNewJobsFile: '.crew/search/new-jobs.json', newInThisSearch: state.shown.length - (state.carried || 0), knownBefore: before.length, setAside: summariseAside(state.aside), coverage: goOn ? readSoFar : coverage
   };
 }
 
@@ -597,8 +599,24 @@ async function importJobs(workspace, rows, plan = null, searchedSources = [], { 
 /** The saved job this one is, or null. */
 function findSaved(workspace, job) {
   const set = new JobSet();
-  for (const j of knownJobs(workspace)) set.add(j);
-  return set.find(job);
+  const known = knownJobs(workspace);
+  for (const j of known) set.add(j);
+  // "Boston Consulting Group (BCG)" and "BCG", "AtkinsRéalis" and "Atkins Realis Group" are one employer.
+  return set.find(job) || (job.title && job.company && known.find(j => fold(j.title) === fold(job.title) && sameEmployerName(j.company, job.company) && samePlaceName(j.location, job.location))) || null;
+}
+
+/** Two cities are two posts; a place that one of them leaves out is no difference. */
+function samePlaceName(a, b) {
+  const [x, y] = [resolvePlace(a || '').cities, resolvePlace(b || '').cities];
+  return x.length === 0 || y.length === 0 || x.some(c => y.includes(c));
+}
+
+/** One name inside the other, or the short form of it. */
+function sameEmployerName(a, b) {
+  const plain = s => fold(s).replace(/ (?:group|company|co|ltd|llc|inc|corp|corporation|limited|plc|uc)(?= |$)/g, '').replace(/ /g, '');
+  const [x, y] = [plain(a), plain(b)].sort((p, q) => p.length - q.length);
+  const initials = s => fold(s).split(' ').map(w => w[0]).join('');
+  return x.length > 3 ? y.includes(x) : x.length > 1 && (x === initials(a) || x === initials(b) || y.endsWith(x));
 }
 
 /** Jobs set aside in the current search, newest reason first, filtered by a word when given. */

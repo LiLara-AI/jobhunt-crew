@@ -287,7 +287,8 @@ const isNear = (a, b) => NEAR.has(`${a}|${b}`) || NEAR.has(`${b}|${a}`);
 const WEAK_KIND_RE = /^(?:site (?:engineer|supervisor|manager)|resident engineer)$/i;
 
 /** The kind of work a title names, or null. In "Software Sales Manager" the last word that names work decides. */
-function kindOfWork(title) {
+function kindOfWork(shown) {
+  const title = String(shown || '').replace(/\bCX\b/g, 'Customer Experience').replace(/\bclient (services?|support|care|experience)\b/gi, 'Customer $1');
   // "Restaurant Manager, Marina" and "Remote | Front Office": the first part that names work decides.
   let weak = null;
   for (const part of String(title || '').split(/[,|(–—:]|\s-\s|\s\/\s/)) {
@@ -305,7 +306,7 @@ function kindOfWork(title) {
 }
 
 const TITLE_NOISE = new Set('senior junior lead head chief principal staff associate assistant manager director officer specialist executive supervisor coordinator expert intern trainee vice president deputy general group team engineer consultant analyst agent representative member full time part remote hybrid temporary contract the and for with من في'.split(' '));
-const titleTokens = t => lower(t).split(/[^\p{L}\p{N}+#.]+/u).filter(w => (w.length > 2 || /^(?:ai|ml|qa|hr|ui|ux|it|c#|go|r)$/.test(w)) && !TITLE_NOISE.has(w));
+const titleTokens = t => lower(t).replace(/\bcx\b/g, 'customer experience').split(/[^\p{L}\p{N}+#.]+/u).filter(w => (w.length > 2 || /^(?:ai|ml|qa|hr|ui|ux|it|c#|go|r)$/.test(w)) && !TITLE_NOISE.has(w));
 const stem = w => (/^[\p{Script=Latin}]{6,}$/u.test(w) ? w.slice(0, 5) : w);
 
 /** 0 student or trainee, 1 junior, 2 regular, 3 senior or supervisor, 4 manager or lead, 5 director and above. */

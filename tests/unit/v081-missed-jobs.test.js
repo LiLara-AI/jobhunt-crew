@@ -63,8 +63,8 @@ test('a remote search also reads employers that hire in the countries around', (
 
 test('ready links cover every wanted city and country', () => {
   const plan = buildPlan({ titles: ['Pharmacist'], countries: ['SA', 'AE'], cities: ['Riyadh', 'Dubai'] });
-  const open = plan.web.find(s => s.id === 'applyedge').open;
-  assert.deepEqual(open.map(u => u.split('-in-')[1]), ['riyadh', 'dubai']);
+  const open = plan.browser.find(s => s.id === 'bayt').open;
+  assert.deepEqual(open.map(u => u.split('-in-')[1]), ['riyadh/', 'dubai/']);
 });
 
 test('coverage lists every fitting job, so that none is left out in silence', async () => {

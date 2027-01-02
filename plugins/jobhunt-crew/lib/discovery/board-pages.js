@@ -14,8 +14,8 @@
 const { stripTagsLinear, decodeHtmlEntities } = require('./ats/public-feeds');
 const { extractJsonLdJobPostings } = require('./portal-discovery');
 const { normalizeJobUrl } = require('../guardrails/dedup');
-const { resolvePlace, countryName, countryCode, cityNames } = require('./places');
-const { mainTitles, boardTitles, englishTitle, wantedWords } = require('./titles');
+const { fold, resolvePlace, countryName, countryCode, cityNames } = require('./places');
+const { mainTitles, boardTitles, englishTitle, wantedWords, tokensOf, levelOf } = require('./titles');
 
 const ARABIC = /[\u0621-\u064a]/;
 const enc = encodeURIComponent;
@@ -76,7 +76,7 @@ const BOARDS = {
     text: { at: /^(?:Summary|ملخص):/, back: 2 }
   },
   sabbar: {
-    name: 'Sabbar', live: 'opens', arabic: true, countries: ['SA'], country: 'SA',
+    name: 'Sabbar', note: 'Its terms do not allow automatic reading. Give the user the link, or read it when they ask you to.', live: 'opens', arabic: true, countries: ['SA'], country: 'SA',
     link: ({ title, city, cc }) => {
       const ar = ARABIC.test(title);
       return `https://sabbar.com/${ar ? 'ar' : 'en'}/jobs/${city ? `c-${enc(slug(ar ? arabicCity(city, cc) : city))}-` : ''}r-${enc(slug(title))}`;
@@ -86,7 +86,7 @@ const BOARDS = {
     text: { at: /^(?:.*\/ (?:Month|شهري\S*) )?(?:Full-time|Part-time|دوام كامل|دوام جزئي)$/, back: 2 }
   },
   gulftalent: {
-    name: 'GulfTalent', live: 'opens', countries: Object.keys(GULFTALENT_COUNTRY), more: 'press the page number under the list; a page number in the link is ignored',
+    words: 'search_keyword', name: 'GulfTalent', live: 'opens', countries: Object.keys(GULFTALENT_COUNTRY), more: 'press the page number under the list; a page number in the link is ignored',
     link: ({ title, city, cc }) => `https://www.gulftalent.com/jobs/search?search_keyword=${enc(title)}&country=${GULFTALENT_COUNTRY[cc]}${GULFTALENT_CITY[city] ? `&city=${GULFTALENT_CITY[city]}` : ''}`,
     host: '(^|\\.)gulftalent\\.com$', job: '^/[\\w-]+/jobs/[^/?]*[-_](\\d{5,})',
     // An address it does not understand gives every job in the region.
@@ -254,6 +254,8 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard =
   }).filter(b => b.links.length > 0);
 }
 
+const plainTitle = t => fold(t);
+
 /** Was this search read? A board may send the browser to another of its hosts, reorder the query or add to it. */
 function samePage(link, read) {
   try {
@@ -264,13 +266,16 @@ function samePage(link, read) {
   } catch { return false; }
 }
 
+/** Someone who wants to lead several kinds of work needs more words than someone with one title. */
+const fullRound = plan => (list(plan.titles).length > 3 && list(plan.titles).some(t => (levelOf(t) || 0) > 5) ? 8 : 4);
+
 /**
  * The boards that open without an account, with the searches still to be read there.
  * @param {object} plan
  * @param {string[]} read - addresses of the pages that were read
  * @param {number} [titles] - how many searches per board belong to a full round
  */
-function boardsToRead(plan, read = [], titles = 4) {
+function boardsToRead(plan, read = [], titles = fullRound(plan)) {
   return boardLinks(plan, { pages: 1, titlesPerBoard: titles }).filter(b => b.live === 'opens' && !b.note).map(b => {
     // Each place gets its turn: with several, two or three searches there are a full round.
     const spots = [...new Set(b.links.map(l => l.place))];
@@ -715,7 +720,7 @@ function advertOf(source, spec, page, { url, now }) {
   const end = tail.findIndex(l => ADVERT_END.test(l));
   const lines = end > 3 ? tail.slice(0, end) : tail;
   const top = lines.slice(0, 12);
-  const company = posting.company || top.slice(0, 2).find(l => readDate(l, now) === null && !KIND.test(l)) || '';
+  const company = posting.company || top.slice(0, 2).find(l => readDate(l, now) === null && !KIND.test(l) && !/^(?:on-?site|remote|hybrid|في الموقع|عن بُ?عد|هجين)$/i.test(l)) || '';
   const structured = String(posting.description || '').trim();
   const seen = lines.join('\n');
   // Some boards strip every line break from the structured text; then the page itself reads better.
@@ -792,7 +797,7 @@ function rowsFromState(state, source, url) {
 const CHECK = /just a moment|security verification|verify(?:ing)? (?:that )?you are (?:a |not a )?(?:human|robot|bot)|additional verification required|unusual traffic|humans only|pardon our interruption|are you a robot|security check|captcha|access denied|تأكيد أنك لست|التحقق من أنك/i;
 const LOGIN = /join linkedin|sign in to (?:see|view|continue|linkedin)|log ?in to (?:see|view|continue)|please (?:log|sign) ?in|already on linkedin|سجل الدخول للمتابعة|سجّل الدخول/i;
 const LOGIN_URL = /\/(?:authwall|login|signin|sign-in|log-in|uas\/login|checkpoint|ivlmlogin|account\/login)\b/i;
-const EMPTY = /\bno (?:matching )?(?:jobs?|results|vacancies)(?: were)? (?:found|match|available)|\bno matching jobs|did not match any (?:jobs?|documents|results)|couldn'?t find any (?:\w+ )?(?:jobs?|results|vacanc)|\b0 (?:jobs?|results)\b|لا توجد (?:وظائف|نتائج)|لم يتم العثور على (?:أي |اي )?(?:وظائف|وظيفة|نتائج)|keine (?:passenden )?(?:jobs|stellen|treffer)/i;
+const EMPTY = /\bno (?:matching )?(?:jobs?|results|vacancies)(?: were)? (?:found|match|available)|(?:^|\n)no results\W{0,3}(?:\n|$)|\bno matching jobs|did not match any (?:jobs?|documents|results)|couldn'?t find any (?:\w+ )?(?:jobs?|results|vacanc)|\b0 (?:jobs?|results)\b|لا توجد (?:وظائف|نتائج)|لم يتم العثور على (?:أي |اي )?(?:وظائف|وظيفة|نتائج)|keine (?:passenden )?(?:jobs|stellen|treffer)/i;
 const COUNTS = [
   /\d\s*(?:-|–|to|bis|à)\s*[\d.,]+\s+(?:of|von|sur|de)\s+(\d[\d.,]*)/i, /عدد الوظائف\s*:?\s*([\d][\d.,]*)/,
   /([\d][\d.,]*)\+?\s+(?:[^\d\n]{0,70}?\s)?(?:jobs?|vacanc|results|open roles|stellen|offres|empleos|ofertas|vagas|وظيف|وظائف|شاغر|شواغر)/i
@@ -880,6 +885,9 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
     }
     if (page.self) return answer('unread', [], 'This is the page of one advert, and its text was not found. Wait until it has loaded, or pass the HTML.');
   }
+  // GulfTalent answers words it cannot find with every job of the city.
+  const asked = spec.words && address ? tokensOf(new URL(address).searchParams.get(spec.words) || '').filter(w => w.length > 3) : [];
+  if (asked.length > 0 && listed.length > 9 && ![...listed.map(r => r.title), ...list(page.others)].some(t => asked.some(w => plainTitle(t).includes(w.slice(0, 6))))) return { ...answer('empty', []), note: 'The board found nothing for these words and shows all its jobs instead.' };
   let rows = listed;
   if (rows.length === 0 && page.postings.length > 1) rows = page.postings.map(p => ({ title: p.title, company: p.company, location: p.location, country: resolvePlace(p.location).countries[0] || '', url: cleanLink({}, '', p.url, ctx.url), source, ...(dayOf(p.postedAt) ? { postedAt: dayOf(p.postedAt) } : {}), ...(p.description ? { description: p.description, descriptionStatus: p.description.length >= 400 ? 'full' : 'partial' } : {}) })).filter(r => r.url || r.company);
   if (rows.length === 0 && given && !fromScript) rows = rowsFromState(given, source, ctx.url);

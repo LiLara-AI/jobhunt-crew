@@ -1738,7 +1738,7 @@ function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
     `${t} li:first-child:not(:last-child){break-after:avoid}`,
     `${t} li:last-child:not(:first-child){break-before:avoid}`,
     `${t} .intro{margin:0 0 ${gap(2)};break-inside:avoid;break-after:avoid}`,
-    `[dir="rtl"]{letter-spacing:0}`, '.nb{white-space:nowrap}',
+    `[dir="rtl"]{letter-spacing:0;font-kerning:none}`, '.nb{white-space:nowrap}',
     longCareerCss,
     summaryCss
   ].filter(Boolean).join('');
