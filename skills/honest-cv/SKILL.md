@@ -54,6 +54,12 @@ Work this out for yourself, in a few lines:
    themselves; most strong lines are hidden in a flat sentence they wrote.
 6. **What does the reader not need?** Leave it out. A shorter CV with the right
    six facts beats a full one.
+7. **Which format carries this career?** Ask the tool: `crew_list_cv_templates` with
+   `dossier_path: "dossier.json"` and the job's `title`, `location` and `language`. Its `recommendation` reads the
+   years, the level, the field and the country, and says: `level`, `pages`, `order` of the sections, `front` (what
+   stands before the experience), and `jobs` with the number of bullets each job deserves. Write to that plan.
+   It is advice: you know the person better, so change what does not fit (`level`, `order` and `pages` in the CV), and
+   a wish of the user always wins.
 
 ## 3. Write the CV
 
@@ -76,6 +82,30 @@ period help in one short line, when the user has told you them; a photo only if 
 missing. Show the person at today's level: a first job as an agent or a clerk stands in its own
 place at the end, not in the summary. No adjectives about character.
 
+**The level decides what is proof.** Find the person's row, and ask only for what belongs to it:
+nobody asks a student for a team size, or a director for the number of emails answered.
+
+| Level | The summary says | A bullet says | Before the experience |
+|---|---|---|---|
+| First job | what they studied or can do, the best thing they made or ran, when they can start | what they did, for how many, what came of it; study, clubs and side jobs count in full | education and two or three projects |
+| Specialist | trade and years, the hardest thing they do well, the result others rely on | the work, its size, how they did it better | skills or licences where the employer checks them first |
+| Manager | what they lead (people, sites, budget), the change under them, how they lead | what was wrong, what they changed, what the team reached | three to five results |
+| Senior leader | the size they answer for, the turnaround or growth, whom they report to | the decision, its scale, the outcome years later | three to five results, one of them about people |
+
+| Level | Summary, first sentence | Bullet |
+|---|---|---|
+| First job, biology | Biology graduate who ran a six-week water survey of nine ponds and presented it to the town council. | Trained four volunteers to take samples, so that all nine ponds were measured on the same day. |
+| First job, shop | School leaver with two summers at a garden centre, trusted with the till from the third week. | Served about 80 customers a day in the spring season and restocked the plant tables before opening. |
+| Specialist, dental | Dental hygienist with eight years in family practices, 12 patients a day, many of them anxious children. | Brought missed check-ups down by a third with a reminder call the afternoon before. |
+| Specialist, logistics | Customs clerk who clears 60 shipments a week for food importers, 98% of them on the first try. | Wrote the checklist for chilled goods that cut port storage from four days to one. |
+| Manager, hotel | Housekeeping manager for 240 rooms and 32 people, with guest scores up from 7.9 to 8.8 in two years. | Redrew the floor plan by lift instead of by number, which gave each pair two rooms more a day. |
+| Manager, software | Engineering manager of three teams, who took releases from monthly to daily without adding people. | Moved on-call from two tired seniors to a rota of nine, and night alerts fell by 70%. |
+| Senior leader, schools | Education executive answering for 14 schools and 900 staff, all 14 out of deficit within three years. | Closed two half-empty sites and moved every pupil within 5 km, with the parents' council on board. |
+| Senior leader, industry | Plant director who doubled output on the same floor and reports to the owners. | Put 40% of the investment budget into one line; it now earns half of the profit. |
+
+Scope, result, how: in that order of weight for leaders, and in the reverse order for a first job,
+where the how is the proof. Someone between two rows gets the higher one when the facts carry it.
+
 **First page.** Someone who reads only the first page, and only for thirty seconds, must
 already see the answer to the posting's main needs. From about ten years of work, or when
 the best proof is not in the current job, put a short section before the experience
@@ -89,7 +119,8 @@ words; the job's own bullets add how it was done, or other results.
 **Bullets.**
 - Start with the action. Then the size of it, then what came of it.
 - One idea each, one or two lines; never two unrelated facts joined by a semicolon. Three to six for the jobs that matter, one or
-  two for the rest. An old job that adds nothing gets one line.
+  two for the rest. An old job that adds nothing gets no bullets: the last jobs without bullets stand in
+  one line each, with employer and dates.
 - Order them by what this job needs, not by what happened first. Do not end a job on
   its weakest line, and do not write a bullet whose only news is a limit.
 - Merge facts that belong together: everything about one project or one result goes
@@ -145,9 +176,20 @@ out what every adult has.
 stands with the certificates, not only in the summary, but never as the only line there. Leave out an expired paper the
 posting does not ask for, and an old school.
 
-**Length.** One page up to about eight years of work, otherwise two pages that
-are both well filled. Three only for a long career whose earlier jobs also answer this posting. When the last page comes back less than half full, cut to
+**Length.** One page for a first job and up to about eight years of work (ten in the USA, Canada and France),
+otherwise two pages that are both well filled. Three only for a long career whose earlier jobs also answer
+this posting; academic and some medical CVs take what the record needs. When the last page comes back less than half full, cut to
 fewer pages or add real content you left out.
+
+**Special cases.**
+- *Change of field:* a section before the experience with the two or three things that are already
+  the new job, whichever job they come from; the dated list stays complete below.
+- *Freelance or project work:* one job for the whole time ("Freelance photographer, 2019 – today"), and the best
+  projects with the client's name, or its kind when it is private, in a "Projects" section.
+- *Nursing, care, trades, driving:* licence number, class and validity belong in `certifications`; they are printed near the top.
+- *Academic and medical:* grants, publications, teaching and talks each get a section, newest first, authors as printed.
+- *Public service:* full dates, grade or rank, and the exact name of each authority.
+- *Creative work:* the link to the portfolio in the contact line, and three to five named works first.
 
 **Leave out:** results-driven, passionate, dynamic, proven track record,
 team player, hard-working, excellent communication skills, responsible for,
@@ -182,6 +224,13 @@ Write it in Arabic from the start; do not write English and translate.
 |---|---|
 | قمت بالعمل على تنظيم مواعيد المدير وتم الرد على المكالمات. | تنظيم جدول المدير العام واجتماعاته مع ثمانية أقسام، والرد على نحو 60 مكالمة يوميًا. |
 | شخصية طموحة أسعى للعمل في شركة رائدة تحقق طموحاتي. | سكرتيرة تنفيذية عملت ست سنوات مع إدارة مستشفى خاص، وتولت محاضر مجلس الإدارة منذ 2022. |
+
+| المستوى | أول جملة في الملخص | نقطة من الخبرات |
+|---|---|---|
+| أول وظيفة، محاسبة | خريجة محاسبة أعدت دفاتر جمعية خيرية صغيرة طوال عام، ونال مشروع تخرجها تقدير ممتاز. | تسجيل نحو 40 فاتورة شهريًا ومطابقتها مع كشف البنك، بلا فروقات عند المراجعة السنوية. |
+| متخصص، صيانة | فني تكييف بخبرة تسع سنوات، يتولى صيانة 300 وحدة في ثلاثة مجمعات سكنية. | خفض الأعطال المتكررة إلى النصف بجدول تنظيف ربع سنوي للمرشحات. |
+| مدير، مطاعم | مدير مطعم يقود 28 موظفًا، رفع متوسط المبيعات اليومية بنسبة 22% خلال عام واحد. | إعادة توزيع نوبات المطبخ، فانخفض زمن إعداد الطلب من 18 دقيقة إلى 11 دقيقة. |
+| قيادي، رعاية صحية | قائد تنفيذي مسؤول عن خمسة مستشفيات و1,800 موظف، ويرفع تقاريره إلى مجلس الإدارة. | توحيد المشتريات بين المستشفيات الخمسة، وتوجيه الوفر إلى افتتاح قسمين جديدين للطوارئ. |
 
 The letter follows the same rule: a natural Arabic letter, not a form.
 
@@ -257,7 +306,7 @@ Call `crew_apply_pack` once with everything:
     "experience": [{ "employer": "...", "title": "...", "location": "...",
       "startDate": "2021-03", "endDate": "2024-08", "isCurrent": false, "intro": "...", "bullets": ["..."] }],
     "gaps": [{ "from": "2024-09", "to": "2025-04", "label": "Career break", "note": "full-time care for a parent" }],
-    "skillsFirst": false,
+    "level": "manager", "pages": 2,
     "skillGroups": [{ "category": "...", "items": ["..."] }],
     "education": ["..."], "certifications": ["..."]
   },
@@ -271,11 +320,13 @@ Call `crew_apply_pack` once with everything:
   optional; an item of a section is plain text, or has a `lead` that is shown in bold; a break saved in the profile appears by itself unless you send `[]`.
 - Without a tracked job, send `company`, `role_title` and `job_description`
   instead of `job_id`.
-- **Look:** `auto` chooses. `executive-modern` (clean, blue line) and
-  `harvard-classic` (serif, centred, for law, finance, academia and public
-  service) both suit any employer; `long-career` (compact, with page numbers) is for five jobs or
-  more with many results; `arabic-rtl` for Arabic. Offer the other look
-  only if the user cares about it.
+- **Look and order:** `auto` chooses both from the career; leave `level`, `pages` and `order` out unless the choice
+  was wrong or the user wants something else. `order` is a list of `summary`, `results` (your sections with
+  `before`), `experience`, `projects`, `sections`, `education`, `certifications`, `skills`. A section called "Projects" or
+  "Portfolio" finds its place by itself. The looks: `first-job`, `hands-on` (trades, shops, hospitality, care),
+  `minimal-clean` (specialists), `executive-modern` (managers), `board-brief` (executives), `long-career`,
+  `jake-engineering` (technical), `academic-medical`, `harvard-classic` (law, finance, public service), and `arabic-rtl`,
+  which takes the order and colour of the look that fits. Offer another look only if the user cares about it.
 - `language` is the language of the posting, as a two-letter code. It sets the headings, the months and
   the word for "present" in both files.
 - `notes` is for the user, in their language, short: three things the CV puts
@@ -289,6 +340,7 @@ The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
 adverts disappear.
 
 **Read the result:**
+- `format`: the look, the order and a plain `reason`. Tell the user that reason in one sentence, in their language.
 - `improve`: up to six changes that would lift this CV most, each with the words it is about:
   proof the user has and the CV leaves out, a need of the posting that stands too low, a line that
   only names a duty. Work through them and call again. Skip one only when it is wrong for this job.

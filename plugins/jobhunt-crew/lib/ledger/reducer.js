@@ -108,7 +108,7 @@ function reduceEvents(events, initialState = null) {
           ...(p.salary !== undefined ? { salary: p.salary } : {}),
           ...(p.remoteStatus !== undefined ? { remoteStatus: p.remoteStatus } : {}),
           ...(p.countryCode !== undefined ? { countryCode: p.countryCode } : {}),
-          ...Object.fromEntries(['country', 'workMode', 'descriptionStatus', 'fit', 'fitNote', 'alsoOn'].filter(k => p[k] !== undefined).map(k => [k, p[k]])),
+          ...Object.fromEntries(['country', 'workMode', 'descriptionStatus', 'fit', 'fitNote', 'alsoOn', 'sourceDetails'].filter(k => p[k] !== undefined).map(k => [k, p[k]])),
           // Preserve full JD text (capped generously so trailing visa/sponsorship clauses are never lost).
           ...(p.description ? { description: String(p.description).slice(0, MAX_SNAPSHOT_JD_LENGTH) } : {}),
           ...(p.jdText ? { jdText: String(p.jdText).slice(0, MAX_SNAPSHOT_JD_LENGTH) } : {}),

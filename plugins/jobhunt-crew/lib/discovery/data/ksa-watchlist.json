@@ -5,7 +5,7 @@
     "nameAr": "نيوم",
     "category": "giga_project",
     "provider": "manual",
-    "careersUrl": "https://www.neom.com/en-us/be-part-of-neom/work-at-neom",
+    "careersUrl": "https://careers.neom.com/careers",
     "primaryCity": "NEOM",
     "cities": [
       "Tabuk",
@@ -22,7 +22,7 @@
     ],
     "tier1": true,
     "enabled": true,
-    "ats": "No job-search link on the careers page at test time"
+    "ats": "Eightfold"
   },
   {
     "id": "red-sea-global",

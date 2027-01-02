@@ -85,7 +85,9 @@ function sameJobKey(job) {
 }
 
 /** The employer's own page beats a job board, and a national service beats a remote aggregator. */
-const SOURCE_RANK = { eures: 2, jobtech: 2, nav: 2, jobroom: 2, mycareersfuture: 2, nhs: 2, jobbank: 2, wuzzuf: 2, uncareers: 1, assistant: 2, web: 2, arbeitnow: 3, getonbrd: 3, himalayas: 3, remotive: 3, remoteok: 3, jobicy: 3, weworkremotely: 3, workingnomads: 3 };
+const SOURCE_RANK = { eures: 2, jobtech: 2, nav: 2, jobroom: 2, mycareersfuture: 2, nhs: 2, jobbank: 2, wuzzuf: 2, uncareers: 1, assistant: 2, web: 2, arbeitnow: 3, getonbrd: 3, himalayas: 3, remotive: 3, remoteok: 3, jobicy: 3, weworkremotely: 3, workingnomads: 3,
+  jadarat: 2, bayt: 2, gulftalent: 2, naukrigulf: 2, sabbar: 2, linkedin: 2, indeed: 2, glassdoor: 2, akhtaboot: 2, naukri: 2, stepstone: 2, reed: 2, ziprecruiter: 2, forasna: 2,
+  jsearch: 2, serpapi: 2, searchapi: 2, theirstack: 2, jobdatalake: 2, adzuna: 3, jooble: 3, tanqeeb: 3, google: 4 };
 const rankOf = job => SOURCE_RANK[job.source] || 1;
 
 /** Holds each job once, whatever number of sources carry it. */
@@ -198,7 +200,7 @@ async function recordJobs(workspace, jobs, actor = 'agent:recon') {
       payload: {
         id: j.id, title: j.title, company: j.company, location: j.location, country: j.country, countryCode: j.country || undefined, url: j.url, source: j.source, channel: j.source,
         requisitionId: j.requisitionId || '', postedAt: j.postedAt || undefined, deadlineAt: j.deadlineAt, compensation: j.compensation, workMode: j.workMode, remoteStatus: j.workMode || undefined,
-        description: j.description, descriptionStatus: j.descriptionStatus, fit: j.fit, fitNote: j.why || undefined, alsoOn: j.alsoOn,
+        description: j.description, descriptionStatus: j.descriptionStatus, fit: j.fit, fitNote: j.why || undefined, alsoOn: j.alsoOn, sourceDetails: j.sourceDetails,
         postedAgeDays: j.postedAt ? Math.max(0, Math.floor((Date.now() - new Date(j.postedAt).getTime()) / 86400000)) : 0
       }
     });
@@ -366,7 +368,14 @@ async function runSearch(workspace, plan, options = {}) {
       if (Date.now() < deadline + 6000) {
         const rough = Boolean(job.more && job.more.rough);
         await readers.fillDescription(job);
-        if (job.leftover) { if (job.more && !job.descriptionError) state.unread[job.id] = job.more; else if (job.description) toRecord.push(job); continue; }
+        if (job.leftover) {
+          if (job.more && !job.descriptionError) { state.unread[job.id] = job.more; continue; }
+          // Saved in an earlier round from a list without a place: now the advert has told where it is.
+          const now = rough && !job.descriptionError ? judgeFit(job, plan) : null;
+          if (now && now.fit === 'no') { Object.assign(job, { fit: 'no', why: now.why }); setAside(job, now.why); } else if (now) Object.assign(job, { fit: now.fit, why: now.why });
+          if (job.description) toRecord.push(job);
+          continue;
+        }
         const refused = refusedByBusiness(job.description, plan.refuses);
         if (job.explicitlyClosed || refused) { found.splice(found.indexOf(job), 1); open.delete(job); setAside(job, refused ? `you refuse ${refused}` : 'the advert is closed'); continue; }
         if (rough && !job.descriptionError) {
@@ -427,7 +436,7 @@ async function runSearch(workspace, plan, options = {}) {
   const { notSearched, ...readSoFar } = coverage;
   const next = goOn
     ? 'Tell the user the best few so far, then run the same command again.'
-    : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have, then run coverage and name every job in "strong".`;
+    : `${listed.strong} saved jobs are strong, ${listed.look} are worth a look and ${listed.blocked} have a condition the user may not meet. Before you answer: search the ${notSearched.assistantCanSearch.length} web sites of the plan that are left and save what they have${notSearched.userCanSearch.length > 0 ? `, read ${notSearched.userCanSearch.slice(0, 5).map(s => s.source).join(', ')} with boards.md if you can drive a browser` : ''}, then run coverage and name every job in "strong".`;
   return {
     next, listed, finished: state.finished, goOn, progress: { done: allUnits.length - left.length, total: allUnits.length, adsToRead: unread }, seconds, totalSeconds: state.seconds, firstResultSeconds: state.firstResultSeconds,
     newInThisRound: ranked.length, newJobs: ranked.slice(0, options.show || 60), allNewJobsFile: '.crew/search/new-jobs.json', newInThisSearch: state.shown.length, knownBefore: before.length, setAside: summariseAside(state.aside), coverage: goOn ? readSoFar : coverage
@@ -477,7 +486,8 @@ function coverageReport(plan, state, units) {
   }
   const imported = state.imported || {};
   const open = s => ({ source: s.name, id: s.id, open: s.open[0], search: s.search[0] });
-  for (const s of [...plan.web, ...plan.browser]) if (imported[s.id]) searched.push({ source: s.name, id: s.id, by: 'assistant', found: imported[s.id].found, fitting: imported[s.id].kept });
+  const listed = new Map([...plan.web, ...plan.browser].map(s => [s.id, s.name]));
+  for (const [id, t] of Object.entries(imported)) if (listed.has(id) || (t.found > 0 && !['assistant', 'web', 'user'].includes(id))) searched.push({ source: listed.get(id) || id, id, by: 'assistant', found: t.found, fitting: t.kept });
   return {
     at: new Date().toISOString(), finished: Boolean(state.finished), searched, failed,
     ...(plan.internal.leftOut > 0 ? { employersLeftOut: plan.internal.leftOut } : {}),
@@ -517,7 +527,8 @@ function readCoverage(workspace, plan) {
  * @param {object|null} plan - judges the fit when there is one
  * @param {string[]} [searchedSources] - sources the assistant went through, also those that gave nothing
  */
-async function importJobs(workspace, rows, plan = null, searchedSources = []) {
+/** With `onlySearched`, a job alone does not make its board count as searched: it may come from a mail or another site. */
+async function importJobs(workspace, rows, plan = null, searchedSources = [], { onlySearched = false } = {}) {
   const set = new JobSet();
   for (const j of knownJobs(workspace)) set.add(j);
   const out = { added: [], updated: [], duplicates: 0, setAside: [], rejected: [] };
@@ -537,7 +548,11 @@ async function importJobs(workspace, rows, plan = null, searchedSources = []) {
     const job = sources.makeJob(String(row.source || 'assistant'), { ...row, id: row.requisitionId });
     job.country = String(row.country || '').length === 2 ? row.country.toUpperCase() : resolvePlace(`${row.location || ''}, ${row.country || ''}`).countries[0] || '';
     if (['full', 'partial'].includes(row.descriptionStatus) && job.description) job.descriptionStatus = row.descriptionStatus;
-    const tally = state.imported[job.source] = state.imported[job.source] || { found: 0, kept: 0 };
+    if (row.salary && !job.compensation) job.compensation = row.salary;
+    if (Array.isArray(row.alsoOn) && row.alsoOn.length > 0) job.alsoOn = row.alsoOn;
+    if (row.sourceDetails) job.sourceDetails = String(row.sourceDetails);
+    const tally = state.imported[job.source] || { found: 0, kept: 0 };
+    if (!onlySearched) state.imported[job.source] = tally;
     tally.found++;
     // A job sent back with keep was chosen by a person's own judgement, so it counts as fitting from then on.
     const verdict = row.keep === true ? { fit: 'yes' } : plan ? judgeFit(job, plan) : { fit: 'check', why: 'no search preferences saved yet' };

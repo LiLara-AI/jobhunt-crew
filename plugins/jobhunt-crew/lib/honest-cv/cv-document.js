@@ -370,6 +370,10 @@ function normalizeTailoredCvDocument(input, dossier = null, options = {}) {
       .filter(x => x && x.heading && Array.isArray(x.items))
       .map(x => ({ heading: stripTagsText(x.heading), before: x.before === 'experience' ? 'experience' : null, items: x.items.map(sectionItem).filter(i => i.text.trim()) })),
     ...(input.skillsFirst === true ? { skillsFirst: true } : {}),
+    // The user's own wish for the format: see cv-format.js.
+    ...(Array.isArray(input.order) && input.order.length ? { order: input.order.map(String) } : {}),
+    ...(input.level ? { level: String(input.level) } : {}),
+    ...(Number(input.pages) >= 1 ? { pages: Math.floor(Number(input.pages)) } : {}),
     evidenceMatrix: Array.isArray(input.evidenceMatrix) ? input.evidenceMatrix : []
   };
 }

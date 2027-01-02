@@ -13,7 +13,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn SA", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location={location}" },
         { "id": "bayt", "name": "Bayt SA", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/saudi-arabia/jobs/{querySlug}-jobs-in-{citySlug}/" },
-        { "id": "gulftalent", "name": "GulfTalent SA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/saudi-arabia/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent SA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "naukrigulf", "name": "Naukrigulf SA", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-saudi-arabia" },
         { "id": "indeed", "name": "Indeed SA", "domain": "sa.indeed.com", "searchUrlTemplate": "https://sa.indeed.com/jobs?q={query}&l={location}" },
         { "id": "jadarat", "name": "Jadarat", "domain": "jadarat.sa", "searchUrlTemplate": "https://jadarat.sa/ExploreJobs?JobTab=1&searchKeyword={query}" },
@@ -33,7 +33,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn AE", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20Arab%20Emirates" },
         { "id": "bayt", "name": "Bayt AE", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/uae/jobs/{querySlug}-jobs-in-{citySlug}/" },
-        { "id": "gulftalent", "name": "GulfTalent AE", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/uae/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent AE", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "naukrigulf", "name": "Naukrigulf AE", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-uae" },
         { "id": "indeed_ae", "name": "Indeed AE", "domain": "ae.indeed.com", "searchUrlTemplate": "https://ae.indeed.com/jobs?q={query}&l={location}" }
       ]
@@ -50,7 +50,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn QA", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Qatar" },
         { "id": "bayt", "name": "Bayt QA", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/qatar/jobs/{querySlug}-jobs/" },
-        { "id": "gulftalent", "name": "GulfTalent QA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/qatar/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent QA", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "naukrigulf", "name": "Naukrigulf QA", "domain": "www.naukrigulf.com", "searchUrlTemplate": "https://www.naukrigulf.com/{querySlug}-jobs-in-qatar" },
         { "id": "indeed_qa", "name": "Indeed QA", "domain": "qa.indeed.com", "searchUrlTemplate": "https://qa.indeed.com/jobs?q={query}&l={location}" }
       ]
@@ -67,7 +67,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn KW", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Kuwait" },
         { "id": "bayt", "name": "Bayt KW", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/kuwait/jobs/{querySlug}-jobs/" },
-        { "id": "gulftalent", "name": "GulfTalent KW", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/kuwait/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent KW", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "indeed_kw", "name": "Indeed KW", "domain": "kw.indeed.com", "searchUrlTemplate": "https://kw.indeed.com/jobs?q={query}&l={location}" }
       ]
     },
@@ -83,7 +83,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn BH", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Bahrain" },
         { "id": "bayt", "name": "Bayt BH", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/bahrain/jobs/{querySlug}-jobs/" },
-        { "id": "gulftalent", "name": "GulfTalent BH", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/bahrain/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent BH", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "indeed_bh", "name": "Indeed BH", "domain": "bh.indeed.com", "searchUrlTemplate": "https://bh.indeed.com/jobs?q={query}&l={location}" }
       ]
     },
@@ -99,7 +99,7 @@
       "boards": [
         { "id": "linkedin", "name": "LinkedIn OM", "domain": "www.linkedin.com", "searchUrlTemplate": "https://www.linkedin.com/jobs/search/?keywords={query}&location=Oman" },
         { "id": "bayt", "name": "Bayt OM", "domain": "www.bayt.com", "searchUrlTemplate": "https://www.bayt.com/en/oman/jobs/{querySlug}-jobs/" },
-        { "id": "gulftalent", "name": "GulfTalent OM", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/oman/jobs?pos_title={query}" },
+        { "id": "gulftalent", "name": "GulfTalent OM", "domain": "www.gulftalent.com", "searchUrlTemplate": "https://www.gulftalent.com/jobs/search?search_keyword={query}" },
         { "id": "indeed_om", "name": "Indeed OM", "domain": "om.indeed.com", "searchUrlTemplate": "https://om.indeed.com/jobs?q={query}&l={location}" }
       ]
     },

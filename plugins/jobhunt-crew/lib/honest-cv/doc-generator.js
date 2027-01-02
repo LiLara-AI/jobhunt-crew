@@ -24,9 +24,10 @@ const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const { writeFileAtomicWithRetry, withSyncFileLock } = require('../utils/workspace-settings');
 const { cvLanguage, cvLabels } = require('./cv-labels');
+const { PROJECTS_RE } = require('./cv-format');
 const { resolveSkillQuarantine, hasConfirmMarker, claimHasConfirmMarker, TITLE_STATUS_KEYS } = require('./dossier');
 
-const RENDERER_VERSION = 'jhc-renderer-v7';
+const RENDERER_VERSION = 'jhc-renderer-v8';
 
 // ============================================================================
 // 1. IN-MEMORY PKZIP 2.0 ARCHIVER (MiniZipBuilder)
@@ -188,7 +189,7 @@ function isRtl(options = {}) {
 }
 
 // ============================================================================
-// 2a. SINGLE-COLUMN ATS-SAFE TEMPLATE REGISTRY (7 templates + 2 aliases)
+// 2a. SINGLE-COLUMN ATS-SAFE TEMPLATE REGISTRY (10 templates + 2 aliases)
 // ============================================================================
 
 const TEMPLATES_DIR = path.resolve(__dirname, '..', '..', 'templates');
@@ -197,14 +198,14 @@ const CV_TEMPLATES = Object.freeze({
   'harvard-classic': Object.freeze({
     id: 'harvard-classic',
     label: 'Harvard Classic',
-    description: 'Traditional serif typography with centered header and crisp thin rules.',
+    description: 'Quiet serif look with a centred header, for law, finance, public service and other formal fields.',
     direction: 'ltr',
     defaultPageSize: 'Letter',
-    docxFont: 'Georgia',
-    docxHeadingFont: 'Georgia',
+    docxFont: 'Cambria',
+    docxHeadingFont: 'Cambria',
     docxCsFont: 'Arial',
     docxSize: 21,
-    docxTitleSize: 34,
+    docxTitleSize: 40,
     docxHeadingSize: 22,
     docxHeadingBorderColor: '111111',
     docxHeadingBorderSz: 6,
@@ -228,15 +229,15 @@ const CV_TEMPLATES = Object.freeze({
   'jake-engineering': Object.freeze({
     id: 'jake-engineering',
     label: 'Jake Engineering',
-    description: 'Dense single-column technical layout maximizing content per page.',
+    description: 'Compact technical layout: skills first, room for projects.',
     direction: 'ltr',
     defaultPageSize: 'Letter',
     docxFont: 'Calibri',
     docxHeadingFont: 'Calibri',
     docxCsFont: 'Arial',
     docxSize: 19,
-    docxTitleSize: 32,
-    docxHeadingSize: 22,
+    docxTitleSize: 40,
+    docxHeadingSize: 21,
     docxHeadingBorderColor: '333333',
     docxHeadingBorderSz: 8,
     docxCenterHeader: true,
@@ -259,15 +260,15 @@ const CV_TEMPLATES = Object.freeze({
   'executive-modern': Object.freeze({
     id: 'executive-modern',
     label: 'Executive Modern',
-    description: 'Clean sans-serif hierarchy with subtle navy accent dividers.',
+    description: 'Clean sans-serif look with navy lines, for managers and any employer.',
     direction: 'ltr',
     defaultPageSize: 'A4',
     docxFont: 'Calibri',
     docxHeadingFont: 'Calibri',
     docxCsFont: 'Arial',
     docxSize: 21,
-    docxTitleSize: 36,
-    docxHeadingSize: 24,
+    docxTitleSize: 46,
+    docxHeadingSize: 22,
     docxHeadingBorderColor: '1F3A5F',
     docxHeadingBorderSz: 6,
     docxCenterHeader: false,
@@ -277,7 +278,7 @@ const CV_TEMPLATES = Object.freeze({
     docxShadedSummary: false,
     cssFont: 'Calibri,Arial,sans-serif',
     cssHeadingFont: 'Calibri,Arial,sans-serif',
-    cssBodySize: '10.5pt',
+    cssBodySize: '10pt',
     cssMargin: '15mm',
     cssAccent: '#1f3a5f',
     cssHeaderAlign: 'start',
@@ -290,48 +291,49 @@ const CV_TEMPLATES = Object.freeze({
   'minimal-clean': Object.freeze({
     id: 'minimal-clean',
     label: 'Minimal Clean',
-    description: 'Generous whitespace with ultra-light hairline section dividers.',
+    description: 'Light look with hairlines, for specialists and professionals.',
     direction: 'ltr',
     defaultPageSize: 'A4',
-    docxFont: 'Arial',
-    docxHeadingFont: 'Arial',
+    docxFont: 'Calibri',
+    docxHeadingFont: 'Calibri',
     docxCsFont: 'Arial',
-    docxSize: 20,
-    docxTitleSize: 34,
-    docxHeadingSize: 22,
-    docxHeadingBorderColor: 'D0D5DD',
+    docxSize: 21,
+    docxTitleSize: 44,
+    docxHeadingSize: 21,
+    docxHeadingBorderColor: 'C5CEDB',
+    docxAccent: '2F4B6E',
     docxHeadingBorderSz: 4,
     docxCenterHeader: false,
-    docxSpacingAfter: 85,
-    docxHeadingBefore: 280,
-    docxHeadingAfter: 100,
+    docxSpacingAfter: 60,
+    docxHeadingBefore: 240,
+    docxHeadingAfter: 80,
     docxShadedSummary: false,
     cssFont: '"Segoe UI",Arial,sans-serif',
     cssHeadingFont: '"Segoe UI",Arial,sans-serif',
     cssBodySize: '10pt',
-    cssMargin: '19mm',
-    cssAccent: '#344054',
+    cssMargin: '17mm',
+    cssAccent: '#2f4b6e',
     cssHeaderAlign: 'start',
     cssSummaryBand: false,
-    cssRuleStyle: '0.75px solid #d0d5dd',
-    cssLineHeight: '1.52',
+    cssRuleStyle: '0.75px solid #c5cedb',
+    cssLineHeight: '1.46',
     singleColumn: true,
     atsSafe: true
   }),
   'board-brief': Object.freeze({
     id: 'board-brief',
     label: 'Board Brief',
-    description: 'Executive serif/sans pairing with a shaded summary band (no tables).',
+    description: 'Serif headings and a shaded summary, for executives and board level.',
     direction: 'ltr',
     defaultPageSize: 'A4',
     docxFont: 'Calibri',
     docxHeadingFont: 'Georgia',
     docxCsFont: 'Arial',
     docxSize: 21,
-    docxTitleSize: 38,
+    docxTitleSize: 48,
     docxHeadingSize: 23,
     docxHeadingBorderColor: '2B4C7E',
-    docxHeadingBorderSz: 10,
+    docxHeadingBorderSz: 6,
     docxCenterHeader: false,
     docxSpacingAfter: 65,
     docxHeadingBefore: 240,
@@ -344,7 +346,7 @@ const CV_TEMPLATES = Object.freeze({
     cssAccent: '#2b4c7e',
     cssHeaderAlign: 'start',
     cssSummaryBand: true,
-    cssRuleStyle: '2px solid #2b4c7e',
+    cssRuleStyle: '1px solid #2b4c7e',
     cssLineHeight: '1.42',
     singleColumn: true,
     atsSafe: true
@@ -382,6 +384,102 @@ const CV_TEMPLATES = Object.freeze({
     singleColumn: true,
     atsSafe: true
   }),
+  'first-job': Object.freeze({
+    id: 'first-job',
+    label: 'First Job',
+    description: 'Open, friendly one-page look for students, graduates and a first job: education and projects lead.',
+    direction: 'ltr',
+    defaultPageSize: 'A4',
+    docxFont: 'Calibri',
+    docxHeadingFont: 'Calibri',
+    docxCsFont: 'Arial',
+    docxSize: 22,
+    docxTitleSize: 48,
+    docxHeadingSize: 26,
+    docxHeadingBorderColor: '0F6B63',
+    docxHeadingBorderSz: 4,
+    docxCenterHeader: false,
+    docxSpacingAfter: 60,
+    docxHeadingBefore: 220,
+    docxHeadingAfter: 70,
+    docxShadedSummary: false,
+    cssFont: 'Calibri,Arial,sans-serif',
+    cssHeadingFont: 'Calibri,Arial,sans-serif',
+    cssBodySize: '10.2pt',
+    cssMargin: '16mm',
+    cssAccent: '#0f6b63',
+    cssHeaderAlign: 'start',
+    cssSummaryBand: false,
+    cssRuleStyle: '1px solid #9cc9c4',
+    cssLineHeight: '1.45',
+    plainHeadings: true,
+    singleColumn: true,
+    atsSafe: true
+  }),
+  'hands-on': Object.freeze({
+    id: 'hands-on',
+    label: 'Hands-on',
+    description: 'Strong, easy to scan look for trades, shops, hospitality, nursing and care: licences and skills lead.',
+    direction: 'ltr',
+    defaultPageSize: 'A4',
+    docxFont: 'Calibri',
+    docxHeadingFont: 'Calibri',
+    docxCsFont: 'Arial',
+    docxSize: 22,
+    docxTitleSize: 48,
+    docxHeadingSize: 24,
+    docxHeadingBorderColor: '1B4D6B',
+    docxHeadingBorderSz: 16,
+    docxCenterHeader: false,
+    docxSpacingAfter: 50,
+    docxHeadingBefore: 200,
+    docxHeadingAfter: 70,
+    docxShadedSummary: false,
+    cssFont: 'Calibri,Arial,sans-serif',
+    cssHeadingFont: 'Calibri,Arial,sans-serif',
+    cssBodySize: '10.4pt',
+    cssMargin: '15mm',
+    cssAccent: '#1b4d6b',
+    cssHeaderAlign: 'start',
+    cssSummaryBand: false,
+    cssRuleStyle: '2.5px solid #1b4d6b',
+    cssLineHeight: '1.42',
+    singleColumn: true,
+    atsSafe: true
+  }),
+  'academic-medical': Object.freeze({
+    id: 'academic-medical',
+    label: 'Academic and Medical',
+    description: 'Serif look for a full record: registration, degrees, posts, grants, publications and teaching, with page numbers.',
+    direction: 'ltr',
+    defaultPageSize: 'A4',
+    docxFont: 'Cambria',
+    docxHeadingFont: 'Cambria',
+    docxCsFont: 'Arial',
+    docxSize: 21,
+    docxTitleSize: 42,
+    docxHeadingSize: 24,
+    docxHeadingBorderColor: '1D3557',
+    docxHeadingBorderSz: 4,
+    docxCenterHeader: false,
+    docxSpacingAfter: 50,
+    docxHeadingBefore: 220,
+    docxHeadingAfter: 70,
+    docxShadedSummary: false,
+    cssFont: 'Cambria,Georgia,serif',
+    cssHeadingFont: 'Cambria,Georgia,serif',
+    cssBodySize: '10.4pt',
+    cssMargin: '17mm',
+    cssAccent: '#1d3557',
+    cssHeaderAlign: 'start',
+    cssSummaryBand: false,
+    cssRuleStyle: '0.75px solid #1d3557',
+    cssLineHeight: '1.38',
+    serif: true,
+    plainHeadings: true,
+    singleColumn: true,
+    atsSafe: true
+  }),
   'arabic-rtl': Object.freeze({
     id: 'arabic-rtl',
     label: 'Arabic RTL',
@@ -392,7 +490,7 @@ const CV_TEMPLATES = Object.freeze({
     docxHeadingFont: 'Tahoma',
     docxCsFont: 'Arial',
     docxSize: 21,
-    docxTitleSize: 36,
+    docxTitleSize: 44,
     docxHeadingSize: 24,
     docxHeadingBorderColor: '1F4E5F',
     docxHeadingBorderSz: 6,
@@ -420,10 +518,6 @@ const TEMPLATE_ALIASES = Object.freeze({
   standard: 'executive-modern'
 });
 
-const EXECUTIVE_TITLE_RE = /\b(?:cto|ceo|cfo|coo|cio|ciso|cpo|vp|vice\s+president|chief|managing\s+director|board)\b/i;
-const ENGINEERING_TITLE_RE = /\b(?:engineer|developer|sre|devops|architect|data\s+scientist)\b/i;
-const NORTH_AMERICA_LOC_RE = /\b(?:united\s+states|usa|u\.s\.a?\.?|canada|new\s+york|san\s+francisco|seattle|austin|boston|chicago|toronto|vancouver)\b/i;
-
 const AR_HEADINGS = cvLabels('ar');
 const EN_HEADINGS = cvLabels('en');
 /** The language of the document itself decides; RTL always means Arabic. */
@@ -442,55 +536,26 @@ function listCvTemplates() {
   }));
 }
 
-/** Five jobs or more with a full page of results behind them: the roomy looks would spread this over four pages. */
-function isLongCareer(cv) {
-  if (!cv || typeof cv !== 'object') return false;
-  const jobs = Array.isArray(cv.experience) ? cv.experience : [];
-  return jobs.length >= 5 && jobs.reduce((n, job) => n + ((job && job.bullets) || []).length, 0) >= 20;
-}
-
 /**
- * Recommends a template deterministically based on document language (NEVER nationality)
- * and candidate role title.
+ * Recommends the format for a profile or a finished CV: see chooseFormat() for the rules.
+ * The document language decides the direction, never nationality.
  */
 function recommendTemplate(dossierOrOpts = {}) {
   const obj = (dossierOrOpts && typeof dossierOrOpts === 'object') ? dossierOrOpts : {};
-  const candidate = obj.candidate || (obj.dossier && obj.dossier.candidate) || {};
-  const docLang = obj.language || obj.lang;
-  const rtl = Boolean(obj.rtl || obj.arabic || docLang === 'ar');
-  const titleText = String(obj.targetTitle || obj.roleTitle || candidate.currentTitle || obj.title || '').trim();
-  const locationText = String(candidate.location || obj.location || '').trim();
-  const pageSize = obj.pageSize || (NORTH_AMERICA_LOC_RE.test(locationText) ? 'Letter' : 'A4');
+  const { chooseFormat } = require('./cv-format');
+  const language = obj.rtl || obj.arabic ? 'ar' : obj.language || obj.lang;
+  const format = chooseFormat(obj.dossier || obj, {
+    title: obj.targetTitle || obj.roleTitle || obj.title, location: obj.jobLocation || obj.location, description: obj.jobDescription, company: obj.company
+  }, { language, pageSize: obj.pageSize });
+  return { ...format, rationale: format.reason };
+}
 
-  if (rtl) {
-    return {
-      template: 'arabic-rtl',
-      pageSize: obj.pageSize || 'A4',
-      rationale: 'Document language is Arabic/RTL; selected native arabic-rtl template.'
-    };
-  }
-  if (isLongCareer(obj.dossier || obj)) {
-    return { template: 'long-career', pageSize, rationale: 'Five or more jobs with many results; selected the compact long-career template.' };
-  }
-  if (EXECUTIVE_TITLE_RE.test(titleText)) {
-    return {
-      template: 'board-brief',
-      pageSize,
-      rationale: `Executive role ("${titleText}"); selected board-brief template with summary band.`
-    };
-  }
-  if (ENGINEERING_TITLE_RE.test(titleText)) {
-    return {
-      template: 'jake-engineering',
-      pageSize,
-      rationale: `Technical/engineering role ("${titleText}"); selected compact jake-engineering template.`
-    };
-  }
-  return {
-    template: 'executive-modern',
-    pageSize,
-    rationale: 'Default general-purpose single-column ATS template.'
-  };
+const LOOK_KEYS = ['cssAccent', 'cssRuleStyle', 'cssSummaryBand', 'docxShadedSummary', 'docxHeadingBorderColor', 'docxHeadingBorderSz', 'docxAccent'];
+/** The Arabic layout in the colours and lines of the look that fits the career. */
+function withLook(spec, look) {
+  const from = CV_TEMPLATES[look];
+  if (spec.id !== 'arabic-rtl' || !from || from === spec || look === 'executive-modern') return spec;
+  return { ...spec, ...Object.fromEntries(LOOK_KEYS.filter(k => from[k] !== undefined).map(k => [k, from[k]])) };
 }
 
 /**
@@ -522,7 +587,7 @@ function resolveTemplate(nameOrRaw, options = {}) {
       targetTitle: options.targetTitle || options.roleTitle,
       pageSize: options.pageSize
     });
-    return { kind: 'builtin', id: rec.template, spec: CV_TEMPLATES[rec.template], recommendation: rec };
+    return { kind: 'builtin', id: rec.template, spec: withLook(CV_TEMPLATES[rec.template], rec.look), recommendation: rec };
   }
 
   const resolvedId = TEMPLATE_ALIASES[key] || (CV_TEMPLATES[key] ? key : null);
@@ -643,6 +708,8 @@ function buildCvModel(cvData, options = {}) {
         .filter(x => x.items.length),
       language: langOf(options, cvData),
       skillsFirst: cvData.skillsFirst === true,
+      order: Array.isArray(cvData.order) ? cvData.order : null,
+      headings: cvData.headings || null,
       skillGroups,
       skills: [...new Set(skillGroups.flatMap(g => g.items))],
       body: []
@@ -763,6 +830,8 @@ function buildCvModel(cvData, options = {}) {
     certifications: list(d.certifications).filter(g => g && !isUnconfirmedEntry(g) && !hasConfirmMarker(g)).map(g => dated(g.name, g.issuer, g.year)).filter(Boolean),
     gaps: list(d.gaps).filter(g => g && g.from && !hasConfirmMarker(g)),
     language: lang,
+    order: Array.isArray(rawD.order) ? rawD.order : null,
+    headings: rawD.headings || null,
     sections: [],
     skillGroups,
     skills: [...new Set(verifiedSkills)],
@@ -770,67 +839,90 @@ function buildCvModel(cvData, options = {}) {
   };
 }
 
+const DEFAULT_ORDER = ['summary', 'results', 'experience', 'sections', 'education', 'certifications', 'skills'];
+
 /** Flattens the CV model into ordered { kind, text } blocks (single column, standard ATS headings). */
 function cvBlocks(model, options = {}) {
   const lang = langOf(options, model);
-  const labels = cvLabels(lang);
+  const labels = { ...cvLabels(lang), ...(model.headings || {}) };
+  const comma = lang === 'ar' ? '، ' : ', ';
+  const colon = lang === 'fr' ? '\u00a0:' : ':'; // French sets a space before it
   const blocks = [];
   const add = (kind, text, extra = {}) => { if (text) blocks.push({ kind, text, ...extra }); };
   add('name', model.name);
   add('title', model.title);
   add('contact', model.contact, { links: model.contactLinks || null });
-  if (model.summary) { add('heading', labels.summary); add('summary', model.summary); }
-  const addSkills = () => {
-    if (Array.isArray(model.skillGroups) && model.skillGroups.length > 0) {
-      add('heading', labels.skills);
-      const comma = isRtl(options) ? '، ' : ', ';
-      if (model.skillGroups.length === 1 && (model.skillGroups[0].category === labels.skills || /^(?:core skills|skills|المهارات(?: الأساسية)?)$/i.test(model.skillGroups[0].category))) add('body', model.skillGroups[0].items.join(comma));
-      else for (const grp of model.skillGroups) add('skillGroup', `${grp.category}: ${grp.items.join(comma)}`, { category: grp.category, items: grp.items });
-    } else if (model.skills.length) {
-      add('heading', labels.skills);
-      add('body', model.skills.join(', '));
-    }
-  };
-  const addSections = before => (model.sections || []).filter(x => (x.before === 'experience') === before).forEach(x => {
+
+  const sections = model.sections || [];
+  const isProject = x => PROJECTS_RE.test(x.heading);
+  const addSections = those => those.forEach(x => {
     add('heading', x.heading);
-    x.items.forEach(({ text, lead }, i) => add('bullet', text, { index: i, of: x.items.length, ...(lead && text.startsWith(lead) ? { lead } : {}) }));
+    x.items.forEach(({ text: own, lead }, i) => {
+      const text = lead && own.startsWith(`${lead}:`) ? `${lead}${colon}${own.slice(lead.length + 1)}` : own;
+      add('bullet', text, { index: i, of: x.items.length, ...(lead && text.startsWith(lead) ? { lead } : {}) });
+    });
   });
-  if (options.longCareer) addSections(true);
-  if (model.skillsFirst) addSkills();
-  if (!options.longCareer) addSections(true);
-  if (model.experience.length) {
+  const addExperience = () => {
+    const jobs = model.experience;
+    if (!jobs.length) return;
     add('heading', labels.experience);
     const { parseDate } = require('./fact-check');
     const { formatDatePart } = require('./cv-document');
     const month = v => { const p = parseDate(v); return p.year ? p.year * 12 + (p.month || 1) : 0; };
     const gaps = [...(model.gaps || [])].sort((x, y) => month(y.from) - month(x.from));
-    const addGap = g => add('gap', `${[String(g.label || labels.gap).trim(), String(g.note || '').trim()].filter(Boolean).join(': ')}\t${[g.from, g.to].map(v => formatDatePart(v, lang)).filter(Boolean).join(' – ')}`);
-    for (const job of model.experience) {
+    const addGap = g => add('gap', `${[String(g.label || labels.gap).trim(), String(g.note || '').trim()].filter(Boolean).join(': ')} | ${[g.from, g.to].map(v => formatDatePart(v, lang)).filter(Boolean).join(' – ')}`);
+    const isBare = job => !job.bullets.length && !job.intro;
+    // Early jobs without any lines of their own stand in one line each.
+    let short = jobs.length;
+    while (short > 1 && isBare(jobs[short - 1])) short--;
+    if (isBare(jobs[0])) short = jobs.length;
+    jobs.forEach((job, n) => {
       const started = month(String(job.dateRange || '').split(/\s[–-]\s/)[0]);
       while (gaps.length && started && month(gaps[0].from) > started) addGap(gaps.shift());
-      if (options.longCareer) {
+      const title = job.title || job.company || job.heading;
+      const place = [job.title ? job.company : '', job.location].filter(Boolean);
+      // Dates stand beside the employer and not at the far edge, where some readers take them for a column of their own.
+      const withDates = text => [text, job.dateRange].filter(Boolean).join(' | ');
+      if (n >= short) {
+        add('jobline', withDates([title, ...place].join(comma)), { lead: title });
+      } else if (options.longCareer) {
         add('job', job.heading, { lead: job.title });
         add('meta', [job.dateRange, job.location].filter(Boolean).join(' | '));
-      } else if (job.heading && job.dateRange) {
-        add('job', `${job.heading}\t${job.dateRange}`, {
-          roleTitle: job.heading,
-          location: job.location || '',
-          dateRange: job.dateRange
-        });
-        if (job.location) add('meta', job.location);
-      } else {
-        add('job', job.heading);
-        add('meta', job.meta);
+      } else if (title) {
+        add('job', title);
+        add('meta', withDates(place.join(comma)), { dates: job.dateRange, ...(job.title && job.company ? { lead: job.company } : {}) });
       }
       add('intro', job.intro);
       job.bullets.forEach((t, i) => add('bullet', t, { index: i, of: job.bullets.length }));
-    }
+    });
     gaps.forEach(addGap);
+  };
+  const order = model.order || (options.longCareer ? ['summary', 'results', 'experience'] : DEFAULT_ORDER);
+  const parts = {
+    summary: () => { if (model.summary) { add('heading', labels.summary); add('summary', model.summary); } },
+    // Whatever the writer put before the experience.
+    results: () => addSections(sections.filter(x => x.before === 'experience')),
+    experience: addExperience,
+    projects: () => addSections(sections.filter(x => x.before !== 'experience' && isProject(x))),
+    sections: () => addSections(sections.filter(x => x.before !== 'experience' && !(order.includes('projects') && isProject(x)))),
+    education: () => { if (model.education.length) { add('heading', labels.education); model.education.forEach(t => add('body', t)); } },
+    certifications: () => { if (model.certifications.length) { add('heading', labels.certifications); model.certifications.forEach(t => add('body', t)); } },
+    skills: () => {
+      const groups = model.skillGroups || [];
+      if (!groups.length && !model.skills.length) return;
+      add('heading', labels.skills);
+      if (!groups.length) add('body', model.skills.join(', '));
+      else if (groups.length === 1 && (groups[0].category === labels.skills || /^(?:core skills|skills|المهارات(?: الأساسية)?)$/i.test(groups[0].category))) add('body', groups[0].items.join(comma));
+      else for (const grp of groups) add('skillGroup', `${grp.category}${colon} ${grp.items.join(comma)}`, { category: grp.category, label: `${grp.category}${colon}`, items: grp.items });
+    }
+  };
+  let keys = [...new Set([...order, ...DEFAULT_ORDER])].filter(k => parts[k] && (k !== 'projects' || order.includes(k)));
+  if (model.skillsFirst && keys.indexOf('skills') > keys.indexOf('experience')) {
+    keys = keys.filter(k => k !== 'skills');
+    // The compact look keeps the results above the skills.
+    keys.splice(keys.indexOf(options.longCareer || model.order ? 'experience' : 'results'), 0, 'skills');
   }
-  addSections(false);
-  if (model.education.length) { add('heading', labels.education); model.education.forEach(t => add('body', t)); }
-  if (model.certifications.length) { add('heading', labels.certifications); model.certifications.forEach(t => add('body', t)); }
-  if (!model.skillsFirst) addSkills();
+  keys.forEach(k => parts[k]());
   model.body.forEach(t => add('body', t));
   return blocks;
 }
@@ -839,7 +931,8 @@ function cvBlocks(model, options = {}) {
 // 2b. BIDIRECTIONAL RUN SEGMENTATION (Arabic RTL vs Latin/Numeric/Tech LTR)
 // ============================================================================
 
-const MIXED_LTR_TOKEN_RE = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|https?:\/\/[^\s<>]+|\+\d[\d\s().-]{6,}\d|(?:C\+\+|C#|F#|\.NET|CI\/CD)|(?:SAR|USD|AED|EUR|GBP)[ \t]*\d[\d,.]*|\d(?:[\d,.]*\d)?%?|[A-Za-z][A-Za-z0-9+.#/'-]*)/g;
+// The last choice takes a whole phrase ("Lean Six Sigma"): word by word it would be read from the right.
+const MIXED_LTR_TOKEN_RE = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|https?:\/\/[^\s<>]+|\+\d[\d\s().-]{6,}\d|(?:C\+\+|C#|F#|\.NET|CI\/CD)|(?:SAR|USD|AED|EUR|GBP)[ \t]*\d[\d,.]*|\d(?:[\d,.]*\d)?%?|[A-Za-z][A-Za-z0-9+.#/&'-]*(?:[ \t]+(?:[&–-][ \t]+)?[A-Za-z0-9][A-Za-z0-9+.#/&'-]*)*)/g;
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
 
 function splitBidiSegments(text) {
@@ -856,9 +949,9 @@ function splitBidiSegments(text) {
       const arChunk = src.slice(cursor, m.index);
       segs.push({ text: arChunk, rtl: HAS_ARABIC_RE.test(arChunk) || true });
     }
-    const token = m[0];
+    const token = m[0].length > 1 ? m[0].replace(/[.,/'-]+$/, '') : m[0]; // the full stop belongs to the Arabic sentence
     segs.push({ text: token, rtl: false });
-    cursor = m.index + token.length;
+    cursor = MIXED_LTR_TOKEN_RE.lastIndex = m.index + token.length;
   }
   if (cursor < src.length) {
     segs.push({ text: src.slice(cursor), rtl: true });
@@ -877,6 +970,17 @@ function wrapBdiLtrHtml(text) {
     return escaped;
   }).join('');
 }
+
+/** Where the bold opening of a line ends; the label of a bullet keeps its colon. */
+const labelEnd = ({ kind, text, lead }) => lead.length + (kind === 'bullet' ? (text.slice(lead.length).match(/^\s?:/) || [' '])[0].length : 0);
+
+/** Where a part of the contact line leads, or '' for plain text. */
+function contactLink(part) {
+  if (/^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$/.test(part)) return `mailto:${part}`;
+  if (/^https?:\/\/\S+$/i.test(part)) return part;
+  return /^(?:www\.|linkedin\.com\/|github\.com\/|behance\.net\/)\S+$/i.test(part) ? `https://${part}` : '';
+}
+const showLink = part => part.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 
 // Strict ECMA-376 <w:pPr> child order helper:
 // pStyle -> keepNext -> keepLines -> pBdr -> shd -> tabs -> bidi -> spacing -> ind -> jc -> outlineLvl
@@ -897,7 +1001,8 @@ const DOCX_KINDS = {
   heading: { style: 'Heading1', keepNext: true },
   summary: { keepLines: true },
   job: { keepNext: true, keepLines: true, bold: true },
-  meta: { keepNext: true, italic: true },
+  meta: { keepNext: true },
+  jobline: { keepLines: true },
   intro: { keepNext: true, keepLines: true },
   gap: { keepLines: true },
   para: {},
@@ -911,7 +1016,7 @@ function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
     const rtl = isRtl(opts);
     const language = langOf(opts, dossier);
     if (opts.spec && opts.spec.id) {
-      return { rtl: rtl || opts.spec.direction === 'rtl', spec: opts.spec, pageSize: opts.pageSize || opts.spec.defaultPageSize || 'A4', fit: opts.fit, language, footer: opts.footer };
+      return { rtl: rtl || opts.spec.direction === 'rtl', spec: opts.spec, pageNumbers: opts.pageNumbers, pageSize: opts.pageSize || opts.spec.defaultPageSize || 'A4', fit: opts.fit, language, footer: opts.footer };
     }
     const resolveInput = (dossier && typeof dossier === 'object' && !opts.dossier) ? { ...opts, dossier } : opts;
     const requestedTpl = opts.template || 'auto';
@@ -927,12 +1032,14 @@ function resolveDocxOptions(isArabicRtlOrOptions, dossier = null) {
   return { rtl, spec, pageSize: spec.defaultPageSize || 'A4', language: langOf({ rtl }, dossier) };
 }
 
+const scaledMargin = (spec, fit) => `${Math.round(parseFloat(spec.cssMargin) * ((fit && fit.margin) || 1) * 100) / 100}mm`;
+
 /** Same density as the PDF: `font` and `space` are the factors fitCv() chose. */
 function scaleDocxSpec(spec, fit) {
   if (!fit) return spec;
   const font = v => Math.round(v * fit.font);
-  const space = v => Math.round(v * fit.space * (fit.space < 1 ? 0.6 : 1)); // Word sets looser lines, so a tight page needs tighter gaps there
-  return { ...spec, docxSize: font(spec.docxSize), docxTitleSize: font(spec.docxTitleSize), docxHeadingSize: font(spec.docxHeadingSize), docxSpacingAfter: space(spec.docxSpacingAfter), docxHeadingBefore: space(spec.docxHeadingBefore), docxHeadingAfter: space(spec.docxHeadingAfter) };
+  const space = v => Math.round(v * fit.space * (fit.space < 1 ? 0.8 : 1)); // Word sets looser lines, so a tight page needs tighter gaps there
+  return { ...spec, cssMargin: scaledMargin(spec, fit), docxSize: font(spec.docxSize), docxTitleSize: font(spec.docxTitleSize), docxHeadingSize: font(spec.docxHeadingSize), docxSpacingAfter: space(spec.docxSpacingAfter), docxHeadingBefore: space(spec.docxHeadingBefore), docxHeadingAfter: space(spec.docxHeadingAfter) };
 }
 
 /**
@@ -950,7 +1057,7 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
   const headingFonts = `<w:rFonts w:ascii="${spec.docxHeadingFont}" w:hAnsi="${spec.docxHeadingFont}" w:cs="${spec.docxCsFont}"/>`;
   const margin = Math.round(parseFloat(spec.cssMargin) * 56.7); // the PDF's millimetres, so both files break alike
   const pageDims = pageSize === 'Letter' ? { w: 12240, h: 15840, margin } : { w: 11906, h: 16838, margin };
-  const tabPos = pageDims.w - pageDims.margin * 2;
+  const edge = Math.min(567, Math.round(margin * 0.5)); // the page number stays inside the margin
 
   const registerHyperlink = (target) => {
     if (!hyperlinkSink || !target) return null;
@@ -976,16 +1083,20 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     return `<w:r><w:rPr>${rPrInner}${dirTag}</w:rPr><w:t${spaceAttr}>${escapeXml(s)}</w:t></w:r>`;
   };
 
-  const xmlParagraphs = blocks.map((block) => {
+  const accentColor = spec.docxAccent || spec.docxHeadingBorderColor;
+  const xmlParagraphs = blocks.map((block, at) => {
     const { kind, text } = block;
+    const isAfterHeading = at > 0 && blocks[at - 1].kind === 'heading';
     const k = DOCX_KINDS[kind] || {};
     const pParts = { widowControl: '<w:widowControl/>' };
     if (k.style) pParts.pStyle = `<w:pStyle w:val="${k.style}"/>`;
     // A job never leaves its first bullet, or its last one, alone on a page.
     if (k.keepNext || (kind === 'bullet' && block.of > 1 && (block.index === 0 || block.index === block.of - 2))) pParts.keepNext = '<w:keepNext/>';
     if (kind === 'para') pParts.spacing = '<w:spacing w:after="160" w:line="276" w:lineRule="auto"/>';
-    if (kind === 'job') pParts.spacing = `<w:spacing w:before="${Math.round(spec.docxSpacingAfter * 2.2)}" w:after="20"/>`;
-    if (kind === 'gap') pParts.spacing = `<w:spacing w:before="${Math.round(spec.docxSpacingAfter * 2.2)}" w:after="${spec.docxSpacingAfter}"/>`;
+    if (kind === 'job') pParts.spacing = `<w:spacing w:before="${isAfterHeading ? 0 : Math.round(spec.docxSpacingAfter * 2.2)}" w:after="10"/>`;
+    if (kind === 'meta') pParts.spacing = '<w:spacing w:after="40"/>';
+    if (kind === 'jobline') pParts.spacing = `<w:spacing w:before="${at > 0 && blocks[at - 1].kind === 'jobline' ? 0 : Math.round(spec.docxSpacingAfter * 1.8)}" w:after="40"/>`;
+    if (kind === 'gap') pParts.spacing = `<w:spacing w:before="${isAfterHeading ? 0 : Math.round(spec.docxSpacingAfter * 2.2)}" w:after="${spec.docxSpacingAfter}"/>`;
     if (k.keepLines) pParts.keepLines = '<w:keepLines/>';
     if (kind === 'heading') {
       pParts.pBdr = `<w:pBdr><w:bottom w:val="single" w:sz="${spec.docxHeadingBorderSz}" w:space="1" w:color="${spec.docxHeadingBorderColor}"/></w:pBdr>`;
@@ -993,19 +1104,19 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
       pParts.outlineLvl = '<w:outlineLvl w:val="0"/>';
     }
     if (kind === 'summary' && spec.docxShadedSummary) {
+      // Borders in the colour of the band are its padding; the bar stands where reading begins.
+      const edgeOf = (side, bar) => `<w:${side} w:val="single" w:sz="${bar ? 18 : 4}" w:space="${side === 'left' || side === 'right' ? 6 : 4}" w:color="${bar ? accentColor : 'F2F4F7'}"/>`;
+      pParts.pBdr = `<w:pBdr>${edgeOf('top')}${edgeOf('left', !isArabicRtl)}${edgeOf('bottom')}${edgeOf('right', isArabicRtl)}</w:pBdr>`;
+      pParts.ind = '<w:ind w:left="140" w:right="140"/>';
       pParts.shd = '<w:shd w:val="clear" w:color="auto" w:fill="F2F4F7"/>';
       pParts.spacing = `<w:spacing w:before="60" w:after="${spec.docxSpacingAfter + 40}"/>`;
-    }
-    // Symmetric right-aligned tab stops for BOTH LTR and RTL role headers
-    if ((kind === 'job' || kind === 'meta' || kind === 'gap') && String(text).includes('\t')) {
-      pParts.tabs = `<w:tabs><w:tab w:val="${isArabicRtl ? 'end' : 'right'}" w:pos="${tabPos}"/></w:tabs>`;
     }
     if (isArabicRtl) pParts.bidi = '<w:bidi/>';
     if (k.isBullet) {
       pParts.numPr = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
       pParts.ind = isArabicRtl
-        ? '<w:ind w:start="360" w:hanging="180"/>'
-        : '<w:ind w:left="360" w:hanging="180"/>';
+        ? '<w:ind w:start="260" w:hanging="260"/>'
+        : '<w:ind w:left="260" w:hanging="260"/>';
     }
     const centeredHeader = !isArabicRtl && spec.docxCenterHeader && (kind === 'name' || kind === 'title' || kind === 'contact');
     pParts.jc = centeredHeader
@@ -1021,38 +1132,29 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     const pPr = composePPr(pParts);
     const szTag = `<w:sz w:val="${baseSize}"/><w:szCs w:val="${baseSize}"/>`;
     const runFont = kind === 'heading' || kind === 'name' ? headingFonts : fonts;
-    const accent = kind === 'heading' || kind === 'name' ? `<w:color w:val="${spec.docxHeadingBorderColor === 'D0D5DD' ? '344054' : spec.docxHeadingBorderColor}"/>` : (kind === 'title' ? '<w:color w:val="334155"/>' : '');
-    const styleTags = (k.bold || kind === 'title' ? '<w:b/><w:bCs/>' : '') + (k.italic && !isArabicRtl ? '<w:i/><w:iCs/>' : '') + (kind === 'heading' && !isArabicRtl ? '<w:caps/>' : '') + accent;
+    const accent = kind === 'heading' || kind === 'name' ? `<w:color w:val="${accentColor}"/>` : (kind === 'title' ? '<w:color w:val="334155"/>' : ['meta', 'contact', 'gap'].includes(kind) ? '<w:color w:val="475569"/>' : '');
+    const styleTags = (k.bold || kind === 'title' ? '<w:b/><w:bCs/>' : '') + (k.italic && !isArabicRtl ? '<w:i/><w:iCs/>' : '') + (kind === 'heading' && !isArabicRtl && !spec.plainHeadings ? '<w:caps/>' : '') + accent;
     const fullText = String(text || '');
 
     let runsXml;
     if (kind === 'skillGroup' && block.category && Array.isArray(block.items)) {
-      runsXml = renderTextRuns(`${block.category}: `, `${runFont}<w:b/><w:bCs/>${szTag}`) +
+      runsXml = renderTextRuns(`${block.label || `${block.category}:`} `, `${runFont}<w:b/><w:bCs/><w:color w:val="${accentColor}"/>${szTag}`) +
         renderTextRuns(block.items.join(isArabicRtl ? '، ' : ', '), `${runFont}${szTag}`);
     } else if (block.lead && fullText.startsWith(block.lead)) {
-      const cut = block.lead.length + (kind === 'bullet' ? 1 : 0); // a bullet's label keeps its colon
-      runsXml = renderTextRuns(fullText.slice(0, cut), `${runFont}<w:b/><w:bCs/>${kind === 'job' ? `<w:color w:val="${spec.docxHeadingBorderColor}"/>` : ''}${szTag}`) +
-        renderTextRuns(fullText.slice(cut), `${runFont}${styleTags}${szTag}`);
-    } else if ((kind === 'job' || kind === 'meta' || kind === 'gap') && fullText.includes('\t')) {
-      const [leftPart, rightPart] = fullText.split('\t');
-      runsXml = renderTextRuns(leftPart, `${runFont}${styleTags}${szTag}`) +
-        `<w:r><w:tab/></w:r>` +
-        renderTextRuns(rightPart, `${runFont}<w:i w:val="0"/>${szTag}`);
+      const cut = labelEnd(block);
+      runsXml = renderTextRuns(fullText.slice(0, cut), `${runFont}<w:b/><w:bCs/>${kind === 'job' || kind === 'meta' ? `<w:color w:val="${accentColor}"/>` : ''}${szTag}`) +
+        renderTextRuns(block.dates ? fullText.slice(cut, -block.dates.length) : fullText.slice(cut), `${runFont}${styleTags}${szTag}`) +
+        (block.dates ? renderTextRuns(block.dates, `${runFont}<w:color w:val="1F2937"/>${szTag}`) : '');
     } else if (kind === 'contact' && hyperlinkSink) {
-      const parts = fullText.split(' | ').filter(Boolean);
-      const renderedParts = parts.map(part => {
-        if (/^[\w.-]+@[\w.-]+\.[A-Za-z]{2,}$/.test(part)) {
-          const rId = registerHyperlink(`mailto:${part}`);
-          if (rId) return `<w:hyperlink r:id="${rId}"><w:r><w:rPr>${runFont}${szTag}<w:color w:val="1F3A5F"/><w:u w:val="single"/></w:rPr><w:t>${escapeXml(part)}</w:t></w:r></w:hyperlink>`;
-        } else if (/^https?:\/\//i.test(part)) {
-          const rId = registerHyperlink(part);
-          if (rId) return `<w:hyperlink r:id="${rId}"><w:r><w:rPr>${runFont}${szTag}<w:color w:val="1F3A5F"/><w:u w:val="single"/></w:rPr><w:t>${escapeXml(part)}</w:t></w:r></w:hyperlink>`;
-        }
-        return renderTextRuns(part, `${runFont}${szTag}`);
+      const renderedParts = fullText.split(' | ').filter(Boolean).map(part => {
+        const rId = registerHyperlink(contactLink(part));
+        return rId
+          ? `<w:hyperlink r:id="${rId}"><w:r><w:rPr>${runFont}${szTag}<w:color w:val="${accentColor}"/></w:rPr><w:t>${escapeXml(showLink(part))}</w:t></w:r></w:hyperlink>`
+          : renderTextRuns(part, `${runFont}${styleTags}${szTag}`);
       });
       runsXml = renderedParts.join(isArabicRtl
         ? `<w:r><w:rPr>${runFont}${szTag}<w:rtl/></w:rPr><w:t xml:space="preserve"> | </w:t></w:r>` // keeps the parts in reading order
-        : renderTextRuns(' | ', `${runFont}${szTag}`));
+        : renderTextRuns(' | ', `${runFont}${styleTags}${szTag}`));
     } else {
       runsXml = renderTextRuns(fullText, `${runFont}${styleTags}${szTag}`);
     }
@@ -1065,7 +1167,7 @@ function buildDocxXml(content, isArabicRtlOrOptions = false, hyperlinkSink = nul
     `<w:document ${langAttr} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ${rNs}>`,
     `  <w:body>`,
     xmlParagraphs,
-    `    <w:sectPr>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ''}<w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`,
+    `    <w:sectPr>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ''}<w:pgSz w:w="${pageDims.w}" w:h="${pageDims.h}"/><w:pgMar w:top="${pageDims.margin}" w:right="${pageDims.margin}" w:bottom="${pageDims.margin}" w:left="${pageDims.margin}" w:header="${edge}" w:footer="${edge}" w:gutter="0"/></w:sectPr>`,
     `  </w:body>`,
     `</w:document>`
   ].join('\n');
@@ -1095,10 +1197,10 @@ class DocxGenerator {
     ].join('\n');
   }
 
-  static createFooterXml(name, spec) {
+  static createFooterXml(name, spec, isArabicRtl = false) {
     const rPr = `<w:rPr><w:rFonts w:ascii="${spec.docxFont}" w:hAnsi="${spec.docxFont}" w:cs="${spec.docxCsFont}"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>`;
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>` +
-      `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(name)} | </w:t></w:r><w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rPr}<w:instrText>PAGE</w:instrText></w:r><w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr>${isArabicRtl ? '<w:bidi/><w:jc w:val="end"/>' : '<w:jc w:val="right"/>'}</w:pPr>` +
+      `<w:r>${isArabicRtl ? rPr.replace('</w:rPr>', '<w:rtl/></w:rPr>') : rPr}<w:t xml:space="preserve">${escapeXml(name)} | </w:t></w:r><w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rPr}<w:instrText>PAGE</w:instrText></w:r><w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   }
 
   static createDocumentRelsXml(hyperlinks = [], footer = '') {
@@ -1118,8 +1220,8 @@ class DocxGenerator {
 
   static createNumberingXml(isArabicRtl = false) {
     const indXml = isArabicRtl
-      ? `<w:ind w:start="360" w:hanging="180"/>`
-      : `<w:ind w:left="360" w:hanging="180"/>`;
+      ? `<w:ind w:start="260" w:hanging="260"/>`
+      : `<w:ind w:left="260" w:hanging="260"/>`;
     return [
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`,
       `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`,
@@ -1176,7 +1278,7 @@ class DocxGenerator {
     const resolvedOpts = resolveDocxOptions(isArabicRtlOrOptions, contentOrCv);
     const model = buildCvModel(contentOrCv, { rtl: resolvedOpts.rtl, language: resolvedOpts.language, allowAsk: resolvedOpts.allowAsk });
     const { longCareer } = resolvedOpts.spec;
-    return DocxGenerator.zipBlocks(cvBlocks(model, { rtl: resolvedOpts.rtl, longCareer }), { ...resolvedOpts, footer: longCareer ? model.name : '' });
+    return DocxGenerator.zipBlocks(cvBlocks(model, { rtl: resolvedOpts.rtl, longCareer }), { ...resolvedOpts, footer: longCareer || resolvedOpts.pageNumbers ? model.name : '' });
   }
 
   static zipBlocks(blocks, resolvedOpts) {
@@ -1187,7 +1289,7 @@ class DocxGenerator {
     zip.addFile('[Content_Types].xml', DocxGenerator.createContentTypesXml(resolvedOpts.footer));
     zip.addFile('_rels/.rels', DocxGenerator.createRelsXml());
     zip.addFile('word/_rels/document.xml.rels', DocxGenerator.createDocumentRelsXml(hyperlinks, resolvedOpts.footer));
-    if (resolvedOpts.footer) zip.addFile('word/footer1.xml', DocxGenerator.createFooterXml(resolvedOpts.footer, resolvedOpts.spec));
+    if (resolvedOpts.footer) zip.addFile('word/footer1.xml', DocxGenerator.createFooterXml(resolvedOpts.footer, resolvedOpts.spec, resolvedOpts.rtl));
     zip.addFile('word/styles.xml', DocxGenerator.createStylesXml(scaleDocxSpec(resolvedOpts.spec, resolvedOpts.fit)));
     zip.addFile('word/numbering.xml', DocxGenerator.createNumberingXml(resolvedOpts.rtl));
     zip.addFile('word/document.xml', documentXml);
@@ -1403,8 +1505,9 @@ function printHtmlToPdf(html, browserOrOptions = {}, maybeOptions = null) {
   }
 }
 
-// Tight to loose. The floor keeps 9.5pt English and 10pt Arabic readable.
+// Tight to loose. The floor keeps 9.5pt English and 10pt Arabic readable; only the first step touches the margins.
 const FIT_STEPS = Object.freeze([
+  { font: 0.94, space: 0.55, margin: 0.82 },
   { font: 0.94, space: 0.6 }, { font: 0.96, space: 0.75 }, { font: 0.98, space: 0.9 }, { font: 1, space: 1 },
   { font: 1.01, space: 1.2 }, { font: 1.03, space: 1.45 }, { font: 1.05, space: 1.75 }, { font: 1.06, space: 2.1 }
 ]);
@@ -1416,8 +1519,8 @@ function measureFit(html, spec, pageSize) {
   if (!browser) return null;
   const margin = parseFloat(spec.cssMargin);
   const [w, h] = PAGE_MM[pageSize] || PAGE_MM.A4;
-  const script = `<script>document.fonts.ready.then(()=>{const r=document.documentElement,b=document.body;b.style.width='${w - 2 * margin}mm';` +
-    `const out=${JSON.stringify(FIT_STEPS)}.map(s=>{r.style.setProperty('--font',s.font);r.style.setProperty('--space',s.space);return b.getBoundingClientRect().height*25.4/96/${h - 2 * margin}});` +
+  const script = `<script>document.fonts.ready.then(()=>{const r=document.documentElement,b=document.body;` +
+    `const out=${JSON.stringify(FIT_STEPS)}.map(s=>{const m=2*${margin}*(s.margin||1);b.style.width=(${w}-m)+'mm';r.style.setProperty('--font',s.font);r.style.setProperty('--space',s.space);return b.getBoundingClientRect().height*25.4/96/(${h}-m)});` +
     `r.setAttribute('data-fit',JSON.stringify(out))})</script></body>`;
   let dir = null;
   try {
@@ -1440,28 +1543,35 @@ const countPdfPages = buffer => (buffer.toString('latin1').match(/\/Type\s*\/Pag
 
 /**
  * Picks the density that uses the fewest pages and fills them evenly, then prints.
+ * `minPages`: pages the career deserves, used when the text can fill them.
  * @returns {{ options: Object, pdf: Buffer|null, pages: number|null, lastPageFill: number|null }}
  */
 function fitCv(cvData, options = {}) {
   const resolved = resolvePreferredCvTemplate(cvData, options.template || 'auto', { ...options, dossier: cvData });
-  const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES['executive-modern'];
-  const pageSize = options.pageSize || spec.defaultPageSize || 'A4';
-  const base = { ...options, template: resolved.kind === 'builtin' ? spec.id : options.template, pageSize };
+  const isBuiltin = resolved.kind === 'builtin';
+  const spec = isBuiltin ? withLook(resolved.spec, options.look) : CV_TEMPLATES['executive-modern'];
+  const pageSize = options.pageSize || (resolved.recommendation && resolved.recommendation.pageSize) || spec.defaultPageSize || 'A4';
+  const base = { ...options, ...(isBuiltin ? { template: spec.id, spec, templateSpec: spec } : {}), pageSize };
   const heights = measureFit(renderCvHtml(cvData, base), spec, pageSize);
   if (!heights) return { options: base, pdf: null, pages: null, lastPageFill: null };
-  const pages = Math.max(1, Math.ceil(heights[0] - 0.005));
-  // Page breaks between kept-together blocks cost a little room on every page but the last.
-  const room = pages - 0.03 * (pages - 1);
-  let step = FIT_STEPS.length - 1;
-  while (step > 0 && heights[step] > room - 0.02) step--;
-  for (; ; step--) {
-    const fitted = { ...base, fit: FIT_STEPS[step] };
-    const pdf = printHtmlToPdf(renderCvHtml(cvData, { ...fitted, title: options.title }), { quiet: true });
-    if (!pdf) return { options: fitted, pdf: null, pages: null, lastPageFill: null };
-    const printed = countPdfPages(pdf);
-    if (printed <= pages || step === 0) {
-      return { options: fitted, pdf, pages: printed, lastPageFill: Math.round(Math.min(1, Math.max(0.02, heights[step] - (printed - 1))) * 100) / 100 };
+  let pages = Math.max(1, Math.ceil(heights[0] - 0.005));
+  // A long career squeezed onto one page looks worse than two that are well filled.
+  if (options.minPages > pages && heights[heights.length - 1] >= options.minPages - 0.4) pages = options.minPages;
+  for (; ; pages++) {
+    // Page breaks between kept-together blocks cost a little room on every page but the last.
+    const room = pages - 0.03 * (pages - 1);
+    let step = FIT_STEPS.length - 1;
+    while (step > 0 && heights[step] > room - 0.02) step--;
+    for (; step >= 0; step--) {
+      const fitted = { ...base, pageNumbers: pages > 1, fit: FIT_STEPS[step] };
+      const pdf = printHtmlToPdf(renderCvHtml(cvData, { ...fitted, title: options.title }), { quiet: true });
+      if (!pdf) return { options: fitted, pdf: null, pages: null, lastPageFill: null };
+      const printed = countPdfPages(pdf);
+      if (printed <= pages) {
+        return { options: fitted, pdf, pages: printed, lastPageFill: Math.round(Math.min(1, Math.max(0.02, heights[step] - (printed - 1))) * 100) / 100 };
+      }
     }
+    // Two lines too many at the tightest: one page more, well filled, and not a last page with two lines.
   }
 }
 
@@ -1535,18 +1645,19 @@ function loadBundledFontFaceCss(rtl) {
 const cssString = text => `"${String(text).replace(/["\\<\n\r]/g, ch => `\\${ch.charCodeAt(0).toString(16)} `)}"`;
 
 function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
+  const isSerif = spec.id === 'harvard-classic' || spec.serif;
   const pg = pageSize || spec.defaultPageSize || 'A4';
   const fontFaces = loadBundledFontFaceCss(rtl);
   const bodyFont = rtl
     ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
     : spec.longCareer ? spec.cssFont // the narrow font of the Word file keeps a long CV short
-      : (spec.id === 'harvard-classic' ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+      : (isSerif ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
   const headingFont = rtl
     ? '"IBM Plex Sans Arabic",Arial,Tahoma,"Segoe UI",sans-serif'
-    : spec.longCareer ? spec.cssHeadingFont : ((spec.id === 'harvard-classic' || spec.id === 'board-brief') ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
+    : spec.longCareer ? spec.cssHeadingFont : ((isSerif || spec.id === 'board-brief') ? '"Source Serif 4",Georgia,serif' : '"Inter",Calibri,Arial,sans-serif');
   const bodySize = rtl ? 10.5 : parseFloat(spec.cssBodySize);
   const lineHeight = rtl ? '1.60' : spec.cssLineHeight;
-  const headingCase = rtl ? 'text-transform:none;letter-spacing:0;' : 'text-transform:uppercase;letter-spacing:.05em;';
+  const headingCase = rtl || spec.plainHeadings ? 'text-transform:none;letter-spacing:0;' : 'text-transform:uppercase;letter-spacing:.05em;';
   // Every size and gap follows --font and --space, so one pair of numbers balances the pages.
   const pt = v => `calc(${v}pt*var(--font))`;
   const gap = v => `calc(${v}px*var(--space))`;
@@ -1555,30 +1666,29 @@ function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
     : '';
   const t = `.tpl-${spec.id}`;
   const longCareerCss = spec.longCareer ? [
-    name ? `@page{@bottom-right{content:${cssString(name)} " | " counter(page);font:8pt ${bodyFont};color:#334155}}` : '',
     `body{font-variant-ligatures:none}`, // joined letters come out wrong in some text readers
-    `${t} h3{color:#0f172a;margin:${gap(7)} 0 0}`, `${t} h2+h3{margin-top:0}`, `${t} h3 .lead{color:${spec.cssAccent}}`, `${t} .meta{color:#1a1a1a;margin:0}`
+    `${t} h3{margin:${gap(7)} 0 0}`,`${t} h2+h3{margin-top:0}`, `${t} h3 .lead{color:${spec.cssAccent}}`, `${t} .meta{color:#1a1a1a;margin:0}`
   ].join('') : '';
   return [
     fontFaces,
+    name ? `@page{@bottom-${rtl ? 'left' : 'right'}{content:${cssString(name)} " | " counter(page);font:8pt ${bodyFont};color:#334155}}` : '',
     `:root{--font:${fit ? fit.font : 1};--space:${fit ? fit.space : 1}}`,
-    `@page{size:${pg};margin:${spec.cssMargin}}`,
+    `@page{size:${pg};margin:${scaledMargin(spec, fit)}}`,
     `*{box-sizing:border-box}`,
     `body.tpl-${spec.id}{font-family:${bodyFont};font-size:${pt(bodySize)};color:#1a1a1a;line-height:${lineHeight};margin:0;orphans:2;widows:2}`,
-    `${t} h1{font-family:${headingFont};font-size:${pt(21)};line-height:1.2;font-weight:700;margin:0 0 ${gap(3)};text-align:${spec.cssHeaderAlign};color:${spec.cssAccent};letter-spacing:${rtl ? '0' : '-.01em'}}`,
+    `${t} h1{font-family:${headingFont};font-size:${pt(rtl ? 22 : 23)};line-height:1.2;font-weight:700;margin:0 0 ${gap(3)};text-align:${spec.cssHeaderAlign};color:${spec.cssAccent};letter-spacing:${rtl ? '0' : '-.01em'}}`,
     `${t} .title{font-size:${pt(bodySize + 1.2)};font-weight:600;color:#334155;text-align:${spec.cssHeaderAlign};margin:0 0 ${gap(3)}}`,
     `${t} .contact{font-size:${pt(9.2)};color:#475569;text-align:${spec.cssHeaderAlign};margin:0 0 ${gap(8)}}`,
-    `${t} h2{font-family:${headingFont};font-size:${pt(bodySize + 1)};font-weight:700;${headingCase}color:${spec.cssAccent};border-bottom:${spec.cssRuleStyle};margin:${gap(14)} 0 ${gap(6)};padding-bottom:2px;break-after:avoid}`,
-    `${t} .role-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:${gap(9)} 0 1px;break-after:avoid;break-inside:avoid}`,
-    `${t} h2+.role-row{margin-top:0}`,
-    `${t} .role-title{font-size:${pt(bodySize + 0.4)};font-weight:700;color:#0f172a;margin:0;flex:1 1 auto;min-width:0}`,
-    `${t} .gap-row .role-title{font-weight:400;font-size:${pt(bodySize)};color:#475569}`,
-    `${t} .gap-row{break-after:auto}`,
-    `${t} .role-date{font-size:${pt(9.4)};color:#334155;white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto;unicode-bidi:isolate}`,
+    `${t} .contact a{color:${spec.cssAccent};text-decoration:none;white-space:nowrap}`,
+    `${t} h2{font-family:${headingFont};font-size:${pt(bodySize + (spec.plainHeadings || rtl ? 2 : 0.8))};font-weight:700;${headingCase}color:${spec.cssAccent};border-bottom:${spec.cssRuleStyle};margin:${gap(14)} 0 ${gap(6)};padding-bottom:2px;break-after:avoid}`,
+    `${t} .role-date{color:#1f2937;white-space:nowrap;font-variant-numeric:tabular-nums;unicode-bidi:isolate}`,
+    `${t} .gap{color:#475569;margin:${gap(10)} 0 0}`, `${t} h2+.gap{margin-top:0}`,
+    `${t} .jobline{margin:${gap(3)} 0 0;break-inside:avoid}`, `${t} :not(.jobline)+.jobline{margin-top:${gap(10)}}`,
     `${t} bdi{unicode-bidi:isolate}`,
-    `${t} h3{font-size:${pt(bodySize + 0.4)};font-weight:700;margin:${gap(8)} 0 0;break-after:avoid}`,
+    `${t} h3{font-size:${pt(bodySize + 0.6)};line-height:1.3;font-weight:700;color:#0f172a;margin:${gap(11)} 0 0;break-after:avoid}`, `${t} h2+h3{margin-top:0}`,
     `${t} p{margin:0 0 ${gap(4)}}`,
-    `${t} .meta{font-size:${pt(9.4)};color:#475569;font-style:${rtl ? 'normal' : 'italic'};margin:0 0 ${gap(2)};break-after:avoid}`,
+    `${t} .meta{font-size:${pt(9.4)};color:#475569;margin:0 0 ${gap(3)};break-after:avoid}`,
+    `${t} .meta .lead{color:${spec.cssAccent};font-weight:600}`,
     `${t} .skill-row{margin:0 0 ${gap(3)};break-inside:avoid}`,
     `${t} .skill-row strong{color:${spec.cssAccent}}`,
     `${t} ul{margin:${gap(2)} 0 ${gap(6)};padding-inline-start:17px}`,
@@ -1587,7 +1697,7 @@ function buildTemplateCss(spec, pageSize, rtl, fit, name = '') {
     `${t} li:first-child:not(:last-child){break-after:avoid}`,
     `${t} li:last-child:not(:first-child){break-before:avoid}`,
     `${t} .intro{margin:0 0 ${gap(2)};break-inside:avoid;break-after:avoid}`,
-    `[dir="rtl"]{letter-spacing:0}`,
+    `[dir="rtl"]{letter-spacing:0}`, '.nb{white-space:nowrap}',
     longCareerCss,
     summaryCss
   ].filter(Boolean).join('');
@@ -1598,29 +1708,29 @@ const HTML_TAGS = { name: 'h1', heading: 'h2', job: 'h3', bullet: 'li' };
 /** Renders cvBlocks() as semantic single-column HTML (linear DOM order, flex date rows, grouped skills). */
 function blocksToHtml(blocks, options = {}) {
   const rtl = isRtl(options);
-  const escText = txt => (rtl ? wrapBdiLtrHtml(txt) : escapeHtml(txt));
+  // "88–95" stays on one line.
+  const escText = txt => (rtl ? wrapBdiLtrHtml(txt) : escapeHtml(txt).replace(/\d{1,9}–\d{1,9}/g, '<span class="nb">$&</span>'));
   const out = [];
   let inList = false;
   for (const block of blocks) {
     const { kind, text } = block;
     if ((kind === 'bullet') !== inList) { out.push(inList ? '</ul>' : '<ul>'); inList = !inList; }
-    if (kind === 'job' && block.roleTitle && block.dateRange) {
-      out.push(`<div class="role-row"><h3 class="role-title">${escText(block.roleTitle)}</h3><span class="role-date">${escText(block.dateRange)}</span></div>`);
-      continue;
-    }
-    if (kind === 'gap') {
-      const [label, dates] = text.split('\t');
-      out.push(`<div class="role-row gap-row"><span class="role-title">${escText(label)}</span><span class="role-date">${escText(dates || '')}</span></div>`);
+    if (kind === 'contact') {
+      const plain = part => (rtl && !HAS_ARABIC_RE.test(part) ? `<bdi dir="ltr">${escapeHtml(part)}</bdi>` : escText(part));
+      const parts = text.split(' | ').map(part => (contactLink(part) ? `<a href="${escapeHtml(contactLink(part))}">${plain(showLink(part))}</a>` : plain(part)));
+      out.push(`<p class="contact">${parts.join(' | ')}</p>`);
       continue;
     }
     if (kind === 'skillGroup' && block.category && Array.isArray(block.items)) {
-      out.push(`<p class="skill-row"><strong>${escText(block.category)}:</strong> ${escText(block.items.join(rtl ? '، ' : ', '))}</p>`);
+      out.push(`<p class="skill-row"><strong>${escText(block.label || `${block.category}:`)}</strong> ${escText(block.items.join(rtl ? '، ' : ', '))}</p>`);
       continue;
     }
-    const cut = block.lead ? block.lead.length + (kind === 'bullet' ? 1 : 0) : 0;
-    const content = cut ? `<strong class="lead">${escText(text.slice(0, cut))}</strong>${escText(text.slice(cut))}` : escText(text);
+    const cut = block.lead ? labelEnd(block) : 0;
+    const body = block.dates && text.endsWith(block.dates) ? text.slice(0, -block.dates.length) : text;
+    const content = cut ? `<strong class="lead">${escText(body.slice(0, cut))}</strong>${escText(body.slice(cut))}` : escText(body);
     const tag = HTML_TAGS[kind];
-    out.push(tag ? `<${tag}>${content}</${tag}>` : `<p class="${kind}">${content}</p>`);
+    const dates = body === text ? '' : `<span class="role-date">${escText(block.dates)}</span>`;
+    out.push(tag ? `<${tag}>${content}</${tag}>` : `<p class="${kind}">${content}${dates}</p>`);
   }
   if (inList) out.push('</ul>');
   return out.join('\n');
@@ -1637,7 +1747,7 @@ function renderCvHtml(cvData, options = {}) {
   const rtl = isRtl(options) || (resolved.kind === 'builtin' && resolved.spec.direction === 'rtl');
   const model = buildCvModel(cvData, { rtl, language: options.language || options.lang, allowAsk: options.allowAsk });
   const spec = resolved.kind === 'builtin' ? resolved.spec : CV_TEMPLATES[rtl ? 'arabic-rtl' : 'executive-modern'];
-  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit, model.name);
+  const css = buildTemplateCss(spec, options.pageSize || spec.defaultPageSize, rtl, options.fit, spec.longCareer || options.pageNumbers ? model.name : '');
   return [
     '<!DOCTYPE html>', `<html lang="${model.language}" dir="${rtl ? 'rtl' : 'ltr'}">`, '<head><meta charset="utf-8">',
     `<title>${escapeHtml(options.title || model.name || 'Curriculum Vitae')}</title>`, `<style>${css}</style></head><body class="tpl-${spec.id}">`,
@@ -2861,10 +2971,13 @@ function exportDocumentsWithCache(options = {}) {
     }
 
     const docTemplateArg = resolvedTpl.kind === 'raw' ? resolvedTpl.html : effectiveTemplate;
+    // Left to itself, the export takes order and paper from the career too.
+    const auto = resolvedTpl.recommendation;
+    const source = auto && !dossier.order ? { ...dossier, order: auto.order, headings: auto.headings } : dossier;
     const docOpts = {
       template: docTemplateArg,
       ...(language ? { language } : {}),
-      ...(pageSize ? { pageSize } : {}),
+      ...(pageSize || auto ? { pageSize: pageSize || auto.pageSize } : {}),
       quiet
     };
 
@@ -2872,15 +2985,15 @@ function exportDocumentsWithCache(options = {}) {
     for (const fmt of reqFormats) {
       let buf;
       if (fmt === 'docx') {
-        buf = DocGenerator.generateCvDocx(dossier, docOpts);
+        buf = DocGenerator.generateCvDocx(source, docOpts);
       } else if (fmt === 'pdf') {
-        buf = DocGenerator.generateCvPdf(dossier, docOpts);
+        buf = DocGenerator.generateCvPdf(source, docOpts);
       } else if (fmt === 'html') {
-        buf = Buffer.from(DocGenerator.generateCvHtml(dossier, docOpts), 'utf8');
+        buf = Buffer.from(DocGenerator.generateCvHtml(source, docOpts), 'utf8');
       } else if (fmt === 'tex') {
         buf = Buffer.from(DocGenerator.renderLatexCv(dossier, docOpts), 'utf8');
       } else {
-        buf = Buffer.from(DocGenerator.generatePlainTextAts(dossier, docOpts), 'utf8');
+        buf = Buffer.from(DocGenerator.generatePlainTextAts(source, docOpts), 'utf8');
       }
       const targetPath = writeImmutableExclusive(path.join(outDir, `${safeBaseName}.${fmt}`), buf);
       artifacts[fmt] = {

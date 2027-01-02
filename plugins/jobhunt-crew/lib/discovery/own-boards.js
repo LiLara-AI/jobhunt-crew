@@ -30,7 +30,13 @@ const SYSTEMS = [
   [/^([a-z0-9-]+(?:\.(?:na|eu))?)\.teamtailor\.com$/, 'teamtailor'],
   [/^([a-z0-9-]+)\.jobs\.personio\.(?:de|com)$/, 'personio'],
   [/^([a-z0-9-]+)\.bamboohr\.com$/, 'bamboohr'],
-  [/^([a-z0-9-]+)\.pinpointhq\.com$/, 'pinpoint']
+  [/^([a-z0-9-]+)\.pinpointhq\.com$/, 'pinpoint'],
+  [/^([a-z0-9-]+)\.breezy\.hr$/, 'breezy'],
+  [/^([a-z0-9-]+)\.applytojob\.com$/, 'jazzhr'],
+  [/^([a-z0-9-]+)\.hire\.trakstar\.com$/, 'trakstar'],
+  [/^(?:www\.)?recruiterflow\.com$/, 'recruiterflow', p => (p[1] === 'jobs' ? p[0] : '')],
+  [/^(?:jobs|careers)\.smartrecruiters\.com$/, 'smartrecruiters', p => p[0]],
+  [/^([a-z0-9-]+\.eightfold\.ai)$/, 'eightfold']
 ];
 
 /** @returns {{ats: string, slug: string}|null} */
@@ -51,6 +57,10 @@ function boardFromUrl(link) {
     const site = parts.find(p => !/^[a-z]{2}(?:-[a-z]{2})?$/i.test(p));
     return site && site !== 'wday' ? { ats: 'workday', slug: `${workday[1]}.${workday[2]}/${site}` } : null;
   }
+  if (/^[a-z0-9-]+\.zohorecruit\.(?:com|in|eu|sa|com\.au)$/.test(host) && parts[0] === 'jobs' && parts[1]) return { ats: 'zoho', slug: `${host}/${parts[1]}` };
+  if (/^[a-z0-9-]+\.taleo\.net$/.test(host) && parts[0] === 'careersection' && parts[1] && parts[1] !== 'rest') return { ats: 'taleo', slug: `${host}/${parts[1]}` };
+  const advert = parts.findIndex(p => /^(?:Job|Folder|Project|Pipeline)Detail$/.test(p));
+  if (advert > 0) return { ats: 'avature', slug: [host, ...parts.slice(0, advert)].join('/') };
   const at = parts.indexOf('sites');
   if (/^[a-z0-9.-]+\.oraclecloud\.com$/.test(host) && at > 0 && parts[at + 1]) return { ats: 'oracle', slug: `${host}/${parts[at + 1]}` };
   return null;

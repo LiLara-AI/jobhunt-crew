@@ -14,7 +14,10 @@ description: "Looks at the user's present CV against the jobs they want, says wh
 3. **Find the holes.** For each main need of the job: is there proof, is it there but
    thin, or is there none? Thin proof is where questions pay off.
 4. **Ask** the user one short message with at most five concrete questions:
-   - "How many … a day/week/month?" "What was it before?" "Who used it?"
+   - First job: "Which project are you proud of, who was it for, and what came of it?" "Which grade or comment did it get?"
+   - Specialist: "How many … a day/week/month?" "What was it before?" "Who used it?"
+   - Manager: "How many people and sites?" "What was it like when you took over, and when you left?"
+   - Senior leader: "Which revenue or budget, in which countries?" "Which decision of yours changed the most?"
    - "The posting asks for X. Have you used it, even a little?"
    Offer ranges, and accept "I don't know". Do not suggest an answer they might
    simply agree to.
