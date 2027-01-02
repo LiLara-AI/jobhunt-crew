@@ -51,7 +51,7 @@ const EN_CV = {
   education: ['M.Sc. Computer Science, Example University, 2012']
 };
 
-test('P3-2/P3-3: Upgraded DOCX emits numbering.xml, hyperlinks, LTR+RTL tab stops; HTML embeds OFL fonts & fixes cv-modern.html escaping', async () => {
+test('P3-2/P3-3: Upgraded DOCX emits numbering.xml, hyperlinks, dates beside the employer; HTML embeds OFL fonts & fixes cv-modern.html escaping', async () => {
   const docxBuf = DocGenerator.generateCvDocx(EN_CV, { template: 'executive-modern' });
   const zipStr = docxBuf.toString('latin1');
   assert.ok(zipStr.includes('word/numbering.xml'), 'DOCX must include word/numbering.xml');
@@ -59,7 +59,7 @@ test('P3-2/P3-3: Upgraded DOCX emits numbering.xml, hyperlinks, LTR+RTL tab stop
   assert.equal(rt.extraction, 'ooxml');
   assert.equal(rt.allCriticalRecalled, true, `DOCX round-trip missing: ${JSON.stringify(rt.fields)}`);
 
-  // Check raw XML contains hyperlinks, w:numPr, and right tab stop
+  // Check raw XML contains hyperlinks and w:numPr, and no tab that would set the dates apart as a column
   const zlib = require('zlib');
   let off = 0;
   let docXml = '';
@@ -77,14 +77,14 @@ test('P3-2/P3-3: Upgraded DOCX emits numbering.xml, hyperlinks, LTR+RTL tab stop
     off = off + 30 + nameLen + extraLen + compSize;
   }
   assert.match(docXml, /<w:numPr>/);
-  assert.match(docXml, /<w:tab w:val="right"/);
+  assert.doesNotMatch(docXml, /<w:tab\b/);
   assert.match(docXml, /<w:hyperlink r:id="/);
   assert.match(relsXml, /relationships\/hyperlink/);
 
   // Bundled OFL fonts exist & HTML embeds local @font-face (zero external CDNs)
   const htmlEn = DocGenerator.generateCvHtml(EN_CV, { template: 'executive-modern' });
   assert.match(htmlEn, /Inter-Regular\.woff2/);
-  assert.match(htmlEn, /class="role-row"/);
+  assert.match(htmlEn, /class="role-date"/);
   assert.match(htmlEn, /class="skill-row"/);
   assert.doesNotMatch(htmlEn, /fonts\.googleapis\.com/);
 
