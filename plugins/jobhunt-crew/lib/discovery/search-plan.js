@@ -14,7 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { fold, readPacked, countryName, countryCode, languagesOf, cityNames, resolvePlace, nutsForCity, neighboursOf, REGIONS } = require('./places');
 const { searchLink } = require('./board-pages');
-const { widenTitles, searchTerms, levelOf } = require('./titles');
+const { widenTitles, searchTerms, mainTitles, boardTitles, localTitles, levelOf } = require('./titles');
 const { SEARCHES } = require('./sources');
 
 const list = v => (Array.isArray(v) ? v : v ? [v] : []).map(x => String(x == null ? '' : x).trim()).filter(Boolean);
@@ -169,7 +169,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
 
   const local = widened.terms.filter(t => t.lang && t.lang !== 'en' && languages.includes(t.lang));
   const spots = places.cities.length > 0 ? places.cities : places.countries.map(c => ({ name: '', country: c }));
-  const main = titles.slice(0, 3);
+  const main = mainTitles(titles, 4);
   // Where the single adverts of a board live, for a search engine.
   const siteOf = (s, country) => s.adverts || fillUrl(s.url, { title: main[0], city: '', country }).replace(/^https?:\/\/(?:www\.)?/, '').split('/')[0];
   const assisted = sources.filter(s => s.mode !== 'api').map(s => {
@@ -180,7 +180,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
     const host = siteOf(s, country);
     return {
       id: s.id, name: s.name, mode: s.mode, country: s.countries.includes('*') ? '' : country,
-      open: main.flatMap(title => (mine.length > 0 ? mine : [spot]).map(x => searchLink(s.id, { title, city: x.name, country: x.country }) || fillUrl(s.url, { title, city: x.name, country: x.country }))).filter((u, i, all) => all.indexOf(u) === i),
+      open: boardTitles(titles, 6).flatMap(title => (mine.length > 0 ? mine : [spot]).map(x => searchLink(s.id, { title, city: x.name, country: x.country }) || fillUrl(s.url, { title, city: x.name, country: x.country }))).filter((u, i, all) => all.indexOf(u) === i),
       search: [...main, ...(own ? [own.text] : [])].map(t => `site:${host} "${t}" ${spot.name || countryName(country)}`),
       ...(s.why ? { why: s.why } : {})
     };
@@ -192,7 +192,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
   // "operations director" beside "operations manager"; a longer title that contains the wanted one is found anyway.
   const named = title => phrase([title, ...latin.filter(t => !fold(t).includes(fold(title)) && !main.includes(t) && fold(t).split(' ').some(w => w.length > 4 && fold(title).includes(w))).slice(0, 2)]);
   // With several titles one search asks for all of them.
-  const wanted = main.length > 1 ? phrase(main) : named(main[0]);
+  const wanted = main.length > 1 ? phrase(mainTitles(titles, 6)) : named(main[0]);
   const onSites = list => `(${list.map(h => `site:${h}`).join(' OR ')})`;
   const closedIn = country => [...new Set(sources.filter(s => s.mode === 'browser' && !s.fields && (s.countries.includes('*') || s.countries.includes(country))).sort((x, y) => rank(x, [country]) - rank(y, [country])).map(s => siteOf(s, country)))];
   const here = spots.slice(0, 4).map(spot => ({ ...spot, place: spot.name || countryName(spot.country), closed: closedIn(spot.country) }));
@@ -201,7 +201,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
     let name = spot.place;
     if (!spot.name) name = countryName(spot.country, lang);
     else if (lang === 'ar') name = ARABIC_CITY[spot.name] || cityNames(spot.name, spot.country).find(n => /^[\u0621-\u064a ]+$/.test(n)) || spot.place;
-    const words = local.filter(x => x.lang === lang).slice(0, 3).map(t => t.text);
+    const words = localTitles(widened, lang, 5);
     return words.length > 0 ? [make(words, name, lang, spot)] : [];
   }));
   const general = [
@@ -231,7 +231,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
   ].filter(e => !covered.has(fold(e.company)));
 
   const plan = {
-    titles, also: list(also), terms, languages, fields, level: prefs.level ? levelOf(prefs.level) : null,
+    titles, also: list(also), terms, local: Object.fromEntries(languages.filter(l => l !== 'en').map(l => [l, localTitles(widened, l, 5)])), languages, fields, level: prefs.level ? levelOf(prefs.level) : null,
     countries: places.countries.map(code => ({ code, name: countryName(code) })), cities: places.cities, remote: places.remote, remoteOnly: places.remoteOnly,
     notUnderstood: { places: places.unknown, titles: widened.unknown },
     refuses: list(prefs.refuses), excludedCompanies: list(prefs.excludedCompanies),

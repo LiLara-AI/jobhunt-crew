@@ -30,8 +30,11 @@ There are no commands to learn. Send your CV, paste a link, or say what you need
 
 ## Where it looks
 
-- **Employers themselves, over 60,000 of them.** It reads the job pages of companies, hospitals, schools and recruitment agencies, and asks large groups for your country only. In Saudi Arabia that is more than 600 employers and about 100 agencies.
+- **Employers themselves, about 80,000 of them.** It reads the job pages of companies, hospitals, schools and recruitment agencies, and asks large groups for your country only. In Saudi Arabia that is more than 900 employers and agencies.
 - **Public job services** in Europe, North America and Asia, and the large remote-work boards.
+- **The big job boards**, in a browser your AI app can drive: Google jobs, Bayt, GulfTalent, Naukrigulf, Tanqeeb and others open without an account. LinkedIn and Indeed need your own signed-in browser, and that is your choice: LinkedIn's rules do not allow automated reading.
+- **Job alert mails** from LinkedIn, Bayt, Indeed and ten others, if you let it read them. It tells you which alerts to switch on.
+- **What you already have:** a key for a job data service, or the results of any scraping tool, as a file.
 - **The web**, through your AI app, for local boards and small employers.
 - **Every job you show it teaches it.** The employer behind the link joins your own list, and the next search reads all its openings.
 
