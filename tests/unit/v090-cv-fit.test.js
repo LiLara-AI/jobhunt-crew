@@ -409,3 +409,9 @@ test('a PDF is read whatever byte its packed text ends with, and each font by it
   };
   for (let pad = 0; pad < 700; pad++) assert.match(DocGenerator.inspectAtsTextLayer(build(pad)).text, /Hi\s+No/, `pad ${pad}`);
 });
+
+test('an Arabic page keeps its letters apart for the programs that read it', () => {
+  const html = DocGenerator.generateCvHtml({ language: 'ar', candidate: { name: 'ريم مثال' }, experience: [{ employer: 'مستشفى المثال', title: 'أخصائية تمريض', startDate: '2021-01', isCurrent: true, bullets: ['رعاية المرضى.'] }] }, { language: 'ar' });
+  // With kerning, "ر" and "ي" overlap, and readers tear "ريم" into "يم ر".
+  assert.match(html, /\[dir="rtl"\]\{[^}]*font-kerning:none/);
+});
