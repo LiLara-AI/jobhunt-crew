@@ -560,6 +560,8 @@ async function main() {
 }
 
 if (require.main === module) {
+  // A long answer written into a pipe is cut off when the process ends before the pipe is empty (macOS).
+  for (const out of [process.stdout, process.stderr]) if (out._handle && typeof out._handle.setBlocking === 'function') out._handle.setBlocking(true);
   main();
 }
 
