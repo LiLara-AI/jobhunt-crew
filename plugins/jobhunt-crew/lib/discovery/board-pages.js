@@ -418,6 +418,8 @@ let had=new Set();try{had=new Set((sessionStorage.crewSeen||'').split(' '))}catc
 const all=page.cards.length;page.cards=page.cards.filter(c=>!had.has(c[0])&&had.add(c[0]));page.known=all-page.cards.length;
 ${want ? `const want=new RegExp(${JSON.stringify(want)},'i');const plain=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/ø/g,'o').replace(/ł/g,'l').replace(/đ/g,'d').replace(/æ/g,'ae').normalize('NFD').replace(/[\\u0300-\\u036f\\u064b-\\u0655]/g,'');page.others=[];page.cards=page.cards.filter(c=>{const t=c[3]||(c[4].length<3&&c[5]||c[4]);return want.test(plain(t))||!page.others.push(t.slice(0,60))});
 ` : ''}try{sessionStorage.crewSeen=[...had].join(' ')}catch{}
+${BOARDS[id] ? `page.board=${JSON.stringify(id)};const keep=${JSON.stringify(BOARDS[id].keep || [])};page.cards.forEach(c=>{const [p,q]=c[1].split('?');const k=(q||'').split('&').filter(x=>keep.includes(x.split('=')[0]));c[1]=p+(k.length?'?'+k.join('&'):'')});
+` : ''}page.site=location.href.split(/[?#]/)[0];
 const cut=s=>String(s).match(/[\\s\\S]{1,900}/g)||[];
 page.cards=page.cards.map(c=>c.map(x=>String(x).replace(/ ?¦ ?/g,' | ')).join(' ¦ ').slice(0,950));page.ld=page.ld.map(cut);
 for(const k of ['text','panel'])if(page[k])page[k]=cut(page[k]);
@@ -619,7 +621,7 @@ function readDate(line, now = Date.now()) {
   return y > 1990 && y < 2100 ? iso(Date.UTC(y, mo - 1, d)) : null;
 }
 
-const NOISE = /^(?:.|easily apply|easy apply|quick apply|1-click apply|apply(?: now| directly.*)?|new|promoted|sponsored|hot|featured|premium|save|saved|share|report|see more|view job|verified|job ad|📣.*|actively (?:hiring|recruiting|reviewing applicants)|be an early applicant|urgently hiring|hiring multiple candidates|multiple (?:openings|vacancies)|active employer|[\d.]+|[\d,]+ reviews|gehalt anzeigen|schnelle bewerbung|passe ich gut zu dieser stelle\??|التقديم السريع|التقديم السهل|قدم الآن|تقدم الآن|جديدة?|إعلان|صاحب عمل نشط|عدة شواغر|حفظ|شارك هذه الوظيفة|أرسل لي وظائف مثل هذه|linkedin|facebook|twitter|whatsapp|see match report|create (?:a )?job alert.*|\*.*premium members.*|easy apply \*|التفاصيل|سجل الدخول للتقديم)$/iu;
+const NOISE = /^(?:.|viewed|\d+ school alumni works? here|easily apply|easy apply|quick apply|1-click apply|apply(?: now| directly.*)?|new|promoted|sponsored|hot|featured|premium|save|saved|share|report|see more|view job|verified|job ad|📣.*|actively (?:hiring|recruiting|reviewing applicants)|be an early applicant|urgently hiring|hiring multiple candidates|multiple (?:openings|vacancies)|active employer|[\d.]+|[\d,]+ reviews|gehalt anzeigen|schnelle bewerbung|passe ich gut zu dieser stelle\??|التقديم السريع|التقديم السهل|قدم الآن|تقدم الآن|جديدة?|إعلان|صاحب عمل نشط|عدة شواغر|حفظ|شارك هذه الوظيفة|أرسل لي وظائف مثل هذه|linkedin|facebook|twitter|whatsapp|see match report|create (?:a )?job alert.*|\*.*premium members.*|easy apply \*|التفاصيل|سجل الدخول للتقديم)$/iu;
 const KIND = /^(?:full|part)[- ]?time|^(?:contract|temporary|permanent|internship|freelance|entry level|mid career|management|دوام|عقد|تدريب)|years?\b|\byrs\b|سنوات|سنة|خبرة|experience|festanstellung|vollzeit|teilzeit/i;
 const PAY = /(?:\b(?:sar|aed|qar|kwd|bhd|omr|egp|jod|usd|eur|gbp|inr)\b|[$€£₹]|ريال|درهم|جنيه|دينار)\s*\d|\d[\d,.]*\s*k?\s*(?:-|–|to|إلى)\s*[^\d]{0,5}[\d,.]+\s*k?\s*(?:\/|per |a |\b(?:sar|aed|egp|lacs|lakhs)\b|ريال|جنيه|درهم|شهري)|\d\s*\/\s*(?:month|year|شهري)/i;
 const NATIONALS = /\b(?:saudi|emirati|qatari|kuwaiti|bahraini|omani|egyptian|jordanian|gcc|uae|ksa)(?:\s+(?:nationals?|citizens?|candidates|applicants))?\s*only\b|\bsaudis only\b|\bsaudi nationals?\b|\bonly (?:for )?(?:saudis?|nationals|citizens)\b|(?:للسعودي|للإماراتي|للقطري|للكويتي|للمواطني|للمصري)\S*(?:\s+فقط)?|سعودي(?:ين|ة)?\s+فقط/i;
@@ -681,7 +683,7 @@ function rowOf(source, spec, card, { url, now }) {
   // These two boards put the posting day in front of the advert's number: 281226500100.
   if (!postedAt && spec.idDate && id) postedAt = (+id.slice(4, 6) < 80 && readDate(`${id.slice(0, 2)}-${id.slice(2, 4)}-20${id.slice(4, 6)}`, now)) || '';
   if (postedAt > iso(now + DAY)) postedAt = '';
-  const rest = after.filter((l, i) => !used.has(i));
+  const rest = after.filter((l, i) => !used.has(i) && !(spec.twice && readDate(l, now) !== null));
   const salary = rest.find(l => PAY.test(l) && l.length < 90) || '';
   const mode = WORK_MODE.find(([, re]) => [title, location, ...before, ...after].some(l => l.length < 70 && re.test(l)));
   const place = resolvePlace(location);
@@ -851,8 +853,10 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
   const whole = v => (Array.isArray(v) ? v.join('') : v);
   const fromScript = given && !Array.isArray(given) && Array.isArray(given.cards)
     ? { ...given, cards: given.cards.map(c => (typeof c === 'string' ? c.split(/ ?¦ ?/) : c)), ld: list(given.ld).map(whole), text: whole(given.text), panel: whole(given.panel) } : null;
-  const address = /^https?:\/\//i.test(url) ? url : (fromScript && fromScript.url) || '';
-  const id = BOARDS[board] ? board : boardOf(address);
+  // Some browser tools hide an address with a search in it; the board and the page without the search still come through.
+  const address = [url, fromScript && fromScript.url, fromScript && fromScript.site].find(u => /^https?:\/\//i.test(u || '')) || '';
+  const named = board || (fromScript && fromScript.board);
+  const id = BOARDS[named] ? named : boardOf(address);
   const spec = BOARDS[id] || {};
   let hostName = '';
   try { hostName = new URL(address).hostname.toLowerCase(); } catch { /* text alone is fine */ }

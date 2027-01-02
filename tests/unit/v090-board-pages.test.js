@@ -212,6 +212,14 @@ test('LinkedIn signed in, the list whose cards have no link', () => {
     ['General Manager – Pre-Opening | Earth', 'Sample Hotels', 'Riyadh', 'hybrid', '2026-12-19', '4100000022'],
     ['Services Director', 'Sample Rail', 'Riyadh', undefined, '2026-12-19', '4100000023']
   ]);
+  assert.ok(page.rows.every(r => !/ago|Viewed/.test(r.description || '')));
+  // A browser tool that hides addresses with a search in them.
+  const answer = runScript('linkedin', html, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4100000021&keywords=Director');
+  const hidden = read({ json: { ...answer, url: '[BLOCKED]' } });
+  assert.deepEqual([hidden.board, hidden.rows[2].url], ['linkedin', 'https://www.linkedin.com/jobs/view/4100000023']);
+  const bayt = runScript('bayt', baytPage, BAYT);
+  assert.equal(read({ json: { ...bayt, url: '' } }).rows[0].url, 'https://www.bayt.com/en/saudi-arabia/jobs/some-title-5519301');
+  assert.doesNotMatch(bayt.cards.join(), /utm_source/);
 });
 
 test('accessibility trees of three browser tools', () => {

@@ -53,7 +53,7 @@ A signed-in Chrome often passes where a plain one does not.
 3. Write that answer to a file, several pages as one list, and run `crew discover read-page --file pages.json --save --json`
    [action: read_page, `page`, `save: true`]. It reads, merges and saves in one go. Without scripts, give
    `{ "url": ..., "title": ..., "html": ... }` instead, with the accessibility tree as `snapshot` or the copied `text` in
-   place of `html`. Text alone has no links.
+   place of `html`. When the tool hid the page's address in `url`, write the one you opened there. Text alone has no links.
 4. Look at what comes back:
 
 | `kind` | Meaning | Do |
