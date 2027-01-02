@@ -15,7 +15,7 @@ const { stripTagsLinear, decodeHtmlEntities } = require('./ats/public-feeds');
 const { extractJsonLdJobPostings } = require('./portal-discovery');
 const { normalizeJobUrl } = require('../guardrails/dedup');
 const { resolvePlace, countryName, countryCode, cityNames } = require('./places');
-const { mainTitles, boardTitles, wantedWords } = require('./titles');
+const { mainTitles, boardTitles, englishTitle, wantedWords } = require('./titles');
 
 const ARABIC = /[\u0621-\u064a]/;
 const enc = encodeURIComponent;
@@ -236,7 +236,8 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard =
     return here.length > 0 && here.length < 4 ? here.map(c => ({ city: c.name, cc })) : [{ city: '', cc }];
   });
   const asked = list(plan.titles).map(String);
-  const latin = asked.filter(t => !ARABIC.test(t));
+  // The Gulf boards know an Arabic title only in English.
+  const latin = [...new Set(asked.map(t => (ARABIC.test(t) ? englishTitle(t) : t)).filter(Boolean))];
   const arabic = [...asked, ...list(plan.also), ...list(plan.local && plan.local.ar), ...list(plan.terms)].filter(t => ARABIC.test(t));
   // Someone who only gave an Arabic title still needs words for the boards that read English alone.
   const english = (latin.length > 0 ? latin : list(plan.terms).filter(t => !ARABIC.test(t)));

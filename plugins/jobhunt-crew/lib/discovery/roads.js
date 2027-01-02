@@ -76,7 +76,7 @@ async function run(workspace, road, args = {}, plan = null) {
 
   switch (road) {
     case 'boards':
-      return { boards: require('./board-pages').boardLinks(plan, { days: Number(args.days) || 0, pages: Number(args.pages) || 3 }) };
+      return { boards: require('./board-pages').boardLinks(plan, { days: Number(args.days) || 0, pages: Number(args.pages) || 1 }) };
     case 'page_script':
       return { script: require('./board-pages').pageScript(String(args.board || ''), plan) };
     case 'read_page': {

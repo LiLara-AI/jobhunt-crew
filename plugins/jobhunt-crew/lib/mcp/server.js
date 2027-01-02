@@ -84,7 +84,7 @@ function loadSavedStories(workspace, bank) {
 }
 
 const SERVER_NAME = 'jobhunt-crew-mcp';
-const SERVER_VERSION = '0.10.0';
+const SERVER_VERSION = '0.10.1';
 const PROTOCOL_VERSION = '2024-11-05';
 // Versions this server can speak; echo the client's if listed, else fall back.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
@@ -359,7 +359,7 @@ class McpServer {
           searched: { type: 'array', items: { type: 'string' }, description: 'add_jobs: ids of the sources that were gone through' },
           about: { type: 'string', description: 'aside: a word to look for' },
           days: { type: 'integer', description: 'boards: only adverts of the last days' },
-          pages: { type: 'integer', description: 'boards: links for how many pages of each search (3)' },
+          pages: { type: 'integer', description: 'boards: links for how many pages of each search (1)' },
           board: { type: 'string', description: 'page_script: id of the board; empty for an unknown site' },
           page: { type: ['object', 'array', 'string'], description: 'read_page: what the page script handed back, or { url, title, html | snapshot | text }, or a list of these' },
           mails: { type: 'array', items: { type: 'object' }, description: 'read_alerts: mails as { from, subject, date, html, text }' },

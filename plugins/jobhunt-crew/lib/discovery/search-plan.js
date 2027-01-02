@@ -182,7 +182,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
       id: s.id, name: s.name, mode: s.mode, country: s.countries.includes('*') ? '' : country,
       open: boardTitles(titles, 6).flatMap(title => (mine.length > 0 ? mine : [spot]).map(x => searchLink(s.id, { title, city: x.name, country: x.country }) || fillUrl(s.url, { title, city: x.name, country: x.country }))).filter((u, i, all) => all.indexOf(u) === i),
       search: [...main, ...(own ? [own.text] : [])].map(t => `site:${host} "${t}" ${spot.name || countryName(country)}`),
-      ...(s.why ? { why: s.why } : {})
+      ...(s.why ? { why: s.why } : {}), ...(s.read ? { read: s.read } : {})
     };
   });
 

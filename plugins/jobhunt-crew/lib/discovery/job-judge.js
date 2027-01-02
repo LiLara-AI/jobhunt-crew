@@ -16,7 +16,8 @@
 
 const { loadGlobalBoards } = require('./portal-discovery');
 const { resolvePlace, distanceKm } = require('./places');
-const { readTerms } = require('../honest-cv/same-terms');
+const { readTerms, otherNames } = require('../honest-cv/same-terms');
+const { englishTitle } = require('./titles');
 
 // ---------------------------------------------------------------------------
 // Words
@@ -214,7 +215,7 @@ const LANGUAGES = {
 };
 const LANGUAGE_RE = Object.fromEntries(Object.entries(LANGUAGES).map(([n, src]) => [n, words(src)]));
 const LANGUAGE_CONTEXT_RE = /ausdrucksweise|wort (?:und|&) schrift|fluen|native|proficien|speak|spoken|written|verbal|language|bilingual|mother tongue|command of|\b[abc][12]\b|(?:business|professional|working|conversational|basic|good|excellent|strong)(?: level| knowledge)?(?: of| in)? \p{Lu}|knowledge of|kenntnis|fließend|verhandlungssicher|mutterspra|sprach|sprich|niveau|إجادة|اجادة|يجيد|تجيد|لغة|اللغة|بطلاقة|تحدث|التحدث|idioma|hablad|parl|courant|maîtris|nivel|fluente|beheers|vloeiend|a must|required|mandatory|erforderlich|مطلوب/iu;
-const LEVELS = [[6, /native|mother tongue|mutterspra|c2|اللغة الأم/iu], [5, /fluen|c1|verhandlungssicher|fließend|excellent|advanced|بطلاقة|courant|vloeiend|perfect|full professional/iu], [2, /a2|basic|beginner|grundkenntnis|elementary/iu], [1, /a1/iu], [3, /b1|intermediate|conversational|working knowledge|limited/iu], [4, /b2|professional|business|proficien|good|strong|gut|جيد/iu]];
+const LEVELS = [[6, /native|mother tongue|mutterspra|c2|(?:اللغة|لغتي|لغته|لغتها) (?:ال)?أم|لغة أم/iu], [5, /very good|sehr gut|très b(?:on|ien)|muy bueno|جيدة? جد[اًا]|ممتاز|fluen|c1|verhandlungssicher|fließend|excellent|advanced|بطلاقة|courant|vloeiend|perfect|full professional/iu], [2, /a2|basic|beginner|grundkenntnis|elementary/iu], [1, /a1/iu], [3, /b1|intermediate|conversational|working knowledge|limited/iu], [4, /b2|professional|business|proficien|good|strong|gut|جيد/iu]];
 const levelOf = text => { const s = String(text || ''); const hit = LEVELS.find(([, re]) => re.test(s)); return hit ? hit[0] : 4; };
 
 const COMMON_WORDS = {
@@ -404,7 +405,9 @@ function readPerson({ dossier = {}, preferences, skills = [], workAuth } = {}) {
     const key = Object.keys(LANGUAGE_RE).find(k => LANGUAGE_RE[k].test(String(name || '')));
     if (key) languages[key] = Math.max(languages[key] || 0, levelOf(typeof l === 'string' ? l : l.level || l.proficiency));
   }
-  const evidence = [...pastTitles, ...skillNames, ...certificates, ...degrees, ...claims.map(x => [x.text, x.statement, x.summary, ...list(x.tools), ...list(x.tags), ...list(x.keywords)].filter(Boolean).join(' ')), ...list(p.fields)].join(' \n ');
+  const said = [...pastTitles, ...skillNames, ...certificates, ...degrees, ...claims.map(x => [x.text, x.statement, x.summary, ...list(x.tools), ...list(x.tags), ...list(x.keywords)].filter(Boolean).join(' ')), ...list(p.fields)].join(' \n ');
+  const isArabicRecord = /\p{Script=Arabic}/u.test(said);
+  const evidence = isArabicRecord ? [said, ...otherNames(said), ...pastTitles.filter(t => /\p{Script=Arabic}/u.test(t)).map(englishTitle)].join(' \n ') : said;
   const workedIn = new Set([...employers.flatMap(e => [...placesIn(e.location).codes]), ...home]);
   const statedYears = Number(c.yearsExperience ?? c.totalYearsExperience ?? d.yearsExperience);
   return {
