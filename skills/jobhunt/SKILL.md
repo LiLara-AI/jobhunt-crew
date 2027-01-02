@@ -25,7 +25,7 @@ Read the skill you need and follow it in the same turn. Do not announce it.
 | They say or send | You do |
 |---|---|
 | They want work, anything new?, more like this | `find-jobs`, then `judge-job` on the best finds |
-| "Why didn't you show me this one?", a LinkedIn alert email, "look every day" | `find-jobs`, "When the user asks" |
+| "Why didn't you show me this one?", "what about LinkedIn and Bayt?", a job alert email, "look every day" | `find-jobs`, "When the user asks" |
 | A link, a posting, a screenshot of a job | Read it, `judge-job`, then offer the CV |
 | "Should I apply?", "is this one good for me?" | `judge-job` |
 | "Write me a CV / letter for this one" | `honest-cv` |

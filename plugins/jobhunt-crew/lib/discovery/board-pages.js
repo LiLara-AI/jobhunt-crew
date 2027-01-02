@@ -15,6 +15,7 @@ const { stripTagsLinear, decodeHtmlEntities } = require('./ats/public-feeds');
 const { extractJsonLdJobPostings } = require('./portal-discovery');
 const { normalizeJobUrl } = require('../guardrails/dedup');
 const { resolvePlace, countryName, countryCode, cityNames } = require('./places');
+const { mainTitles, boardTitles, wantedWords } = require('./titles');
 
 const ARABIC = /[\u0621-\u064a]/;
 const enc = encodeURIComponent;
@@ -98,6 +99,8 @@ const BOARDS = {
     link: ({ title, city, cc, days }) => `https://www.naukrigulf.com/${slug(title)}-jobs-in-${city ? slug(city) : countrySlug(cc)}${days ? `?freshness=${days}` : ''}`,
     page: (u, n) => { u.pathname += `-${n}`; },
     host: '(^|\\.)naukrigulf\\.com$', job: '^/[^?]*-jid-(\\d{9,})', idDate: true,
+    // Its Arabic side translates the title by machine. The address keeps the employer's own, which other boards carry too.
+    ownTitle: /\/([a-z0-9-]+?)-jobs-in-/,
     text: { at: /^\d+ ?- ?\d+ (?:Years|Yrs|سنوات)/i, back: 2 }
   },
   tanqeeb: {
@@ -216,10 +219,10 @@ function searchLink(id, { title, city = '', country, days = 0 }) {
 /**
  * Ready search links for every board that fits the plan, in the order worth opening.
  * @param {object} plan - from buildPlan(), or { titles, cities, countries } typed in
- * @param {{days?: number, pages?: number, boards?: string[]}} [options] - newer than so many days (default: any age); pages per search
+ * @param {{days?: number, pages?: number, boards?: string[], titlesPerBoard?: number}} [options] - newer than so many days (default: any age); pages per search
  * @returns {{board, name, live, note?, more?, links: {title, place, url, pages: string[]}[]}[]}
  */
-function boardLinks(plan, { days = 0, pages = 3, boards = null } = {}) {
+function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard = 8 } = {}) {
   const countries = [...new Set(list(plan.countries).map(c => countryCode(c.code || c)).filter(Boolean))];
   const cities = list(plan.cities).map(c => {
     if (c.name) return c;
@@ -233,11 +236,13 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null } = {}) {
   });
   const asked = list(plan.titles).map(String);
   const latin = asked.filter(t => !ARABIC.test(t));
-  const arabic = [...asked, ...list(plan.also), ...list(plan.terms)].filter(t => ARABIC.test(t));
+  const arabic = [...asked, ...list(plan.also), ...list(plan.local && plan.local.ar), ...list(plan.terms)].filter(t => ARABIC.test(t));
   // Someone who only gave an Arabic title still needs words for the boards that read English alone.
-  const english = (latin.length > 0 ? latin : list(plan.terms).filter(t => !ARABIC.test(t))).slice(0, 3);
+  const english = (latin.length > 0 ? latin : list(plan.terms).filter(t => !ARABIC.test(t)));
+  const asking = boardTitles(english, titlesPerBoard);
+  const askingArabic = mainTitles(arabic, Math.max(2, Math.ceil(titlesPerBoard / 2)));
   return Object.entries(BOARDS).filter(([id]) => !boards || boards.includes(id)).map(([id, b]) => {
-    const titles = id === 'jadarat' ? [asked[0]] : [...english, ...(b.arabic ? [...new Set(arabic)].slice(0, 2) : [])];
+    const titles = id === 'jadarat' ? [asked[0]] : [...asking, ...(b.arabic ? askingArabic : [])];
     const links = places.flatMap(p => titles.map(title => {
       const url = searchLink(id, { title, city: p.city, country: p.cc, days });
       const next = url && b.page ? Array.from({ length: pages - 1 }, (_, i) => { const u = new URL(url); b.page(u, i + 2); return u.href; }) : [];
@@ -245,6 +250,30 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null } = {}) {
     })).filter((l, i, all) => l.url && all.findIndex(x => x.url === l.url) === i);
     return { board: id, name: b.name, live: b.live, ...(b.note ? { note: b.note } : {}), ...(b.more ? { more: b.more } : {}), links };
   }).filter(b => b.links.length > 0);
+}
+
+/** Was this search read? A board may send the browser to another of its hosts, reorder the query or add to it. */
+function samePage(link, read) {
+  try {
+    const [a, b] = [new URL(link), new URL(read)];
+    const path = u => decodeURIComponent(u.pathname.replace(/\/$/, ''));
+    return path(a) === path(b) && [...a.searchParams].every(([k, v]) => b.searchParams.get(k) === v);
+  } catch { return false; }
+}
+
+/**
+ * The boards that open without an account, with the searches still to be read there.
+ * @param {object} plan
+ * @param {string[]} read - addresses of the pages that were read
+ * @param {number} [titles] - how many searches per board belong to a full round
+ */
+function boardsToRead(plan, read = [], titles = 4) {
+  return boardLinks(plan, { pages: 1, titlesPerBoard: titles }).filter(b => b.live === 'opens' && !b.note).map(b => {
+    // Only the searches in the board's first language: the others are for whoever has time.
+    const wanted = b.links.slice(0, titles);
+    const left = wanted.filter(l => !read.some(r => samePage(l.url, r)));
+    return { id: b.board, name: b.name, searches: wanted.length, left: left.map(l => l.url) };
+  }).filter(b => b.left.length > 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -341,7 +370,7 @@ function collect(doc, o) {
   const rows = self ? [] : [...cards].map(([id, c]) => {
     const { box, lines } = around(c.el, x => { const i = idOf(x); return i && i !== id; }, cards.size === 1);
     const stamp = o.stamp && box.querySelector('[' + o.stamp + ']');
-    return [id, c.el.getAttribute('href') || '', stamp ? stamp.getAttribute(o.stamp) : '', c.title, ...lines.slice(0, 24).map(l => l.slice(0, 240))];
+    return [id, c.el.getAttribute('href') || '', stamp ? stamp.getAttribute(o.stamp) : '', lines[0] === c.title ? '' : c.title, ...lines.slice(0, 16).map(l => l.slice(0, 120))];
   }).filter(r => r.length > 4);
   const ld = Array.from(doc.querySelectorAll('script')).filter(s => /ld\+json/.test(s.getAttribute('type') || '') && /"JobPosting"/.test(s.textContent)).map(s => s.textContent);
   const dialog = o.panel && Array.from(doc.querySelectorAll('[role]')).filter(d => d.getAttribute('role') === 'dialog').map(linesOf).find(l => l.join('').length > 300);
@@ -358,12 +387,23 @@ const scriptOptions = id => {
   return { host, job, attr, attrId, stamp, panel, max: host && !job && !attr ? 12000 : undefined };
 };
 
-/** Text of the script to run in the page of that board ('' or an unknown name: any other site). */
-function pageScript(id) {
+/**
+ * Text of the script to run in the page of that board ('' or an unknown name: any other site).
+ * It leaves two notes in the tab, gone when the tab closes: itself, so that the next page needs only
+ * eval(sessionStorage.crewRead), and the adverts already handed over, so that each comes once.
+ */
+function pageScript(id, plan = null) {
+  const want = plan ? wantedWords(plan) : '';
   const o = JSON.stringify(scriptOptions(id)).slice(1, -1);
   // A board it knows needs no guessing.
   const source = (BOARDS[id] ? collect.toString().replace(/\/\* unknown site \*\/[\s\S]*?\/\* end \*\/\n/, '') : collect.toString()).replace(/^\s*\/\/.*\n/gm, '').replace(/\n\s+/g, '\n');
-  return `JSON.stringify((${source})(document,{${BOARDS[id] ? o : 'host:"^"+location.hostname.replace(/\\./g,"\\\\.")+"$"'},url:location.href,title:document.title}))`;
+  return `(()=>{const go=()=>{const page=(${source})(document,{${BOARDS[id] ? o : 'host:"^"+location.hostname.replace(/\\./g,"\\\\.")+"$"'},url:location.href,title:document.title});
+let had=new Set();try{had=new Set((sessionStorage.crewSeen||'').split(' '))}catch{}
+const all=page.cards.length;page.cards=page.cards.filter(c=>!had.has(c[0])&&had.add(c[0]));page.known=all-page.cards.length;
+${want ? `const want=new RegExp(${JSON.stringify(want)},'i');page.others=[];page.cards=page.cards.filter(c=>{const t=c[3]||(c[4].length<3&&c[5]||c[4]);return want.test(t)||!page.others.push(t.slice(0,60))});
+` : ''}try{sessionStorage.crewSeen=[...had].join(' ')}catch{}
+return JSON.stringify(page)};
+try{sessionStorage.crewRead='('+go+')()'}catch{}return go()})()`;
 }
 
 // ---------------------------------------------------------------------------
@@ -586,16 +626,22 @@ function cleanLink(spec, id, href, pageUrl) {
 }
 
 /** One card, [id, href, stamp, title, ...lines], as a row for importJobs(), or null. */
+// "3 - 5 YearsRiyadh"
+const GLUED = /^(\d+ ?[-–] ?\d+ (?:Years|Yrs|سنوات))(?=\p{L})/gmu;
+
 function rowOf(source, spec, card, { url, now }) {
   const [id, href, stamp, shown, ...given] = card;
   // "3 days ago by Example Ltd" is a date and an employer.
-  const lines = given.flatMap(l => { const m = /^([^()]{3,25}?) (?:by|von|par) (.{2,80})$/.exec(l); return m && readDate(m[1], now) !== null ? [m[1], m[2]] : [l]; });
+  const lines = given.flatMap(l => l.replace(GLUED, '$1\n').split('\n')).flatMap(l => { const m = /^([^()]{3,25}?) (?:by|von|par) (.{2,80})$/.exec(l); return m && readDate(m[1], now) !== null ? [m[1], m[2]] : [l]; });
   const first = shown || lines.find(l => !NOISE.test(l)) || '';
   const start = Math.max(0, lines.findIndex(l => l === first));
   const before = lines.slice(0, start).filter(l => !NOISE.test(l));
   const after = lines.slice(start + 1).filter(l => !NOISE.test(l) && !same(l, first) && !(l.startsWith(first) && l.length < first.length + 25));
-  const title = first.replace(/\s+\((?:نسخة|copy)\)$| with verification$/i, '').trim();
+  let title = first.replace(/\s+\((?:نسخة|copy)\)$| with verification$/i, '').trim();
   if (!title) return null;
+  const own = spec.ownTitle && ARABIC.test(title) && spec.ownTitle.exec(href);
+  const translated = own ? title : '';
+  if (own) title = own[1].split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
   const pick = spec.pick ? spec.pick(after, before) : {};
   const used = new Set(pick.used || []);
   const free = test => { const i = after.findIndex((l, k) => !used.has(k) && test(l, k)); if (i >= 0) used.add(i); return i < 0 ? '' : after[i]; };
@@ -617,7 +663,7 @@ function rowOf(source, spec, card, { url, now }) {
   const salary = rest.find(l => PAY.test(l) && l.length < 90) || '';
   const mode = WORK_MODE.find(([, re]) => [title, location, ...before, ...after].some(l => l.length < 70 && re.test(l)));
   const place = resolvePlace(location);
-  const description = [...rest, ...(pick.via ? [`Seen through ${spec.name}, advert on ${pick.via}`] : [])].join('\n');
+  const description = [...(translated ? [translated] : []), ...rest, ...(pick.via ? [`Seen through ${spec.name}, advert on ${pick.via}`] : [])].join('\n');
   const row = {
     title, company: String(company || '').replace(/\s+-$/, '').trim(), location: location.replace(/\s*\((?:on-?site|hybrid|remote)\)$/i, ''),
     country: spec.country || (place.countries.length === 1 ? place.countries[0] : ''),
@@ -794,7 +840,7 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
   if (!page && snapshot) page = collect(parseSnapshot(snapshot), { ...options, title: '' });
   page = { h1: '', self: '', head: [], cards: [], ld: [], ...page, title: (page && page.title) || title };
   // "3 - 5 YearsRiyadh": plain text glues what stood side by side.
-  const lines = String(text || page.text || '').replace(/^(\d+ ?[-–] ?\d+ (?:Years|Yrs|سنوات))(?=\p{L})/gmu, '$1\n').split(/\n|\t|\s·\s/).map(l => l.replace(/[\s\u200e\u200f]+/g, ' ').trim()).filter(Boolean);
+  const lines = String(text || page.text || '').replace(GLUED, '$1\n').split(/\n|\t|\s·\s/).map(l => l.replace(/[\s\u200e\u200f]+/g, ' ').trim()).filter(Boolean);
   if (text && !page.text) page.text = text;
   if (!page.self && options.job && address) page.self = (new RegExp(options.job, 'i').exec(address.replace(/^https?:\/\/[^/]+/i, '')) || [])[1] || '';
 
@@ -803,7 +849,9 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
 
   const head = [String(page.title), ...list(page.head), ...lines.slice(0, 120)];
   const total = totalOf(head);
-  const answer = (kind, rows, note = '') => ({ board: source, kind, searched: kind === 'list' || kind === 'empty', total: kind === 'list' ? total : kind === 'empty' ? 0 : null, shown: rows.length, rows, note });
+  const others = list(page.others).length;
+  const before = (Number(page.known) || 0) + others; // cards handed over by an earlier page of the tab, and those of other work
+  const answer = (kind, rows, note = '') => ({ board: source, kind, searched: kind === 'list' || kind === 'empty', total: kind === 'list' ? total : kind === 'empty' ? 0 : null, shown: rows.length + before, ...(before > others ? { known: before - others } : {}), ...(others > 0 ? { otherWork: others } : {}), rows, note });
 
   if (page.panel && spec.panel) { const row = panelOf(page.panel, ctx); if (row) return answer('advert', [row]); }
   if (spec.panel && text && /^(?:job description|الوصف الوظيفي|نبذة عن الوظيفة)$/im.test(text)) { const row = panelOf(text, ctx); if (row) return answer('advert', [row]); }
@@ -817,6 +865,7 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
     const sound = listed.filter(r => r.location || r.postedAt);
     listed = sound.length >= listed.length / 2 ? sound : [];
   }
+  if (listed.length === 0 && before > 0) return answer('list', []);
   if (listed.length === 0) {
     if (/\/sorry\/|__cf_chl|\/cdn-cgi\//.test(address) || (CHECK.test(words) && words.length < 4000)) return answer('check', [], 'The site asks whether a person is there. Stop, and let the user open it.');
     if (LOGIN_URL.test(address) || (LOGIN.test(words) && words.length < 3000)) return answer('login', [], 'The site wants the user to sign in. Stop, and let the user do it.');
@@ -842,4 +891,4 @@ function readBoardPage({ url = '', json = null, html = '', snapshot = '', text =
   return answer('unread', [], text && !html && !snapshot && !fromScript ? 'Plain text does not show where one job ends here. Run the page script, or pass the HTML.' : 'Nothing on this page looks like a list of jobs. Wait until it has loaded and read it once more.');
 }
 
-module.exports = { BOARDS, boardLinks, searchLink, boardOf, pageScript, readBoardPage, readDate, parseHtml };
+module.exports = { BOARDS, boardLinks, boardsToRead, searchLink, boardOf, pageScript, readBoardPage, readDate, parseHtml };
