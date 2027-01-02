@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { fold, readPacked, countryName, countryCode, languagesOf, cityNames, resolvePlace, nutsForCity, neighboursOf, REGIONS } = require('./places');
+const { searchLink } = require('./board-pages');
 const { widenTitles, searchTerms, levelOf } = require('./titles');
 const { SEARCHES } = require('./sources');
 
@@ -73,21 +74,21 @@ function readPlaces({ countries, cities, workModes }) {
 }
 
 // shortcut: about a minute of extra reading per system, raise it if remote seekers still miss employers.
-const NEIGHBOURS_PER_SYSTEM = { lever: 60, personio: 60, workable: 60, workday: 0, oracle: 0, manatal: 0, successfactors: 0 };
+const NEIGHBOURS_PER_SYSTEM = { lever: 60, personio: 60, workable: 60, workday: 0, oracle: 0, manatal: 0, successfactors: 0, zoho: 0, smartrecruiters: 0, phenom: 0, taleo: 0, avature: 0, eightfold: 0, recruiterflow: 0 };
 
 // What one search can read in a few minutes, best employers first: [hiring here in this field, all others].
 // shortcut: in the very large markets (US, UK) this leaves boards out, and the coverage report says how many.
-const MOST_PER_SYSTEM = { workday: [200, 40], oracle: [150, 40], manatal: [60, 15], successfactors: [150, 0] };
+const MOST_PER_SYSTEM = { workday: [200, 40], oracle: [150, 40], manatal: [60, 15], successfactors: [150, 0], zoho: [200, 30], smartrecruiters: [200, 30], phenom: [60, 5], taleo: [60, 5], avature: [40, 5], eightfold: [60, 5], breezy: [200, 60], jazzhr: [200, 60], recruiterflow: [60, 10], trakstar: [100, 20] };
 const MOST = [600, 300];
 
 let boardDirectory = null;
 /** Employer boards that had openings in these countries, best match for the field first. */
 function employersFor({ countries, remote, fields }) {
-  if (!boardDirectory) boardDirectory = readPacked('employer-boards.json.gz');
+  if (!boardDirectory) boardDirectory = { ...readPacked('employer-boards.json.gz').boards, ...readPacked('more-boards.json.gz').boards };
   const counts = s => Object.fromEntries(String(s).split(' ').filter(Boolean).map(x => x.split(':')).map(([k, n]) => [k, Number(n)]));
   const picked = [];
   const neighbours = remote ? neighboursOf(countries) : new Set();
-  for (const [ats, rows] of Object.entries(boardDirectory.boards)) {
+  for (const [ats, rows] of Object.entries(boardDirectory)) {
     const abroad = [];
     for (const [slug, company, openings, where, what] of rows) {
       const places = counts(where);
@@ -127,6 +128,11 @@ function employersFor({ countries, remote, fields }) {
 const JOB_WORD = { ar: 'وظائف', de: 'Stellenangebote', fr: 'offres d\'emploi', es: 'ofertas de empleo', it: 'offerte di lavoro', nl: 'vacatures', pt: 'vagas de emprego', pl: 'oferty pracy', sv: 'lediga jobb', da: 'ledige job', no: 'ledige stillinger', fi: 'avoimet työpaikat', cs: 'nabídka práce', ro: 'locuri de munca', hu: 'állás', el: 'θέσεις εργασίας' };
 // As adverts spell them; the place list keeps simplified forms for matching.
 const ARABIC_CITY = { Riyadh: 'الرياض', Jeddah: 'جدة', Dammam: 'الدمام', Khobar: 'الخبر', 'Al Khobar': 'الخبر', Mecca: 'مكة', Makkah: 'مكة', Medina: 'المدينة المنورة', Dubai: 'دبي', 'Abu Dhabi': 'أبوظبي', Sharjah: 'الشارقة', Doha: 'الدوحة', 'Kuwait City': 'الكويت', Manama: 'المنامة', Muscat: 'مسقط', Cairo: 'القاهرة', Giza: 'الجيزة', Alexandria: 'الإسكندرية', Amman: 'عمّان', Beirut: 'بيروت', Baghdad: 'بغداد', Casablanca: 'الدار البيضاء', Rabat: 'الرباط', Tunis: 'تونس', Algiers: 'الجزائر' };
+const MOST_SEARCHES = 24; // what an assistant can run before the user loses patience
+function remoteArea(countries) {
+  const wide = ['europe', 'mena', 'latam', 'north america', 'apac', 'africa'].find(r => countries.some(c => REGIONS[r].includes(c)));
+  return wide ? wide.replace(/^./, c => c.toUpperCase()) : 'worldwide';
+}
 const slug = s => fold(s).replace(/ /g, '-');
 
 function fillUrl(template, { title, city, country }) {
@@ -157,59 +163,72 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
   const fits = s => (s.countries.includes('*') || s.countries.some(c => places.countries.includes(c)) ||
       (s.countries.includes('EU') && places.countries.some(c => REGIONS.europe.includes(c)))) &&
     (!s.fields || s.fields.some(f => fields.includes(f))) && (!s.remote || places.remote);
-  const sources = catalogue.sources.filter(fits);
+  // Boards with the most open adverts in the user's countries come first, then the rest as listed.
+  const rank = (s, countries = places.countries) => Math.min(...countries.map(c => (catalogue.order[c] || ['linkedin', 'indeed']).indexOf(s.id)).map(i => (i < 0 ? 999 : i)), 999);
+  const sources = catalogue.sources.filter(fits).sort((a, b) => rank(a) - rank(b));
 
   const local = widened.terms.filter(t => t.lang && t.lang !== 'en' && languages.includes(t.lang));
   const spots = places.cities.length > 0 ? places.cities : places.countries.map(c => ({ name: '', country: c }));
   const main = titles.slice(0, 3);
+  // Where the single adverts of a board live, for a search engine.
+  const siteOf = (s, country) => s.adverts || fillUrl(s.url, { title: main[0], city: '', country }).replace(/^https?:\/\/(?:www\.)?/, '').split('/')[0];
   const assisted = sources.filter(s => s.mode !== 'api').map(s => {
     const country = places.countries.find(c => s.countries.includes(c)) || places.countries[0] || 'US';
     const mine = spots.filter(x => s.countries.includes('*') || s.countries.includes(x.country)).slice(0, 3);
     const spot = mine.find(x => x.country === country) || { name: '', country };
     const own = { ar: 'ar' }[languagesOf(country)[1]] ? null : local.find(t => languagesOf(country).includes(t.lang));
-    const host = fillUrl(s.url, { title: main[0], city: spot.name, country }).replace(/^https?:\/\/(?:www\.)?/, '').split('/')[0];
+    const host = siteOf(s, country);
     return {
       id: s.id, name: s.name, mode: s.mode, country: s.countries.includes('*') ? '' : country,
-      open: main.flatMap(title => (mine.length > 0 ? mine : [spot]).map(x => fillUrl(s.url, { title, city: x.name, country: x.country }))).filter((u, i, all) => all.indexOf(u) === i),
+      open: main.flatMap(title => (mine.length > 0 ? mine : [spot]).map(x => searchLink(s.id, { title, city: x.name, country: x.country }) || fillUrl(s.url, { title, city: x.name, country: x.country }))).filter((u, i, all) => all.indexOf(u) === i),
       search: [...main, ...(own ? [own.text] : [])].map(t => `site:${host} "${t}" ${spot.name || countryName(country)}`),
       ...(s.why ? { why: s.why } : {})
     };
   });
 
-  const general = [];
-  for (const spot of spots.slice(0, 4)) {
-    const place = spot.name || countryName(spot.country);
-    for (const title of main) {
-      general.push(`"${title}" jobs ${place}`);
-      general.push(`"${title}" ${place} (site:jobs.ashbyhq.com OR site:job-boards.greenhouse.io OR site:jobs.lever.co OR site:teamtailor.com OR site:apply.workable.com OR site:careers-page.com)`);
-      general.push(`"${title}" ${place} (site:myworkdayjobs.com OR site:oraclecloud.com OR site:successfactors.eu OR site:successfactors.com OR site:icims.com OR site:taleo.net)`);
-    }
-    for (const lang of languagesOf(spot.country).filter(l => l !== 'en')) {
-      let name = place;
-      if (!spot.name) name = countryName(spot.country, lang);
-      else if (lang === 'ar') name = ARABIC_CITY[spot.name] || cityNames(spot.name, spot.country).find(n => /^[\u0621-\u064a ]+$/.test(n)) || place;
-      for (const t of local.filter(x => x.lang === lang).slice(0, 2)) general.push(`${JOB_WORD[lang] || ''} "${t.text}" ${name}`.trim());
-    }
-  }
-
-  if (places.remote) {
-    const wide = ['europe', 'mena', 'latam', 'north america', 'apac', 'africa'].filter(r => places.countries.some(c => REGIONS[r].includes(c)))[0];
-    for (const title of main) general.push(`"${title}" remote jobs ${wide ? wide.replace(/^./, c => c.toUpperCase()) : 'worldwide'}`);
-  }
+  // Web searches, the most fruitful kind first, so that a long list can be cut at its end.
+  const latin = terms.filter(t => /^[\p{Script=Latin}\s'-]+$/u.test(t));
+  const phrase = words => (words.length > 1 ? `(${words.map(w => `"${w}"`).join(' OR ')})` : `"${words[0]}"`);
+  // "operations director" beside "operations manager"; a longer title that contains the wanted one is found anyway.
+  const named = title => phrase([title, ...latin.filter(t => !fold(t).includes(fold(title)) && !main.includes(t) && fold(t).split(' ').some(w => w.length > 4 && fold(title).includes(w))).slice(0, 2)]);
+  // With several titles one search asks for all of them.
+  const wanted = main.length > 1 ? phrase(main) : named(main[0]);
+  const onSites = list => `(${list.map(h => `site:${h}`).join(' OR ')})`;
+  const closedIn = country => [...new Set(sources.filter(s => s.mode === 'browser' && !s.fields && (s.countries.includes('*') || s.countries.includes(country))).sort((x, y) => rank(x, [country]) - rank(y, [country])).map(s => siteOf(s, country)))];
+  const here = spots.slice(0, 4).map(spot => ({ ...spot, place: spot.name || countryName(spot.country), closed: closedIn(spot.country) }));
+  const each = make => main.flatMap(title => here.map(spot => make(title, spot)));
+  const inLocal = make => here.flatMap(spot => languagesOf(spot.country).filter(l => l !== 'en').flatMap(lang => {
+    let name = spot.place;
+    if (!spot.name) name = countryName(spot.country, lang);
+    else if (lang === 'ar') name = ARABIC_CITY[spot.name] || cityNames(spot.name, spot.country).find(n => /^[\u0621-\u064a ]+$/.test(n)) || spot.place;
+    const words = local.filter(x => x.lang === lang).slice(0, 3).map(t => t.text);
+    return words.length > 0 ? [make(words, name, lang, spot)] : [];
+  }));
+  const general = [
+    ...each((title, { place }) => `"${title}" jobs ${place}`),
+    ...(places.remote ? main.map(title => `"${title}" remote jobs ${remoteArea(places.countries)}`) : []),
+    ...inLocal((words, name, lang) => `${JOB_WORD[lang] || ''} ${phrase(words)} ${name}`.trim()),
+    ...here.map(({ place, closed }) => `${wanted} ${place} ${onSites(closed.slice(0, 4))}`),
+    ...inLocal((words, name, lang, { closed }) => `${phrase(words)} ${name} ${onSites(closed.slice(0, 4))}`),
+    ...here.map(({ place }) => `${wanted} ${place} ${onSites(['zohorecruit.com', 'careers-page.com', 'apply.workable.com', 'jobs.smartrecruiters.com', 'teamtailor.com', 'job-boards.greenhouse.io', 'jobs.lever.co', 'jobs.ashbyhq.com'])}`),
+    ...here.map(({ place }) => `${wanted} ${place} ${onSites(['myworkdayjobs.com', 'oraclecloud.com', 'successfactors.eu', 'successfactors.com', 'icims.com', 'taleo.net', 'avature.net', 'keka.com'])}`),
+    ...here.map(({ place, closed }) => (closed.length > 4 ? `${wanted} ${place} ${onSites(closed.slice(4, 8))}` : ''))
+  ].filter(Boolean);
 
   const everyone = employersFor(ctx);
   const listed = everyone.filter(e => e.ats !== 'successfactors');
   const own = new Set(ownBoards.map(e => `${e.ats}:${e.slug}`));
   const employers = [...ownBoards.map(e => ({ tier: 1, ...e })), ...listed.filter(e => !own.has(`${e.ats}:${e.slug}`))];
-  const checkedSites = catalogue.careerSites.filter(s => s.countries.some(c => places.countries.includes(c)));
+  const readBySystem = new Set(employers.map(e => String(e.slug).split('/')[0]));
+  const checkedSites = catalogue.careerSites.filter(s => s.countries.some(c => places.countries.includes(c)) && !readBySystem.has(s.host));
   const siteHosts = new Set(checkedSites.map(s => s.host));
   const careerSites = [...checkedSites, ...everyone.filter(e => e.ats === 'successfactors' && !siteHosts.has(e.slug)).map(e => ({ host: e.slug, company: e.company, countries: e.hiresIn }))];
-  let byHand = [];
-  if (places.countries.includes('SA')) {
-    const { KsaCountryPack } = require('./ksa-pack');
-    const covered = new Set(careerSites.map(s => s.company.toLowerCase()));
-    byHand = KsaCountryPack.getWatchlist().filter(e => e.provider === 'manual' && !covered.has(e.name.toLowerCase())).map(e => ({ company: e.name, url: e.careersUrl }));
-  }
+  const covered = new Set([...careerSites, ...employers].map(s => fold(s.company || '')));
+  const { KsaCountryPack } = require('./ksa-pack');
+  const byHand = [
+    ...(places.countries.includes('SA') ? KsaCountryPack.getWatchlist().filter(e => e.provider === 'manual').map(e => ({ company: e.name, url: e.careersUrl })) : []),
+    ...catalogue.careerPagesByHand.filter(e => e.countries.some(c => places.countries.includes(c))).map(({ company, url }) => ({ company, url }))
+  ].filter(e => !covered.has(fold(e.company)));
 
   const plan = {
     titles, also: list(also), terms, languages, fields, level: prefs.level ? levelOf(prefs.level) : null,
@@ -219,7 +238,7 @@ function buildPlan(prefs, { also = [], employers: ownBoards = [] } = {}) {
     api: [...sources.filter(s => s.mode === 'api').map(s => ({ id: s.id, name: s.name, searches: SEARCHES[s.id].queries(ctx).length })).filter(s => s.searches > 0),
       { id: 'employers', name: 'Employer job boards', searches: employers.length + careerSites.length }],
     web: assisted.filter(s => s.mode === 'web'), browser: assisted.filter(s => s.mode === 'browser'),
-    generalSearches: [...new Set(general)], careerPagesByHand: byHand
+    generalSearches: [...new Set(general)].slice(0, MOST_SEARCHES), careerPagesByHand: byHand
   };
   plan.key = crypto.createHash('sha256').update(JSON.stringify([plan.titles, plan.also, plan.countries, plan.cities, plan.remote, plan.remoteOnly, plan.level])).digest('hex').slice(0, 12);
   Object.defineProperty(plan, 'internal', { value: { ctx, widened, employers, careerSites, leftOut: everyone.leftOut }, enumerable: false });

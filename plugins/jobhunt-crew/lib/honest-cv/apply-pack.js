@@ -14,12 +14,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DocGenerator } = require('./doc-generator');
+const { chooseFormat, explainFormat } = require('./cv-format');
 const { isConfirmedCandidateField } = require('./verify-claims');
 const { hasConfirmMarker } = require('./dossier');
 const { checkFacts, mustFix, repairDocument, repairText, stripTags } = require('./fact-check');
 const { findWeakSpots } = require('./cv-strength');
 const { normalizeTailoredCvDocument, parseDraftTextToCvDocument, documentFromDossier, stripClaimTagsForRender } = require('./cv-document');
-const { resolvePageLengthPolicy } = require('./page-length-policy');
 const { resolvePlace } = require('../discovery/places');
 
 // Dossier each pre-fill plan was built from, so writeApplyPack can render the CV
@@ -592,6 +592,11 @@ class ApplyPackGenerator {
     const language = packData.language || doc.language || 'en';
     const cvCheck = checkFacts({ dossier, facts: packData.facts, draft: doc, job });
     const cleanDoc = normalizeTailoredCvDocument(stripClaimTagsForRender(repairDocument(doc, mustFix(cvCheck.blocks), dossier)), dossier, { language });
+    // What the user asked for stands; the career decides the rest.
+    const userPages = packData.userPageLimit || cleanDoc.pages;
+    const limits = { statedPageLimit: packData.statedPageLimit || cleanDoc.statedPageLimit, destination: packData.destination || cleanDoc.destination, market: packData.market };
+    const format = chooseFormat(cleanDoc, job, { ...limits, template: wantedLook(cleanDoc.template, dossier), pageSize: cleanDoc.pageSize, order: cleanDoc.order, level: cleanDoc.level, pages: userPages, language });
+    Object.assign(cleanDoc, { order: format.order, headings: format.headings });
 
     // 2. The letter.
     const rawLetter = String(packData.coverLetterText || '').trim();
@@ -620,7 +625,7 @@ class ApplyPackGenerator {
       written[name] = sha256(buffer);
       files[name] = target;
     };
-    const fit = !hasContent ? { options: {} } : DocGenerator.fitCv(cleanDoc, { template: cleanDoc.template, language, pageSize: cleanDoc.pageSize, maxPages: packData.statedPageLimit });
+    const fit = !hasContent ? { options: {} } : DocGenerator.fitCv(cleanDoc, { template: format.template, look: format.look, language, pageSize: format.pageSize, minPages: format.pages.min });
     if (hasContent) save('CV.docx', DocGenerator.generateCvDocx(cleanDoc, fit.options));
     if (!hasContent) { /* nothing to print */ } else if (fit.pdf) save('CV.pdf', fit.pdf);
     else {
@@ -634,8 +639,8 @@ class ApplyPackGenerator {
     if (letter) save('Letter.docx', DocGenerator.generateLetterDocx(letter, cleanDoc.candidate, { ...fit.options, language: hasArabic(letter) ? 'ar' : language === 'ar' ? 'en' : language }));
 
     const pages = fit.pages || null;
-    const limit = resolvePageLengthPolicy({ statedPageLimit: packData.statedPageLimit, destination: packData.destination, market: packData.market, userPageLimit: packData.userPageLimit }).hardLimit;
-    if (limit && pages && pages > limit) messages.push(`The employer asks for ${limit} page(s) and this CV has ${pages}. Remove the least relevant lines.`);
+    const limit = format.pages.hardLimit;
+    if (limit && pages && pages > limit) messages.push(`${limit === userPages ? 'You asked for' : 'The employer asks for'} ${limit} page(s) and this CV has ${pages}. Remove the least relevant lines.`);
 
     // 4. One short page of notes for the user.
     const found = [...cvCheck.blocks, ...letterCheck.blocks.map(b => ({ ...b, where: 'letter' }))];
@@ -657,13 +662,22 @@ class ApplyPackGenerator {
       files,
       pages,
       lastPageFill: fit.lastPageFill === undefined ? null : fit.lastPageFill,
-      improve: hasContent ? findWeakSpots(cleanDoc, { job, dossier, facts: packData.facts }) : [],
+      format: { template: format.template, pageSize: format.pageSize, level: format.level, order: format.order, pages: { min: format.pages.min, max: format.pages.max }, jobs: format.jobs, reason: explainFormat(format, pages) },
+      improve: hasContent ? findWeakSpots(cleanDoc, { job, dossier, facts: packData.facts, format, pages, lastPageFill: fit.lastPageFill }) : [],
       fixes,
       notSaid,
       warnings,
       messages
     };
   }
+}
+
+/** The look the user asked for, now or in the profile; '' leaves it to the career. */
+function wantedLook(requested, dossier) {
+  if (requested && requested !== 'auto') return requested;
+  const saved = dossier.preferredCvTemplate || (dossier.candidate || {}).preferredCvTemplate;
+  if (!saved) return '';
+  try { DocGenerator.resolveTemplate(saved); return saved; } catch (_) { return ''; }
 }
 
 const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex');

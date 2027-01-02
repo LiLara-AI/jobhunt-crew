@@ -12,13 +12,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { TokenBudgetTracker } = require('./eval-cache');
 
 const CONNECTOR_COST_ESTIMATES = Object.freeze({
   serper: 0.001,
-  exa: 0.005,
-  jobspy: 0
+  exa: 0.005
 });
 
 function loadWorkspaceDenylist(workspaceDir) {
@@ -278,55 +276,38 @@ async function runConnectorQuery(connectorId, queryPayload, options = {}) {
     };
   }
 
-  // Isolated Python JobSpy discovery-only sidecar (zero credentials, never submits)
-  const pyBin = options.pythonBin || (process.platform === 'win32' ? 'python' : 'python3');
-  const script = [
-    'import json, sys',
-    'from jobspy import scrape_jobs',
-    'p = json.loads(sys.stdin.read())',
-    'df = scrape_jobs(site_name=p.get("site_name", ["indeed","linkedin"]), search_term=p.get("query",""), location=p.get("location",""), results_wanted=int(p.get("limit",10)))',
-    'rows = df[["title","company","location","job_url","description"]].fillna("").to_dict(orient="records") if df is not None and len(df) else []',
-    'print(json.dumps(rows))'
-  ].join('\n');
-  try {
-    const stdout = (options.execPython || ((bin, args, input) => execFileSync(bin, args, { input, encoding: 'utf8', timeout: 45000, stdio: ['pipe', 'pipe', 'pipe'] })))(
-      pyBin,
-      ['-c', script],
-      JSON.stringify({
-        query: String(queryPayload.query || ''),
-        location: String(queryPayload.location || ''),
-        limit: Math.min(25, Number(queryPayload.limit || 10)),
-        site_name: Array.isArray(queryPayload.site_name) ? queryPayload.site_name : ['indeed', 'linkedin']
-      })
-    );
-    const rows = JSON.parse(stdout || '[]');
-    tracker.record({ stage: 'connector:jobspy', usd: 0 });
-    return {
-      ok: true,
-      connector: 'jobspy',
-      usdSpent: 0,
-      jobs: rows.map(r => ({
-        title: r.title || '',
-        company: r.company || '',
-        location: r.location || '',
-        url: r.job_url || '',
-        description: r.description || '',
-        source: 'jobspy'
-      })).filter(j => j.url)
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      skipped: true,
-      reason: 'jobspy_unavailable',
-      error: err && err.message ? err.message : String(err),
-      jobs: []
-    };
-  }
+  throw new Error(`UNKNOWN_CONNECTOR: "${id}"`);
+}
+
+/**
+ * Ready searches for job tools the assistant itself can call, such as an Indeed connector: every title in every
+ * place, the user's own titles first. Each answer goes, as it came, to readOutsideResults().
+ * @param {object} plan - from buildPlan()
+ * @returns {{searches: object[], jobdatalake: object[], next: string}}
+ */
+function connectorQueries(plan) {
+  const titles = [...new Set([...plan.titles, ...(plan.also || []), ...plan.terms])];
+  const codes = plan.countries.map(c => c.code);
+  const places = plan.remoteOnly ? [] : plan.countries.flatMap(({ code, name }) => {
+    const cities = plan.cities.filter(c => c.country === code);
+    return cities.length > 0 ? cities.map(c => ({ location: `${c.name}, ${name}`, country: code })) : [{ location: name, country: code }];
+  });
+  if (plan.remote) places.push(...(codes.length > 0 ? codes : ['']).map(country => ({ location: 'remote', country, remote: true })));
+  return {
+    // For any tool: put these into the fields it has. Names differ from tool to tool.
+    searches: titles.flatMap(query => places.map(p => ({ query, ...p }))),
+    // The fields of the JobDataLake connector (search_jobs); one call takes all countries.
+    jobdatalake: titles.flatMap(query => [
+      ...(plan.remoteOnly ? [] : [{ query, ...(codes.length > 0 ? { countries: codes.join(',') } : {}), per_page: 100, page: 1 }]),
+      ...(plan.remote ? [{ query, ...(codes.length > 0 ? { countries: codes.join(',') } : {}), remote_type: 'fully_remote', per_page: 100, page: 1 }] : [])
+    ]),
+    next: 'Ask for the next page while fitting jobs keep coming, and hand every answer over unchanged.'
+  };
 }
 
 module.exports = {
   CONNECTOR_COST_ESTIMATES,
+  connectorQueries,
   assertZeroCandidatePii,
   runConnectorQuery
 };

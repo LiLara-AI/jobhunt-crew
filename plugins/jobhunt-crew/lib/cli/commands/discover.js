@@ -10,6 +10,7 @@ const path = require('path');
 const { parseArgs, resolveWorkspace } = require('../shared');
 const { runLedger } = require('./ledger');
 const { resolveSkillQuarantine } = require('../../honest-cv/dossier');
+const { ROADS } = require('../../discovery/roads');
 
 // Offline-safe fallback used only when the watchlist yields no usable ATS
 // boards at all (e.g. the data file loses every slug). Normal sweeps derive
@@ -254,6 +255,21 @@ async function runSearchCommand(subcommand, targetDir, flags, isJson) {
     return 0;
   }
 
+  const road = subcommand.replace(/-/g, '_');
+  if (ROADS.includes(road)) {
+    let saved = null;
+    try { saved = loadPlan(targetDir, flags); } catch (_) { /* some roads work without saved preferences */ }
+    const file = typeof flags.file === 'string' ? path.resolve(flags.file) : undefined;
+    try {
+      const answer = await require('../../discovery/roads').run(targetDir, road, { ...flags, file }, saved);
+      if (road === 'page_script') console.log(answer.script); else print(answer);
+      return 0;
+    } catch (err) {
+      if (isJson) print({ error: err.message }); else console.error(`[ERROR] ${err.message}`);
+      return 1;
+    }
+  }
+
   let plan;
   try { plan = loadPlan(targetDir, flags); } catch (err) {
     if (isJson) print({ error: err.message }); else console.error(`[ERROR] ${err.message}`);
@@ -311,7 +327,7 @@ async function runSearchCommand(subcommand, targetDir, flags, isJson) {
   return 0;
 }
 
-const SEARCH_COMMANDS = new Set(['plan', 'search', 'coverage', 'aside', 'check', 'why']);
+const SEARCH_COMMANDS = new Set(['plan', 'search', 'coverage', 'aside', 'check', 'why', ...ROADS.map(r => r.replace(/_/g, '-'))]);
 
 async function runDiscoverCommand(subcommand, rawArgs, out) {
   const { positional, flags } = parseArgs(rawArgs);

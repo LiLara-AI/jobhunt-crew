@@ -73,6 +73,10 @@ or reference the following permissively licensed libraries and frameworks:
     https://www.stapply.ai, read on 2027-01-02. License: CC0 1.0. Only the
     employer, its address and counts per country and field are kept; no
     advert text is included.
+  - more-boards.json.gz: public career sites on Zoho Recruit, SmartRecruiters,
+    Phenom, Taleo, Avature, Eightfold, Breezy, JazzHR, Recruiterflow and
+    Trakstar, from the same dataset by Stapply, https://www.stapply.ai, read on
+    2027-01-02. License: CC0 1.0. Kept in the same short form, without adverts.
   - occupations.json.gz: job titles in 18 languages from ESCO, the European
     classification of Skills, Competences, Qualifications and Occupations.
     This service uses the ESCO classification of the European Commission,

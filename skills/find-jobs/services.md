@@ -6,8 +6,7 @@ everything. Nothing has to be installed, and nobody needs a key to get a good se
 
 ## 1. Look
 
-- **Keys.** `services({ plan })` in `lib/discovery/job-services.js` lists the services the engine can read,
-  with `ready: true` where a key is in the environment. Never ask for a key in the chat, never print one,
+- **Keys.** `crew discover services --json` [action: services] lists the services the engine can read, with `ready: true` where a key is in the environment. Never ask for a key in the chat, never print one,
   never write one to a file.
 - **Connectors.** Look through your own tools for job search: Indeed, JobDataLake, Dice, Himalayas or
   another.
@@ -16,20 +15,21 @@ everything. Nothing has to be installed, and nobody needs a key to get a good se
 
 ## 2. Use
 
-**Keys.** `searchServices(plan, { workspaceDir })` searches every ready service with all titles and cities.
+**Keys.** `crew discover search-services --json` [action: search_services] searches every ready service with all
+titles and cities, and saves what it finds.
 Each service has a limit per run, so a free allowance is not gone after one search. Every report has:
 
 | In the report | Meaning | What to do |
 |---|---|---|
-| `found` | jobs brought home | save `rows` |
-| `left` | searches not done yet | to go on, run again with `rest` from the answer; it repeats nothing |
+| `found` | jobs brought home | they are saved |
+| `left` | searches not done yet | to go on, run again with `--more` [`more: true`]; it repeats nothing |
 | `allowance reached` | nothing more until it renews | say so in one line, go on with the other roads |
 | `key refused` | the key is wrong or expired | tell the user which service, never the key |
 | `failed` | single searches without an answer, and why | mention it if much was lost |
 
-Use `rest` when the first run brought fitting jobs. Running without it pays for the same answers twice.
+Use `--more` when the first run brought fitting jobs. Running without it pays for the same answers twice.
 
-**Connectors.** `connectorQueries(plan)` gives the searches ready to use: title, place and country, the
+**Connectors.** `crew discover connector-searches --json` [action: connector_searches] gives the searches ready to use: title, place and country, the
 user's own titles first. Put them into the fields your tool has. Ask for the next page while fitting jobs
 keep coming.
 
@@ -38,14 +38,14 @@ programs (LinkedIn, Indeed, Bayt, GulfTalent, Naukrigulf): open those in the use
 
 ## 3. Save
 
-`readOutsideResults(fileOrAnswer, { tool: "JobSpy" })` takes a file or an answer exactly as it came: JSON,
+`crew discover read-results --file jobs.csv --tool JobSpy --save --json` [action: read_results, `results` or `file`, `tool`,
+`save: true`] takes a file or an answer exactly as it came: JSON,
 JSON lines, CSV, a Markdown table or text with labels, in any language. Do not retype or shorten it first.
 
-- Look at the first rows and at `columns`. If a column was taken for the wrong thing, name it:
-  `{ columns: { title: "Kennung", link: "Adresse" } }`.
+- Look at `columns` in the answer. If a column was taken for the wrong thing, name it with the tool:
+  `columns: { title: "Kennung", link: "Adresse" }`, on the command line `--columns "title=Kennung;link=Adresse"`.
 - `unused` lists every entry that could not be read, with the reason. Mention it when it is more than a few.
-- Save all `rows` with `add_jobs`, also those you doubt: the same checks for title and place run there.
-  Add the sites a service searched, `searched`, to the sources you went through.
+- Save everything, also what you doubt: the same checks for title and place run there.
 - A row marked `partial` has only part of the advert. Open the employer's page before you recommend it.
 - `sourceDetails` says where an advert stood, for example "LinkedIn, through Google Jobs (SerpApi)".
 
@@ -65,5 +65,5 @@ If they already have SerpApi (250 searches a month), they need no JSearch: both 
 shows a part of what each board has, so never call LinkedIn or Bayt searched because of it.
 
 Do not recommend TheirStack's free plan: its terms allow it only for trying the service out. The full list
-with prices, countries and the services left out with the reason is in `services()`. Prices and allowances
+with prices, countries and the services left out with the reason is in the answer of `services`. Prices and allowances
 change: look at the service's own page before you name a number older than a few months.

@@ -58,10 +58,17 @@ again with `"keep": true`. Never drop one in silence.
 
 ## 3. Your own search
 
-This is as important as step 2, and you do it before you answer. Small employers and national job
-boards are found only here, and in many countries and trades that is most of the jobs.
+This is as important as step 2, and you do it before you answer. Small employers, national job boards and
+the big closed boards are found only here, and in many countries and trades that is most of the jobs.
 
-Work through the plan:
+First look at what you can use, then work through the plan:
+
+- **A browser you can drive** (the user's Chrome, or a browser pane): follow `boards.md` beside this file. It reads
+  Google jobs, Bayt, GulfTalent, Naukrigulf, LinkedIn, Indeed and others page by page, with ready links.
+  Do this in every search for a country where `browser` is not empty: it is where most adverts stand.
+- **What the user already has:** a key for a job data service, a job search connector in this app, a
+  scraping tool or a file of results. Follow `services.md`, use all of it, save everything it brings.
+- **Mails from job boards:** follow `alerts.md`.
 
 1. **`generalSearches`**: run each one as a web search. Read the first two pages
    of results. If your search tool ignores `site:`, write the site's name as an
@@ -72,8 +79,8 @@ Work through the plan:
    the next pages while new fitting jobs keep coming. If a page needs a script
    to show its results, use the search text in `search` instead. If a site says
    no to automatic reading, stop there and treat it as `browser`.
-3. **`browser`**: do not open these yourself. Search engines may still list
-   their adverts: run the text in `search`, and read only the result page.
+3. **`browser`**: read these with `boards.md` if you can drive a browser. Otherwise search engines may still
+   list their adverts: run the text in `search`, and read only the result page.
 4. **`careerPagesByHand`**: large employers without a public list. Open the
    page, or search for the employer's name with the job title.
 5. **The trade's own boards.** Search for the job board of the professional
@@ -127,14 +134,13 @@ Save everything in one batch [action: add_jobs, with `jobs` and `searched`]:
 
 ## 4. The user's own browser
 
-Some large boards need the user's login or refuse automatic reading. Offer this
-once, after they have seen results: name the two or three `browser` boards that
-matter most in their country, and give the ready links from `open`. They search
-in their own signed-in browser, and paste or show you what they find. You read
-it, pick what fits and save it as in step 3.
+Some large boards turn programs away but open for a person. If you can drive a browser, `boards.md` has the way.
+If you cannot, offer once, after they have seen results, the two or three `browser` boards that matter most in
+their country with their ready links, and read what they paste or show you.
 
-Never type or ask for a password or a one-time code, never solve a "not a robot"
-test, and never copy pages from behind a login on your own.
+For new jobs every day without opening these boards, offer job alerts by email (`alerts.md`).
+
+Never type or ask for a password or a one-time code, and never solve a "not a robot" test.
 
 ## 5. The answer
 
@@ -191,9 +197,9 @@ user can open.
 - **"Look every day" / "tell me when something comes up":** if this app can run a task on a
   schedule, offer one that runs this skill each morning and reports only new strong jobs. Set it up when
   they say yes. Without that, say they can ask "anything new?" whenever they like.
-- **A LinkedIn job alert email**, forwarded, pasted or as a file: `crew_import_linkedin` with `mode: "alert"`
-  reads it without a login. Save what fits as in step 3. If they have set up an email connection in this
-  app and ask for it, look for those alerts there.
+- **Job alert emails**, or "can you get LinkedIn and Bayt too?": the boards can mail their new jobs to the user,
+  and you read those mails. It is the best way to the boards that turn programs away. Follow `alerts.md`.
+  Offer it once, after the first results.
 - **"Do I know anyone there?"** Their LinkedIn connections file (Settings, Data privacy, Get a copy of
   your data) is read with `mode: "connections"`. Name who works at the employers they like, and offer a
   message through `contacto`. The file stays on their computer.
