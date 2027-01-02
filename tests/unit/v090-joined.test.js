@@ -337,3 +337,18 @@ test('Arabic words with "for" and "and" written onto them, and other names of cu
   for (const t of ['User Experience Designer', 'Employee Experience Manager', 'Operational Risk Manager', 'Operational Technology Manager']) assert.equal(matchTitle(t, wide).fit, 'no', t);
   assert.match('director cx & satisfaction', new RegExp(wantedWords({ titles: ['Director of Customer Experience'], local: { ar: [] } }), 'i'));
 });
+
+test('one post on two sites is one job when the employer carries a second or a longer name', () => {
+  const { JobSet, sameEmployerName } = require('../../lib/discovery/search');
+  const set = new JobSet();
+  const post = { title: 'Director, Event Operations', company: 'Example City Investment Company', location: 'Riyadh, Saudi Arabia', url: 'https://jobs.example.com/1', source: 'workable', description: 'For Saudi nationals.' };
+  set.add(post);
+  const again = set.add({ ...post, company: 'Example City | مدينة المثال', url: 'https://www.linkedin.com/jobs/view/4100000031', source: 'linkedin', description: '' });
+  assert.equal(again.isNew, false);
+  assert.deepEqual([again.entry.company, again.entry.description, again.entry.alsoOn], [post.company, 'For Saudi nationals.', ['https://www.linkedin.com/jobs/view/4100000031']]);
+  // Another city, no city, another title, a hidden employer or a second advert on the same site stay separate.
+  const other = { ...post, company: 'Example City', source: 'linkedin' };
+  for (const [n, change] of [{ location: 'Jeddah, Saudi Arabia' }, { location: 'Saudi Arabia' }, { title: 'Director, Event Planning' }, { company: 'Confidential' }, { source: 'workable' }].entries()) assert.equal(set.find({ ...other, url: `https://x.example/${n}`, ...change }), null, JSON.stringify(change));
+  assert.equal(sameEmployerName('نايلة | Nayla', 'Nayla Finance'), true);
+  assert.equal(sameEmployerName('Nayla | نايلة', 'Noon | نون'), false);
+});
