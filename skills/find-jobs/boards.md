@@ -19,7 +19,7 @@ ready links and the next pages. Leave `--days` out the first time: age never cou
 
 | Where | Order |
 |---|---|
-| Gulf | Google jobs, Bayt, Sabbar (Saudi Arabia), GulfTalent, Naukrigulf, Tanqeeb, then LinkedIn, Indeed, Glassdoor, Akhtaboot, Jadarat |
+| Gulf | Google jobs (in English and in Arabic), Bayt, Sabbar (Saudi Arabia), GulfTalent, Naukrigulf, Tanqeeb, then LinkedIn, Indeed, Glassdoor, Akhtaboot, Jadarat |
 | Egypt | Google jobs, Bayt, GulfTalent, Tanqeeb, Wuzzuf, Forasna, then LinkedIn, Indeed, Glassdoor, Akhtaboot |
 | India | Google jobs, Naukri, LinkedIn, Indeed, Glassdoor |
 | Europe | Google jobs, StepStone (Germany), Reed (UK), LinkedIn, Indeed, Glassdoor, and the national boards of the plan |
@@ -41,7 +41,10 @@ A signed-in Chrome often passes where a plain one does not.
 
 1. Open the link and wait until jobs show.
 2. Run the text of `crew discover page-script --board bayt` [action: page_script, `board`] in the page (without a board it is
-   the script for an unknown site). It hands back the cards the page shows as compact text. It reads, and does nothing else.
+   the script for an unknown site). It hands back the cards the page shows as compact text. It only reads.
+   On the next pages of the same board in the same tab run `eval(sessionStorage.crewRead)` instead: the tab remembers
+   the script, and hands over each advert once, however many searches show it. If an answer got lost, run
+   `sessionStorage.crewSeen=''` and read the page again. Where `eval` is refused, send the script again.
 3. Write that answer to a file, several pages as one list, and run `crew discover read-page --file pages.json --save --json`
    [action: read_page, `page`, `save: true`]. It reads, merges and saves in one go. Without scripts, give
    `{ "url": ..., "title": ..., "html": ... }` instead, with the accessibility tree as `snapshot` or the copied `text` in
@@ -76,7 +79,8 @@ Accept no terms, and press nothing but search, page buttons, "show more" and a j
 
 ## Save, then read the closest
 
-1. Save all pages of a board in one call. Rows are merged with what is known, so the same job from three boards is
+1. Save all pages of a board in one call. When you write the file, leave out cards that are plainly other work (a
+   barista for an accountant), and copy the others as they came. Rows are merged with what is known, so the same job from three boards is
    one job. `setAside` names what was left out and why.
 2. Open the 10 to 15 closest adverts for the full text and save them the same way: the text joins the saved job.
    Conditions such as nationality often stand only there.

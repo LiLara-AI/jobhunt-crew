@@ -92,12 +92,12 @@ test('a result list from HTML: clean links, ids, exact days, pay, and nothing hi
 /** Runs the script text in a page made of saved HTML, as a browser would. */
 const runScript = (id, html, url) => vm.runInNewContext(pageScript(id), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), location: { href: url, hostname: new URL(url).hostname } });
 
-test('the page script only looks: no request, click, storage or change, and it is valid for every board', () => {
+test('the page script only looks: no request, click or change, and it is valid for every board', () => {
   for (const id of [...Object.keys(BOARDS), '']) {
     const text = pageScript(id);
     new vm.Script(text);
-    assert.doesNotMatch(text, /fetch|XMLHttp|sendBeacon|\.click|\.submit|dispatchEvent|localStorage|sessionStorage|cookie|innerHTML|setAttribute|scroll|navigator|import\(/);
-    assert.ok(text.length < 5500, `${id} ${text.length}`);
+    assert.doesNotMatch(text, /fetch|XMLHttp|sendBeacon|\.click|\.submit|dispatchEvent|localStorage|cookie|innerHTML|setAttribute|scroll|navigator|import\(/);
+    assert.ok(text.length < 6000, `${id} ${text.length}`);
   }
   const answer = runScript('bayt', baytPage, BAYT);
   assert.deepEqual(read({ json: answer }).rows, read({ url: BAYT, html: baytPage }).rows);

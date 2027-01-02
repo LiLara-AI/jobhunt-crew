@@ -83,3 +83,58 @@ test('every page the job search points to stands beside it, in the sources and i
     }
   }
 });
+
+test('the page script remembers itself and hands over each advert once', () => {
+  const vm = require('vm');
+  const { pageScript, parseHtml, readBoardPage } = require('../../lib/discovery/board-pages');
+  const card = n => `<li data-js-job><h2><a href="/en/saudi-arabia/jobs/operations-manager-700000${n}/">Operations Manager ${n}</a></h2><div>Blue Rides ${n}</div><div>Riyadh, Saudi Arabia</div><div>2 days ago</div></li>`;
+  const sessionStorage = {};
+  const open = (html, script) => vm.runInNewContext(script, { document: Object.assign(parseHtml(`<title>Jobs</title><ul>${html}</ul>`), { title: 'Jobs' }), sessionStorage, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } });
+  const first = readBoardPage({ json: open(card(1) + card(2), pageScript('bayt')) });
+  assert.equal(first.rows.length, 2);
+  const second = readBoardPage({ json: open(card(2) + card(3), sessionStorage.crewRead) });
+  assert.deepEqual([second.rows.length, second.known, second.shown, second.searched], [1, 1, 2, true]);
+  const third = readBoardPage({ json: open(card(3) + card(1), sessionStorage.crewRead) });
+  assert.deepEqual([third.kind, third.rows.length, third.searched], ['list', 0, true], 'a page of known adverts was still searched');
+});
+
+test('several wanted titles are all asked for, each kind of work before any twice', () => {
+  const { mainTitles, localTitles, widenTitles } = require('../../lib/discovery/titles');
+  const titles = ['Director of Customer Experience', 'Head of Customer Experience', 'VP Customer Experience', 'Director of Operations', 'Head of Operations', 'Head of Fleet Operations', 'Country Manager'];
+  assert.deepEqual(mainTitles(titles, 3), ['Director of Customer Experience', 'Director of Operations', 'Country Manager']);
+  assert.deepEqual(mainTitles(['B', 'A'], 3), ['B', 'A']);
+  const arabic = localTitles(widenTitles(titles, ['en', 'ar']), 'ar', 5);
+  assert.ok(arabic.some(t => t.includes('عمليات')) && arabic.some(t => t.includes('عملاء')), arabic.join(', '));
+  assert.ok(!arabic.some(t => t.includes('مشرف')), 'no supervisor posts for a director');
+});
+
+test('a title that names the wanted job outright is not taken for another one read across it', () => {
+  const { widenTitles, matchTitle } = require('../../lib/discovery/titles');
+  const mine = widenTitles(['Head of Operations', 'General Manager'], ['en', 'ar']);
+  const fit = title => matchTitle(title, mine).fit;
+  assert.equal(fit('Rental Operations Manager'), 'yes');
+  assert.match(matchTitle('Operations Manager - F&B', mine).why, /F&B/);
+  for (const t of ['Managing Director', 'Regional Director', 'مدير عام', 'General Manager - Manufacturing']) assert.equal(fit(t), 'check', t);
+  assert.equal(fit('Spa Manager'), 'no');
+  assert.equal(matchTitle('Managing Director', widenTitles(['Operations Manager'], ['en'])).fit, 'no', 'only for someone who asked for such posts');
+});
+
+test('one of several asked backgrounds is enough, and a supervisor post is a second choice for a director', () => {
+  const { bestFirst } = require('../../lib/discovery/best-first');
+  return inWorkspace(ws => {
+    fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify({ ...USER,
+      employers: [{ id: 'e1', name: 'Blue Rides', title: 'Head of Operations', startDate: '2012-01', isCurrent: true }],
+      claims: [{ id: 'C-01', employerId: 'e1', status: 'VERIFIED', text: 'Led operations and customer care for a team of 60.' }],
+      preferences: { ...USER.preferences, titles: ['Head of Operations'] } }));
+    const text = line => `Requirements\n- ${line}\n${'We run a growing service company with friendly teams in many places. '.repeat(8)}`;
+    const row = (id, title, line) => ({ id, title, company: id, location: 'Riyadh, Saudi Arabia', country: 'SA', url: `https://example.com/${id}`, fit: 'yes', descriptionStatus: 'full', description: text(line) });
+    const out = bestFirst(ws, [
+      row('open', 'Head of Operations', 'Minimum 10 years of experience in contact centers, operations, insurance, or digital services'),
+      row('hotel', 'Head of Operations', 'Minimum 10 years of hospitality experience'),
+      row('step', 'Operations Supervisor', 'Excel')
+    ]);
+    assert.deepEqual(out.strong.map(j => j.id), ['open']);
+    assert.deepEqual(out.look.map(j => j.id).sort(), ['hotel', 'step']);
+    assert.match(out.look.find(j => j.id === 'step').doubt, /step below/);
+  });
+});
