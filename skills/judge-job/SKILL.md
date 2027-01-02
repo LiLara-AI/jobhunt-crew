@@ -78,7 +78,9 @@ node "<plugin root>/bin/crew.js" evaluate --file "<posting.txt>" --title "<title
 ```
 
 or the tool `crew_evaluate_role` with `title`, `company`, `location`, `jd_text`.
-Read `judge`: `verdict`, `blockers` with quotes, `fits`, `gaps`, `confidence`,
+The answer comes first and alone (`--full`, or `details: true`, adds the long report).
+`notInProfile` lists what the posting requires and the profile never mentions: ask about it, or
+count it as a gap. Read `judge`: `verdict`, `blockers` with quotes, `fits`, `gaps`, `confidence`,
 `needsReading`.
 
 - It found a blocker you missed: go back to that line. If it is real, it decides.

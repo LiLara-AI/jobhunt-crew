@@ -158,13 +158,13 @@ test('repairText removes only the sentence that was never said', () => {
   assert.equal(repairText(text, blocks), 'Dear hiring team,\n\nI trained 6 new agents. I live in Muscat.');
 });
 
-test('the pack always delivers four files as drafted, without open questions, and says what would make them stronger', async () => {
+test('the pack always delivers its files as drafted, without open questions, and says what would make them stronger', async () => {
   const ws = tmp();
   try {
     fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify(LINA), 'utf8');
     const server = new McpServer({ workspace: ws });
     const pack = await server.callTool('crew_apply_pack', {
-      company: 'Majd Bank', role_title: 'Guest Relations', job_description: JOB.description,
+      details: true, company: 'Majd Bank', role_title: 'Guest Relations', job_description: JOB.description,
       tailored_cv: {
         schemaVersion: '1.0', candidate: { headline: 'Front Desk Manager' }, summary: { text: 'Front desk agent in a Muscat hotel [C-01].' },
         experience: [
@@ -177,7 +177,7 @@ test('the pack always delivers four files as drafted, without open questions, an
       cover_letter_text: 'Dear hiring team,\n\nI trained 6 new agents.\n\nI hold a PMP.\n\nI know SAP [CONFIRM].\n\nLina Barakat',
       notes: { emphasis: ['Training'], gaps: ['Salesforce'], questions: ['Why a bank?'] }
     });
-    assert.deepEqual(Object.keys(pack.files).sort(), ['CV.docx', 'CV.pdf', 'Letter.docx', 'notes.md']);
+    assert.deepEqual(Object.keys(pack.files).sort(), ['CV.docx', 'CV.pdf', 'Letter.docx', 'Letter.pdf', 'notes.md']);
     assert.equal(path.basename(pack.dir), 'Majd-Bank-Guest-Relations');
     assert.equal(pack.status, 'ready-with-fixes');
     const cv = extractDocxOoxmlText(fs.readFileSync(pack.files['CV.docx']));

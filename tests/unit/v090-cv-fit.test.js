@@ -1,0 +1,262 @@
+'use strict';
+
+// A CV that answers the advert: the answer table, names for the same thing, the file read back, and nothing saved lost.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { readTerms, findTerms, saysLacking } = require('../../lib/honest-cv/same-terms');
+const { answerTable, advertTerms, openNeeds } = require('../../lib/honest-cv/answer-table');
+const { checkFacts } = require('../../lib/honest-cv/fact-check');
+const { findWeakSpots } = require('../../lib/honest-cv/cv-strength');
+const { chooseFormat } = require('../../lib/honest-cv/cv-format');
+const { addSaved } = require('../../lib/honest-cv/saved-details');
+const { letterBlocks } = require('../../lib/honest-cv/letter-format');
+const { normalizeTailoredCvDocument, documentFromDossier } = require('../../lib/honest-cv/cv-document');
+const { ApplyPackGenerator } = require('../../lib/honest-cv/apply-pack');
+const { DocGenerator } = require('../../lib/honest-cv/doc-generator');
+const { CareerDossier } = require('../../lib/honest-cv/dossier');
+const { extractDocxOoxmlText, checkCvFile } = require('../../lib/honest-cv/ats-audit');
+const { McpServer } = require('../../lib/mcp/server');
+
+const YEAR = new Date().getFullYear();
+const hasBrowser = Boolean(DocGenerator.findBrowserExecutable()) && process.env.CREW_NO_BROWSER_PDF !== '1';
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'crew-fit-'));
+
+const ADVERT = `Front Desk Agent
+Company Description
+We celebrate Paris, champagne and the spirit of discovery.
+Responsibilities
+- Manage guest accounts and process payments
+- Follow up with guests after a complaint
+Requirements
+- Experience with a Property Management System (PMS)
+- Excellent English; Kotlin or Java is not needed here
+- Minimum 2 years in a hotel in the United Arab Emirates
+- Salsa certificate from NEBOSH
+- Reliable, responsible and committed
+Nice to have
+- Knowledge of Zendesk
+Benefits
+- Free Porsche and Honeycomb cereal
+We are an equal opportunity employer regardless of religion.
+How to apply
+Send your Rolex.`;
+const MAYA = {
+  candidate: { name: 'Maya Example', email: 'maya@example.org', phone: '+971 50 000 0199', location: 'Dubai, UAE', github: 'github.com/maya-example', links: [{ label: 'site', url: 'https://maya.example.org' }] },
+  employers: [{ id: 'e1', name: 'Creek Lodge', title: 'Receptionist', location: 'Dubai, UAE', startDate: `${YEAR - 3}-01`, isCurrent: true }],
+  claims: [
+    { id: 'C-01', employerId: 'e1', status: 'VERIFIED', text: 'Checks in 20 guests a shift in Opera' },
+    { id: 'C-02', employerId: 'e1', status: 'VERIFIED', text: 'Calls guests back after a complaint' },
+    { id: 'C-03', employerId: 'e1', status: 'VERIFIED', text: 'Answers tickets in Zendesk' }
+  ],
+  projects: [{ name: 'Tea map', text: 'A map of 40 tea houses.', link: 'maya.example.org/tea' }],
+  degrees: [{ degree: 'BCom Accounting', institution: 'Example University', startYear: 2014, year: 2018, thesis: 'Hotel prices' }],
+  preferences: { noticePeriod: 'one month to the end of a month', relocation: 'Ready to move to Abu Dhabi', languages: [{ name: 'English', level: 'C1' }, { name: 'Arabic', level: 'Native' }] }
+};
+const CV = {
+  schemaVersion: '1.0', language: 'en', candidate: { headline: 'Front desk agent' }, summary: { text: 'Front desk agent in a Dubai hotel.' },
+  experience: [{ employer: 'Creek Lodge', title: 'Receptionist', location: 'Dubai, UAE', startDate: `${YEAR - 3}-01`, isCurrent: true, bullets: ['Check in 20 guests a shift in Opera.', 'Take cash and card payments.'] }],
+  skillGroups: [{ category: 'Front desk', items: ['Opera', 'Check-in'] }, { category: 'Languages', items: ['English (C1)', 'Arabic (native)'] }]
+};
+const job = { title: 'Front Desk Agent', company: 'Example Hotel', location: 'Dubai, UAE', description: ADVERT };
+
+test('the table has a row for each need, also those named once, and none for benefits or the company story', () => {
+  const { rows, character } = answerTable({ job, doc: normalizeTailoredCvDocument(CV, MAYA), dossier: MAYA });
+  const row = re => rows.find(r => re.test(r.line));
+  assert.deepEqual([...new Set(rows.map(r => r.ask))], ['must', 'duty', 'plus'], 'required lines come first');
+  assert.doesNotMatch(JSON.stringify(rows), /Porsche|Honeycomb|champagne|Rolex|religion/i);
+  assert.equal(character, 1, 'a line about personality is counted, not listed');
+
+  const pms = row(/Property Management/);
+  assert.deepEqual([pms.answer, pms.where], ['shown', 'Creek Lodge'], 'Opera is a PMS');
+  assert.match(pms.sayAlso.join(), /PMS \(the CV says Opera\)/);
+  assert.equal(row(/2 years/).years, `asks 2, dates show ${row(/2 years/).years.match(/show ([\d.]+)/)[1]} in United Arab Emirates`);
+  assert.deepEqual(row(/NEBOSH/).nowhere.includes('NEBOSH'), true);
+  const call = row(/Follow up/);
+  assert.match(call.known[0].fact, /Calls guests back/);
+  assert.equal(row(/Zendesk/).answer, 'known, not used');
+  assert.deepEqual(row(/guest accounts/).nowhere, ['guest accounts']);
+  assert.ok(openNeeds({ job, dossier: MAYA }).includes('NEBOSH'));
+});
+
+test('the table works across two languages, and says what it cannot compare', () => {
+  const english = { title: 'Accountant', description: 'Requirements\n- Month-end close, VAT returns and Zakat\n- SAP or Oracle\n- Curtain embroidery skills' };
+  const arabic = { experience: [{ employer: 'شركة أ', title: 'محاسب', bullets: ['الإقفال الشهري وإقرارات ضريبة القيمة المضافة على نظام SAP.', 'إعداد ملف الزكاة.'] }] };
+  const { rows } = answerTable({ job: english, doc: arabic });
+  assert.deepEqual(rows.map(r => r.answer), ['shown', 'shown', 'compare yourself']);
+  const ad = { title: 'موظف خدمة عملاء', description: 'المتطلبات\n- خبرة في خدمة العملاء\n- استخدام زنديسك وإكسل\nالمهام\n- حل الشكاوى\nالمزايا\n- تأمين طبي وسيارة بورش' };
+  const back = answerTable({ job: ad, doc: { experience: [{ employer: 'A', title: 'Customer support agent', bullets: ['Settled 40 complaints a week in Zendesk.'] }] }, dossier: { claims: [{ id: 'C-1', status: 'VERIFIED', text: 'Made the weekly report in Excel' }] } }).rows;
+  assert.deepEqual(back.map(r => r.answer), ['shown', 'partly', 'shown']);
+  assert.match(back[1].known[0].fact, /Excel/);
+});
+
+test('one name stands for another, in one direction where it must', () => {
+  const shows = (text, term) => Boolean(readTerms(text).shows(term));
+  for (const [text, term] of [['ArgoCD', 'Argo CD'], ['Node.js', 'NodeJS'], ['e-commerce', 'ecommerce'], ['Opera', 'PMS'], ['SAP and Excel', 'ERP'], ['MongoDB', 'NoSQL'], ['Zendesk', 'CRM'], ['Zendesk', 'helpdesk'], ['Backend Developer', 'backend engineer'], ['Receptionist', 'front desk agent'], ['ضريبة القيمة المضافة', 'VAT'], ['FATOORA', 'ZATCA'], ['Leads three accountants', 'people management'], ['Check guests in and out', 'check-out'], ['Checked 20 guests in', 'check-in']]) assert.ok(shows(text, term), `${text} shows ${term}`);
+  for (const [text, term] of [['PMS', 'Opera'], ['ERP', 'SAP'], ['we opera tickets, go live and excel at it', 'Excel'], ['Helped with the Go Live of a shop', 'Golang'], ['Java', 'JavaScript'], ['Never used SAP', 'ERP'], ['Kotlin and Java would be new to me', 'Java'], ['لم أستخدم SAP', 'SAP']]) assert.ok(!shows(text, term), `${text} does not show ${term}`);
+  assert.ok(shows('Never used SAP, only Odoo', 'Odoo'));
+  assert.ok(saysLacking('Kotlin is the one I want to learn first.', 'Kotlin'));
+  const started = Date.now();
+  findTerms('never used the system and '.repeat(8000));
+  answerTable({ job: { description: 'Requirements\n' + 'a'.repeat(50000) + '\n- ' + 'Kafka, '.repeat(5000) }, doc: CV });
+  assert.ok(Date.now() - started < 6000, 'long input stays quick');
+});
+
+test('the fact check knows the same things, and still catches what nobody said', () => {
+  const draft = text => checkFacts({ dossier: MAYA, draft: text, job });
+  assert.deepEqual(draft('I am a front desk agent and work in a PMS every day.').blocks, []);
+  assert.deepEqual(draft('Kotlin and Java would be new to me.').blocks, []);
+  assert.ok(draft('I use Salesforce every day.').blocks.some(b => /salesforce/i.test(b.words)));
+  const cv = more => checkFacts({ dossier: MAYA, job, draft: { ...CV, ...more } });
+  assert.deepEqual(cv({ education: ['Bachelor of Commerce in Accounting, Example University, 2018'] }).blocks, []);
+  const invented = cv({ experience: [{ ...CV.experience[0], bullets: ['Check in 20 guests a shift in Opera, so that no invoice is ever lost at year end.'] }] });
+  assert.ok(invented.warnings.some(w => w.kind === 'result' && /invoice/.test(w.words)));
+
+  const close = { candidate: { name: 'A' }, employers: [{ id: 'e1', name: 'Trade Co', title: 'Accountant' }, { id: 'e2', name: 'Box Co', title: 'Accountant' }], claims: [{ id: 'C-1', employerId: 'e1', status: 'VERIFIED', text: 'Cut the close from 12 working days to 5' }, { id: 'C-2', employerId: 'e2', status: 'VERIFIED', text: 'Reconciled 7 bank accounts' }] };
+  const bullets = list => checkFacts({ dossier: close, draft: { experience: [{ employer: 'Trade Co', title: 'Accountant', bullets: list }] } }).blocks;
+  assert.deepEqual(bullets(['Shortened the close by 7 working days.', 'اختصار الإقفال من 12 يوم عمل إلى 5 أيام.']), []);
+  assert.ok(bullets(['Shortened the close by 9 working days.']).length);
+});
+
+test('a figure in words counts as a result, and advice names real subjects', () => {
+  const doc = normalizeTailoredCvDocument({ ...CV, summary: { text: 'Cut a delay from six hours to under two minutes.' } }, {});
+  assert.ok(!findWeakSpots(doc, { job }).some(s => s.where === 'summary'));
+  const words = advertTerms('Requirements\n- Small tools and general issues\n- Kafka').map(t => t.term);
+  assert.deepEqual(words, ['Kafka']);
+});
+
+test('a course is no licence, years in another trade are not years here, and a leader of people is one', () => {
+  const at = (title, employer, from, to, bullets = ['Did it.']) => ({ title, employer, startDate: `${from}-01`, ...(to ? { endDate: `${to}-12` } : { isCurrent: true }), bullets });
+  const desk = { experience: [at('Receptionist', 'A', YEAR - 1, null), at('Shop assistant', 'Family shop', YEAR - 9, YEAR - 5)] };
+  const course = chooseFormat({ ...desk, certifications: ['Hotel reception course, 3 months'] }, { title: 'Receptionist' });
+  assert.ok(course.order.indexOf('certifications') > course.order.indexOf('experience'));
+  assert.ok(course.years < 2.5, String(course.years));
+  const licensed = chooseFormat({ experience: [at('Driver', 'A', YEAR - 4, null)], certifications: ['Driving licence, class C'] }, { title: 'Driver' });
+  assert.ok(licensed.order.indexOf('certifications') < licensed.order.indexOf('experience'));
+  const senior = { experience: [at('Senior Accountant', 'A', YEAR - 5, null, ['Leads three accountants.']), at('Accountant', 'B', YEAR - 9, YEAR - 6), at('Accountant', 'C', YEAR - 12, YEAR - 10)] };
+  const lead = chooseFormat(senior, { title: 'Finance Manager' });
+  assert.deepEqual([lead.level, lead.look], ['manager', 'harvard-classic']);
+  assert.ok(lead.jobs.slice(1).every(j => j.bullets <= 3) && lead.jobs[2].bullets <= 2);
+  assert.equal(chooseFormat(senior, { title: 'Accountant' }).level, 'specialist');
+});
+
+test('languages, links, projects and degree details are printed or named', () => {
+  const bare = normalizeTailoredCvDocument({ ...CV, skillGroups: [CV.skillGroups[0]] }, MAYA);
+  const { doc, notPrinted } = addSaved(bare, MAYA);
+  assert.deepEqual(doc.skillGroups[1], { category: 'Languages', items: ['English (C1)', 'Arabic (native)'] });
+  for (const part of [/one month to the end/, /Abu Dhabi/, /Tea map/, /BCom Accounting/]) assert.match(notPrinted, part);
+  assert.doesNotMatch(notPrinted, /English|github/);
+  assert.match(DocGenerator.generateCvHtml(doc, {}), /github\.com\/maya-example<\/a> \| <a href="https:\/\/maya\.example\.org">maya\.example\.org/);
+  assert.equal(addSaved(bare, MAYA, []).doc.skillGroups.length, 1, '[] hides the languages');
+  assert.deepEqual(addSaved(normalizeTailoredCvDocument({ ...CV, language: 'de', skillGroups: [] }, MAYA), MAYA).doc.skillGroups[0], { category: 'Sprachen', items: ['Englisch (C1)', 'Arabisch (Muttersprache)'] });
+
+  const plain = documentFromDossier(MAYA);
+  assert.deepEqual([plain.sections[0].heading, plain.experience.length], ['Projects', 1], 'a project needs no employer');
+  assert.match(plain.education[0], /2014 – 2018, Thesis: Hotel prices/);
+  const again = JSON.parse(CareerDossier.fromJson({ ...MAYA, facts: ['Can work nights'] }).toJson());
+  assert.deepEqual([again.projects.length, again.facts, again.candidate.links.length, again.candidate.github], [1, ['Can work nights'], 1, 'github.com/maya-example']);
+});
+
+test('a letter gets what its country expects, and keeps what the writer wrote', () => {
+  const kinds = (text, about) => letterBlocks(text, { name: 'Maya Example', contact: { email: 'maya@example.org', location: 'Leipzig, Germany' } }, { title: 'Chemist', now: new Date(Date.UTC(2027, 0, 2, 12)), ...about }).slice(2).map(b => b.text);
+  assert.deepEqual(kinds('Sehr geehrte Damen und Herren,\n\nich mag Chemie.\n\nMaya Example', { language: 'de', country: 'DE' }), ['Leipzig, 2. Januar 2027', 'Bewerbung als Chemist', 'Sehr geehrte Damen und Herren,', 'ich mag Chemie.', 'Mit freundlichen Grüßen', 'Maya Example']);
+  assert.deepEqual(kinds('Dear team,\n\nI like it.\n\nKind regards,\nMaya Example', { country: 'GB' }), ['2 January 2027', 'Dear team,', 'I like it.', 'Kind regards,', 'Maya Example'], 'no subject line in Britain');
+  const own = kinds('الموضوع: وظيفة كيميائي\n\nالسادة شركة أ المحترمون\n\nنص الخطاب.\n\nوتفضلوا بقبول الاحترام\nمايا', { language: 'ar', country: 'SA' });
+  assert.equal(own.filter(t => /الموضوع/.test(t)).length, 1);
+  assert.equal(own.filter(t => /وتفضلوا/.test(t)).length, 1);
+});
+
+test('Word files carry title, author, language and real headings', () => {
+  const files = DocGenerator.generateCvDocx(normalizeTailoredCvDocument({ ...CV, language: 'fr' }, MAYA), { language: 'fr' });
+  const { inflateRawSync } = require('zlib');
+  const part = name => { for (let at = 0; files.readUInt32LE(at) === 0x04034b50;) { const size = files.readUInt32LE(at + 18); const n = files.readUInt16LE(at + 26); const start = at + 30 + n + files.readUInt16LE(at + 28); if (files.toString('utf8', at + 30, at + 30 + n) === name) { const body = files.subarray(start, start + size); return (files.readUInt16LE(at + 8) === 8 ? inflateRawSync(body) : body).toString('utf8'); } at = start + size; } return ''; };
+  assert.match(part('docProps/core.xml'), /<dc:title>Maya Example – Front desk agent<\/dc:title><dc:creator>Maya Example<\/dc:creator><dc:language>fr/);
+  assert.match(part('word/document.xml'), /<w:pStyle w:val="Heading2"\/>/);
+  assert.match(part('word/styles.xml'), /w:styleId="Heading2"[\s\S]*<\/w:styles>/);
+  assert.match(part('word/styles.xml'), /<w:lang w:val="fr-FR"/);
+  assert.match(part('[Content_Types].xml'), /docProps\/core\.xml/);
+});
+
+test('a list of one has no bullet, and "Freelance" is not said twice', () => {
+  const doc = normalizeTailoredCvDocument({ ...CV, experience: [{ employer: 'Freelance', title: 'Freelance Web Developer', location: 'Remote', startDate: '2021-01', endDate: '2022-01', bullets: ['Built six sites.', 'Ran them.'] }], sections: [{ heading: 'Projects', items: [{ lead: 'Tea map', text: 'Forty houses.' }] }] }, MAYA);
+  const html = DocGenerator.generateCvHtml(doc, {});
+  assert.match(html, /<p class="meta">Remote \| /);
+  assert.match(html, /<p class="body"><strong class="lead">Tea map:<\/strong> Forty houses\.<\/p>/);
+});
+
+test('one job in two languages keeps both, notes stay, chat facts reach the profile, and the file is read back', async () => {
+  const ws = tmp();
+  try {
+    fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify(MAYA));
+    const server = new McpServer({ workspace: ws });
+    const base = { company: 'Example Hotel', role_title: 'Front Desk Agent', location: 'Dubai, UAE', job_description: ADVERT };
+    const first = await server.callTool('crew_apply_pack', { ...base, tailored_cv: CV, cover_letter_text: 'Dear team,\n\nI look after guests as a front desk agent.\n\nMaya Example', facts: ['Can work nights', 'Would move to Abu Dhabi'], notes: { gaps: ['No NEBOSH yet'] } });
+    assert.ok(JSON.stringify(first).length < 6500, 'the answer stays short');
+    assert.equal(first.preFillPlan, undefined);
+    assert.equal(first.table.rows[0].ask, 'must');
+    assert.equal(first.form.noticePeriod, 'one month to the end of a month');
+    assert.equal(first.form.relocation, 'Ready to move to Abu Dhabi');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ws, 'dossier.json'), 'utf8')).facts, ['Can work nights', 'Would move to Abu Dhabi']);
+
+    const arabic = { schemaVersion: '1.0', language: 'ar', candidate: { name: 'مايا مثال', headline: 'موظفة استقبال' }, summary: { text: 'موظفة استقبال في فندق بدبي.' }, experience: [{ employer: 'كريك لودج', title: 'موظفة استقبال', startDate: `${YEAR - 3}-01`, isCurrent: true, bullets: ['تسجيل وصول 20 نزيلًا في الوردية على نظام Opera.'] }] };
+    const second = await server.callTool('crew_apply_pack', { ...base, tailored_cv: arabic, facts: ['Can work nights'] });
+    assert.ok(second.files.includes('CV-ar.docx') && second.files.includes('notes-ar.md'));
+    assert.equal(second.dir, first.dir);
+    assert.match(extractDocxOoxmlText(fs.readFileSync(path.join(first.dir, 'CV.docx'))), /Creek Lodge/, 'the English CV is still there');
+    assert.match(fs.readFileSync(path.join(first.dir, 'notes-ar.md'), 'utf8'), /فجوات حقيقية\n- .*NEBOSH/, 'Arabic headings, and the gaps of the table');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ws, 'dossier.json'), 'utf8')).facts.length, 2, 'a fact is saved once');
+
+    await server.callTool('crew_apply_pack', { ...base, tailored_cv: CV });
+    assert.match(fs.readFileSync(path.join(first.dir, 'notes.md'), 'utf8'), /No NEBOSH yet/, 'notes written before survive a save without notes');
+
+    const rel = name => path.relative(ws, path.join(first.dir, name));
+    for (const name of ['CV.docx', ...(hasBrowser ? ['CV.pdf'] : []), 'CV-ar.docx']) {
+      const read = await server.callTool('crew_ats_check', { artifact_path: rel(name) });
+      assert.deepEqual([read.canBeRead, read.name, read.email, read.inOrder, read.score], [true, true, true, true, undefined], `${name}: ${read.problems.join(' ')}`);
+      assert.ok(read.headings.includes('experience'));
+    }
+    const read = await server.callTool('crew_ats_check', { artifact_path: rel('CV.docx') });
+    assert.match(read.terms.inFile.join(), /Property Management System \(as Opera\)/);
+    assert.ok(read.terms.notInFile.includes('NEBOSH'));
+    assert.match(read.length, /United Arab Emirates/);
+
+    const review = await server.callTool('crew_blind_review', { draft_path: rel('CV.docx'), job_title: 'Front Desk Agent', requirements_text: `${ADVERT}\nhttps://page.example.org/job` });
+    assert.match(review.recruiter.strengths.join(' '), /Covers [1-9]\d* of/);
+    assert.doesNotMatch(JSON.stringify(review), /https|page\.example/);
+
+    const judged = await server.callTool('crew_evaluate_role', { title: 'Front Desk Agent', company: 'Example Hotel', location: 'Dubai, UAE', jd_text: ADVERT });
+    assert.equal(Object.keys(judged)[0], 'judge');
+    assert.equal(judged.sections, undefined);
+    assert.ok(judged.notInProfile.includes('NEBOSH'));
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('a file without text is called unreadable, and a strange CV is still read', async () => {
+  const ws = tmp();
+  try {
+    const empty = path.join(ws, 'scan.pdf');
+    fs.writeFileSync(empty, '%PDF-1.4\n1 0 obj\n<< /Length 4 >>\nstream\nq Q\nendstream\nendobj\n%%EOF');
+    const none = await checkCvFile(empty, {});
+    assert.equal(none.canBeRead, false);
+    assert.match(none.problems[0], /picture/);
+    const own = path.join(ws, 'mine.txt');
+    fs.writeFileSync(own, 'page 1\nMaya Example\nWork history\nReceptionist, Creek Lodge, 2021 - present\nChecked in guests in Opera for three years and more, every day.');
+    const read = await checkCvFile(own, { dossier: MAYA });
+    assert.match(read.problems.join(' '), /not the first thing[\s\S]*no email|not the first thing[\s\S]*email address cannot/i);
+    assert.equal(read.jobs, '1 dated lines');
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});
+
+test('the page number never stands before the name', { skip: hasBrowser ? false : 'needs Chrome or Edge' }, () => {
+  const ws = tmp();
+  try {
+    const long = { ...CV, pages: 3, experience: Array.from({ length: 6 }, (_, i) => ({ ...CV.experience[0], employer: `Lodge ${i}`, startDate: `${YEAR - 20 + i * 3}-01`, endDate: `${YEAR - 18 + i * 3}-01`, isCurrent: false, bullets: Array.from({ length: 6 }, (__, n) => `Checked in many guests in Opera on busy shifts, day and night, with great care for every one of them, number ${n}.`) })) };
+    const pack = ApplyPackGenerator.writeApplyPack(ws, 'A', 'Front Desk Agent', { dossier: MAYA, tailoredCv: long });
+    assert.ok(pack.pages > 1);
+    const { text } = DocGenerator.inspectAtsTextLayer(pack.files['CV.pdf']);
+    assert.match(text.trim(), /^Maya Example(?! \|)/);
+    assert.match(text, /Maya Example \| *\n? *2/);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});

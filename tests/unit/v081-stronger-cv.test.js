@@ -31,7 +31,7 @@ const cv = (over = {}) => ({
 
 test('the posting\'s own subjects are found, without its employer\'s name', () => {
   const words = postingSubjects(JOB).map(s => s.word).join(' ');
-  for (const w of ['inventory', 'automation', 'safety']) assert.match(words, new RegExp(w));
+  for (const w of ['inventory', 'automation', 'safety']) assert.match(words, new RegExp(w, 'i')); // written as the advert writes them
   assert.doesNotMatch(words, /northline|stores/);
 });
 

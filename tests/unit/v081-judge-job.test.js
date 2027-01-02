@@ -237,11 +237,13 @@ describe('crew evaluate', () => {
       fs.writeFileSync(path.join(ws, 'dossier.json'), JSON.stringify(developer));
       const posting = path.join(elsewhere, 'posting.txt');
       fs.writeFileSync(posting, `Title: Backend Developer\nCompany: Example Inc\nLocation: Remote (US or Canada)\n\nJava and Spring.${pad}`);
-      const one = run('--file', posting, '--workspace', ws, '--json');
+      const one = run('--file', posting, '--workspace', ws, '--json', '--full');
       assert.equal(one.status, 0, one.stderr);
       const report = JSON.parse(one.stdout);
       assert.deepEqual([report.judge.verdict, report.judge.blockers[0].type], ['skip', 'place']);
       assert.equal(report.sections.A.company, 'Example Inc');
+      const brief = JSON.parse(run('--file', posting, '--workspace', ws, '--json').stdout);
+      assert.deepEqual(Object.keys(brief), ['job', 'judge', 'notInProfile'], 'the answer alone, without --full');
 
       const jobs = path.join(elsewhere, 'jobs.json');
       fs.writeFileSync(jobs, JSON.stringify([

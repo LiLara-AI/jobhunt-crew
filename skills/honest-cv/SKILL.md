@@ -30,12 +30,10 @@ tool names, scores or check results.
   the user **one** short message with at most three questions, then write with
   what you have. The three that lift a CV most: how they got their best result
   (what was wrong, what they changed), the size or level of the one thing this job
-  needs most, and why this employer. Every trade is judged by a few figures of its own (a call
-  center: calls a month, service level, handling time; a shop: sales per month; a ward: beds and
-  staff per shift). When none of them is on record, ask for those first: a hiring manager looks
-  for them before anything else. Numbers are the hardest part for most people, so make it easy: give
-  ranges to pick from ("about 20, 50 or 100 a day?"), and take "roughly" for an answer. Do not wait to be complete, and never fill a
-  hole with a guess.
+  needs most, and why this employer. Every trade is judged by a few figures of its own: they stand in the
+  table "What each trade is judged by" in `skills/setup/SKILL.md`. When none of them is on record, ask for those
+  first. Give ranges to pick from ("about 20, 50 or 100 a day?"), and take "roughly" for an answer. Do not wait
+  to be complete, and never fill a hole with a guess.
 
 ## 2. Decide before writing
 
@@ -76,8 +74,8 @@ proofs; the best result of the whole CV belongs here. If the posting asks for a
 number of years, the years are here too. Last, the first thing this recruiter checks
 before reading on, when it is a real question for this job: the licence or eligibility
 for that country, the visa or right to work, the move, the notice period. For a step up,
-say it openly and next to its proof: "applying for a first post as head of department
-after a year as KS3 coordinator". For a job in the Gulf, the residence or visa status and the notice
+show the proof of the next level ("leads three accountants and runs the department when the manager is away");
+name the step itself only where the reader would ask, as in a first post as head of department. For a job in the Gulf, the residence or visa status and the notice
 period help in one short line, when the user has told you them; a photo only if they want one. Never end on a break, an unfinished course or something
 missing. Show the person at today's level: a first job as an agent or a clerk stands in its own
 place at the end, not in the summary. No adjectives about character.
@@ -127,8 +125,7 @@ words; the job's own bullets add how it was done, or other results.
   into one or two strong bullets, not into four thin ones.
 - Put the number where the eye lands, early in the line, and say what it was
   before when the user gave that.
-- Not every bullet needs a number. A concrete thing ("the night shift alone",
-  "on a street closed to trucks") is as good.
+- Not every bullet needs a number. A concrete thing ("the night shift alone") is as good.
 - Give the user the credit. Who ran the team, the project or the shift "led" it; what their
   team achieved under them is their result. Use the verb of someone who was in charge: led, built,
   ran, set up, turned around, negotiated, launched. Keep "helped" for work where they
@@ -138,8 +135,7 @@ words; the job's own bullets add how it was done, or other results.
   and how it was reached. A page where every line is a bare percentage stops convincing.
 - Say what it meant when the user's facts show it: a profit, a contract kept, a launch on time,
   hours saved. "Reduced waiting time by 70%" is good; "…by redesigning the booking flow" is better.
-- Different verbs, normal ones. No first person ("I", "my"), no full sentences
-  with a subject.
+- Different verbs, normal ones, and no first person.
 
 **Private figures.** A CV travels. When a figure is the employer's own business (money
 saved or lost, revenue, the size of the fleet or the customer base), above all at the present
@@ -157,8 +153,7 @@ and what the user was in charge of. Results stay in the bullets.
 
 **Words of the posting.** Where the user did the same thing, use the posting's
 own term, so that a person and a search both find it. Where they did not, do not
-borrow the word. Do not chase every keyword: CVs that repeat most of a posting get fewer
-interviews than those that answer its main needs well.
+borrow the word. Do not chase every keyword: answer the main needs well.
 
 **Dates.** Months and years as the user gave them. A break of three months or
 more gets one calm line in its place in time, with the reason only in the words
@@ -167,23 +162,28 @@ Apr 2024". When the time was used for something, `label` names that instead of
 "Career break": "Relocation", "Full-time study", "Military service". No apology. If
 you see a gap the user has not mentioned, ask once.
 
-**Skills.** Eight to fifteen, in two to four groups named in the job's language.
-Only what the user has. The first group holds what the posting asks for. Leave
-out what every adult has.
+**Skills.** Eight to fifteen, in two to four groups named in the job's language; up to twenty-five in four or five
+groups for software, data and engineering, where the reader looks tools up. Only what the user has. The first
+group holds what the posting asks for. Leave out what every adult has.
+
+**Languages.** They come from the profile by themselves, as the last row of the skills. Place them yourself, as a
+group or in the headline, when the posting asks for them. When it wants "excellent" and the user said "good" or
+"fair", write what they do with it ("English, every day with guests and in email"): neither the higher word nor a
+low mark.
 
 **Certificates and degrees.** Exactly as they are: "in progress, expected July
-2028", "Level 2", "exam booked for October". An unfinished course that fits the job
+2028", "Level 2", "exam booked for October". A licence the employer checks goes near the top; a course certificate
+stands at the end with the studies. An unfinished course that fits the job
 stands with the certificates, not only in the summary, but never as the only line there. Leave out an expired paper the
 posting does not ask for, and an old school.
 
-**Length.** One page for a first job and up to about eight years of work (ten in the USA, Canada and France),
-otherwise two pages that are both well filled. Three only for a long career whose earlier jobs also answer
-this posting; academic and some medical CVs take what the record needs. When the last page comes back less than half full, cut to
-fewer pages or add real content you left out.
+**Length.** The plan from the tool says how many pages this career and country deserve; fill them well. When the
+last page comes back less than half full, cut to fewer pages or add real content you left out.
 
 **Special cases.**
 - *Change of field:* a section before the experience with the two or three things that are already
   the new job, whichever job they come from; the dated list stays complete below.
+- *Own projects* without an employer go in a "Projects" section, never as a job.
 - *Freelance or project work:* one job for the whole time ("Freelance photographer, 2019 – today"), and the best
   projects with the client's name, or its kind when it is private, in a "Projects" section.
 - *Nursing, care, trades, driving:* licence number, class and validity belong in `certifications`; they are printed near the top.
@@ -202,8 +202,8 @@ make someone conclude it.
 |---|---|---|
 | Hotel | Responsible for guest check-in and handling complaints in a busy environment. | Checked in up to 120 guests a shift at a 210-room airport hotel and settled complaints at the desk before they reached the duty manager. |
 | Retail sales | Results-driven sales professional with a proven track record of exceeding targets. | Sold mobile contracts in a mall branch for four years, above target in 41 of 48 months. |
-| Pharmacy | Helped with stock control and expiry checks. | Checked expiry dates on 1,400 lines every month with one colleague; write-offs fell from 3% to under 1% of stock. |
-| Kitchen | Worked as sous chef and was in charge of many tasks including ordering. | Ran the grill section for 180 covers a night and placed the weekly meat and fish order. |
+| Software | Worked on backend microservices using Go, Kafka and Kubernetes. | Replaced a nightly import with a Kafka consumer in Go: 3 million events a day, each visible in under two minutes instead of six hours. |
+| Accounting | Responsible for month-end closing and reconciliations. | Cut the month-end close of two companies from 12 working days to 5 by moving accruals ahead and reconciling the bank daily. |
 | Data | Utilized advanced analytics to drive business decisions. | Built the weekly churn report in SQL that the retention team uses to choose whom to call. |
 | Changer | Seeking to leverage transferable skills in a new challenging career. | Primary teacher moving into museum education: planned 30 gallery visits for classes of 28 and wrote the worksheets the museum still hands out. |
 | Letter opening | I am writing to express my interest in the position advertised on your website. | Your night team covers three buildings with two people. I did that at Marlow House for two winters. |
@@ -285,11 +285,8 @@ invite them? Without a helper, do it yourself as if somebody else had written it
    letter; an essential requirement answered nowhere; a letter that is the CV in
    sentences; a weakness offered without need.
 2. Fix them, going back to the facts for something better.
-3. Put the old and new version side by side for this job. Keep the better one of
-   each part.
-
-One round is usually enough; do a second only if the reader would not have invited them. This
-is your own work and never needs the user's approval.
+3. Keep the better version of each part. One round is usually enough. This is your own work and never needs the
+   user's approval.
 
 ## 7. Save the files
 
@@ -310,13 +307,14 @@ Call `crew_apply_pack` once with everything:
     "skillGroups": [{ "category": "...", "items": ["..."] }],
     "education": ["..."], "certifications": ["..."]
   },
+  "location": "Riyadh, Saudi Arabia",
   "cover_letter_text": "...",
   "facts": ["things the user said in this chat that are not saved yet"],
   "notes": { "emphasis": ["..."], "gaps": ["..."], "questions": ["..."] }
 }
 ```
 
-- Name and contact details come from the profile. `sections`, `intro` and `gaps` are
+- Name, contact details, links and languages come from the profile. `sections`, `intro` and `gaps` are
   optional; an item of a section is plain text, or has a `lead` that is shown in bold; a break saved in the profile appears by itself unless you send `[]`.
 - Without a tracked job, send `company`, `role_title` and `job_description`
   instead of `job_id`.
@@ -324,40 +322,52 @@ Call `crew_apply_pack` once with everything:
   was wrong or the user wants something else. `order` is a list of `summary`, `results` (your sections with
   `before`), `experience`, `projects`, `sections`, `education`, `certifications`, `skills`. A section called "Projects" or
   "Portfolio" finds its place by itself. The looks: `first-job`, `hands-on` (trades, shops, hospitality, care),
-  `minimal-clean` (specialists), `executive-modern` (managers), `board-brief` (executives), `long-career`,
-  `jake-engineering` (technical), `academic-medical`, `harvard-classic` (law, finance, public service), and `arabic-rtl`,
+  `harvard-classic` (law, finance and public service, managers included), `executive-modern` (all other managers),
+  `minimal-clean` (specialists), `board-brief` (executives), `long-career`, `jake-engineering` (technical),
+  `academic-medical`, and `arabic-rtl`,
   which takes the order and colour of the look that fits. Offer another look only if the user cares about it.
 - `language` is the language of the posting, as a two-letter code. It sets the headings, the months and
   the word for "present" in both files.
+- **Two languages for one job:** call it twice with the same company and role. The second set is saved beside the
+  first (`CV-ar.pdf`, `notes-ar.md`); nothing is replaced.
+- The letter gets its date, and a subject line and sign-off where the country expects them, unless you wrote them.
 - `notes` is for the user, in their language, short: three things the CV puts
   first, the honest gaps with the nearest true answer, and three to five
   questions they are likely to hear. For a language other than English and Arabic add
   `"labels"` with your translation of its headings: `emphasis`, `gaps`, `questions`, `form`, `check`,
   `left`, `said`, `notice`, `work`, `salary`, `move`, `none`, `submit`.
 
-The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`,
+The files land in `applications/<company>-<role>/`: `CV.pdf`, `CV.docx`, `Letter.pdf`,
 `Letter.docx`, `notes.md`, and `Posting.md`, a copy of the advert for the interview, because
 adverts disappear.
 
-**Read the result:**
-- `format`: the look, the order and a plain `reason`. Tell the user that reason in one sentence, in their language.
-- `improve`: up to six changes that would lift this CV most, each with the words it is about:
-  proof the user has and the CV leaves out, a need of the posting that stands too low, a line that
-  only names a duty. Work through them and call again. Skip one only when it is wrong for this job.
-- `notSaid`: details that are not in the profile. They **are** in the files. This is a check on
-  your own slips, such as a mistyped figure or a tool taken from the posting. If the user said it in
-  this chat, or it is only another way to say what they said, leave it and add it to `facts` next
-  time. If you put it in yourself, correct it and call again. Settle it alone; do not bring the
-  user a list of words to justify.
-- `warnings`: the same, for small things.
+**Work through the answer.** Start with `table`: one row for each thing the posting asks for, required first.
+
+- `shown`: done. `sayAlso` gives the posting's own word for something the CV calls by another name; put it beside,
+  if it is true.
+- `known`: the user told you this, and the CV leaves it out. Use the quoted fact, best in an experience line.
+- `skillsOnly`: stands in a list without proof. Move it into the line of the job where it was used.
+- `nowhere`: nobody has said anything about it. Pick at most three that matter most for this job and ask about them
+  in **one** message ("Have you used X, even a little?"). What the user does not have stays out of the CV: never
+  write it in because the posting wants it. Leave the rest, and tell the biggest gap in `notes`.
+- `notCompared`: written in the other language; look yourself. `years`: what the dates show against what is asked.
+
+Then the rest, and save again:
+- `improve`: changes that would lift this CV or letter most, each with the words it is about. Skip one only when it
+  is wrong for this job.
+- `notPrinted`: saved things this CV leaves out. Fine when it is your choice.
+- `notSaid` and `warnings`: details the profile does not hold. They **are** in the files. This is a check on your own
+  slips, such as a mistyped figure, a tool taken from the posting or a result nobody told you. If the user said it in
+  this chat, or it only says the same in other words, leave it and add it to `facts`. Otherwise correct it. Settle it
+  alone; do not bring the user a list of words to justify.
 - `fixes`: the only things not printed: a question still open (`[CONFIRM]`), and a name, phone or
   email that differs from the user's own.
-- `pages` and `lastPageFill`: under 0.5 on the last page means rework the length.
-- `messages`: things to pass on to the user in plain words. When it says that they had changed a file
-  by hand, read their version (`crew_read_resume`), carry their changes into your draft and save again:
-  their wording wins.
-- An Arabic CV goes into an online form as `CV.docx`: some systems read the letters
-  of an Arabic PDF in the wrong order. The PDF is for sending to people.
+- `format.reason`: tell the user in one sentence, in their language, why the CV looks as it does.
+- `messages`: pass them on in plain words. When the user had changed a file by hand, read their version
+  (`crew_read_resume`), carry their changes into your draft and save again: their wording wins.
+
+`crew_ats_check` reads the finished file back as an applicant system does. Call it once at the end and settle what it
+lists under `problems`. An Arabic CV goes into an online form as the Word file; the PDF is for sending to people.
 
 Then look at the finished `CV.pdf` once if you can open it, and tell the user in
 two or three sentences: where the files are, what you put first and why, and the

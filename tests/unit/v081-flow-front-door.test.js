@@ -82,7 +82,7 @@ test('setup asks five things at most, in one message', () => {
 test('the profile shape in setup matches the shared one and loads in the engine', () => {
   const json = skill('setup').match(/```json\n([\s\S]*?)\n```/)[1];
   const shape = JSON.parse(json);
-  assert.deepEqual(Object.keys(shape.preferences).sort(), ['cities', 'countries', 'fields', 'languages', 'noticePeriod', 'refuses', 'salaryFloors', 'titles', 'workModes', 'workRights']);
+  assert.deepEqual(Object.keys(shape.preferences).sort(), ['cities', 'countries', 'fields', 'languages', 'noticePeriod', 'refuses', 'relocation', 'salaryFloors', 'titles', 'workModes', 'workRights']);
   assert.deepEqual(Object.keys(shape.gaps[0]), ['from', 'to', 'note']);
   assert.deepEqual(Object.keys(shape.preferences.salaryFloors[0]), ['amount', 'currency', 'period', 'place']);
   assert.equal(shape.claims[0].status, 'VERIFIED');
