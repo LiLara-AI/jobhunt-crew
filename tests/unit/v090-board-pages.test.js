@@ -90,7 +90,7 @@ test('a result list from HTML: clean links, ids, exact days, pay, and nothing hi
 });
 
 /** Runs the script text in a page made of saved HTML, as a browser would. */
-const runScript = (id, html, url) => vm.runInNewContext(pageScript(id), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), location: { href: url, hostname: new URL(url).hostname } });
+const runScript = (id, html, url) => JSON.parse(JSON.stringify(vm.runInNewContext(pageScript(id), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), location: { href: url, hostname: new URL(url).hostname } })));
 
 test('the page script only looks: no request, click or change, and it is valid for every board', () => {
   for (const id of [...Object.keys(BOARDS), '']) {
@@ -101,7 +101,7 @@ test('the page script only looks: no request, click or change, and it is valid f
   }
   const answer = runScript('bayt', baytPage, BAYT);
   assert.deepEqual(read({ json: answer }).rows, read({ url: BAYT, html: baytPage }).rows);
-  assert.ok(answer.length < 1200, 'a card costs a few hundred characters');
+  assert.ok(JSON.stringify(answer).length < 1200, 'a card costs a few hundred characters');
 });
 
 test('the answer of the page script gives the same rows', () => {
@@ -182,6 +182,44 @@ test('LinkedIn and Indeed cards keep one short address per advert', () => {
   const jk = (id, t, c) => `<td><div class="job_seen_beacon"><h2><a data-jk="${id}" href="/rc/clk?jk=${id}&amp;bb=longtracking"><span>${t}</span></a></h2><div><span data-testid="company-name">${c}</span><div data-testid="text-location">Riyadh</div></div></div></td>`;
   const indeed = read({ url: 'https://sa.indeed.com/jobs?q=x&l=Riyadh', html: `<table><tr>${jk('0a1b2c3d4e5f6071', 'Operations Manager', 'Example Foods')}${jk('1a1b2c3d4e5f6071', 'Site Manager', 'Sample Build')}</tr></table>` });
   assert.deepEqual(indeed.rows.map(r => [r.url, r.company, r.location]), [['https://sa.indeed.com/viewjob?jk=0a1b2c3d4e5f6071', 'Example Foods', 'Riyadh'], ['https://sa.indeed.com/viewjob?jk=1a1b2c3d4e5f6071', 'Sample Build', 'Riyadh']]);
+});
+
+test('LinkedIn without an account: its public list, and no text longer than a browser tool passes on', () => {
+  const card = (id, t, c) => `<li><div class="base-card" data-entity-urn="urn:li:jobPosting:${id}"><a href="https://sa.linkedin.com/jobs/view/some-title-at-%D8%A7%D9%84-${id}?position=1&amp;refId=x"><span class="sr-only"> ${t} </span></a><div><h3> ${t} </h3><h4><a href="https://sa.linkedin.com/company/x"> ${c} </a></h4><div><span> Riyadh, Riyadh, Saudi Arabia </span><div>Actively Hiring</div><time datetime="2026-12-24">1 week ago</time></div></div></div></li>`;
+  const url = 'https://www.linkedin.com/jobs/operations-director-jobs-riyadh?position=1&pageNum=0';
+  const html = `<button>Sign in</button><div>Already on LinkedIn? Sign in</div><h1>772 Operations Director Jobs in Riyadh</h1><ul>${card(4100000011, 'Operations Director', 'Example | مثال')}${card(4100000012, 'Duty Manager', 'Sample Air')}</ul>`;
+  const page = read({ json: runScript('linkedin', html, url) });
+  assert.deepEqual([page.kind, page.total, page.rows.length], ['list', 772, 2]);
+  assert.deepEqual({ ...page.rows[0] }, { title: 'Operations Director', company: 'Example | مثال', location: 'Riyadh, Riyadh, Saudi Arabia', country: 'SA', url: 'https://www.linkedin.com/jobs/view/4100000011', source: 'linkedin', postedAt: '2026-12-26', requisitionId: '4100000011' });
+  const link = boardLinks({ titles: ['Operations Director'], countries: ['SA'], cities: ['Riyadh'] }, { boards: ['linkedin'] })[0].links[0];
+  assert.equal(link.withoutAccount, 'https://www.linkedin.com/jobs/operations-manager-jobs-riyadh');
+
+  const advert = runScript('linkedin', `<h1>Operations Director</h1><h4>Example</h4><div>Riyadh, Saudi Arabia</div><p>${'Lead the daily work of six depots. '.repeat(90)}</p>`, 'https://www.linkedin.com/jobs/view/4100000011/');
+  const longest = v => (typeof v === 'string' ? v.length : Math.max(0, ...Object.values(v || {}).map(longest)));
+  assert.ok(longest(advert) <= 950, String(longest(advert)));
+  const full = read({ json: advert });
+  assert.equal(full.kind, 'advert');
+  assert.equal(full.rows[0].description.match(/six depots/g).length, 90);
+});
+
+test('LinkedIn signed in, the list whose cards have no link', () => {
+  const card = (id, t, c, place, state = '') => `<div><div role="button" componentkey="job-card-component-ref-${id}"><div componentkey="job-card-component-ref-${id}"><p><span>${state}${t} (Verified job)</span><span aria-hidden="true">${t} </span></p><p>${c}</p><p>${place}</p><p>Viewed</p><p><span>Posted 2 weeks ago</span><span aria-hidden="true">2 weeks ago</span></p></div></div><button aria-label="Dismiss ${t} job"></button></div>`;
+  const html = `<p>51 results</p><div>${card(4100000021, 'Director - Client Success', 'Example Pay', 'Riyadh Region (On-site)', 'Selected, ')}${card(4100000022, 'General Manager – Pre-Opening | Earth', 'Sample Hotels', 'Riyadh (Hybrid)')}${card(4100000023, 'Services Director', 'Sample Rail', 'Riyadh')}</div><div><a href="/jobs/view/4100000021/?x=1">Director - Client Success</a></div>`;
+  const page = read({ json: runScript('linkedin', html, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4100000021&keywords=Director') });
+  assert.equal(page.total, 51);
+  assert.deepEqual(page.rows.map(r => [r.title, r.company, r.location, r.workMode, r.postedAt, r.url.split('/').pop()]), [
+    ['Director - Client Success', 'Example Pay', 'Riyadh Region', 'onsite', '2026-12-19', '4100000021'],
+    ['General Manager – Pre-Opening | Earth', 'Sample Hotels', 'Riyadh', 'hybrid', '2026-12-19', '4100000022'],
+    ['Services Director', 'Sample Rail', 'Riyadh', undefined, '2026-12-19', '4100000023']
+  ]);
+  assert.ok(page.rows.every(r => !/ago|Viewed/.test(r.description || '')));
+  // A browser tool that hides addresses with a search in them.
+  const answer = runScript('linkedin', html, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4100000021&keywords=Director');
+  const hidden = read({ json: { ...answer, url: '[BLOCKED]' } });
+  assert.deepEqual([hidden.board, hidden.rows[2].url], ['linkedin', 'https://www.linkedin.com/jobs/view/4100000023']);
+  const bayt = runScript('bayt', baytPage, BAYT);
+  assert.equal(read({ json: { ...bayt, url: '' } }).rows[0].url, 'https://www.bayt.com/en/saudi-arabia/jobs/some-title-5519301');
+  assert.doesNotMatch(bayt.cards.join(), /utm_source/);
 });
 
 test('accessibility trees of three browser tools', () => {

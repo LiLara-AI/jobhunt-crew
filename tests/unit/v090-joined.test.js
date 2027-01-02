@@ -163,7 +163,7 @@ test('with the plan the page script hands over the wanted work in full and the r
   const card = (n, title) => `<li><h2><a href="/en/saudi-arabia/jobs/x-700000${n}/">${title}</a></h2><div>Blue Rides</div><div>Riyadh, Saudi Arabia</div><div>2 days ago</div></li>`;
   const html = `<title>Jobs</title><ul>${card(1, 'Operations Manager')}${card(2, 'مدير أول للعمليات')}${card(3, 'Spa Manager')}</ul>`;
   const answer = vm.runInNewContext(pageScript('bayt', plan()), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), sessionStorage: {}, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } });
-  assert.deepEqual(JSON.parse(answer).others, ['Spa Manager']);
+  assert.deepEqual([...answer.others], ['Spa Manager']);
   const page = readBoardPage({ json: answer });
   assert.deepEqual([page.rows.length, page.otherWork, page.shown, page.searched], [2, 1, 3, true]);
 });
@@ -194,7 +194,7 @@ test('short words, accents and the user\'s own title are wanted work too', () =>
   const run1 = (wanted, country, shown) => {
     const p = buildPlan({ titles: [wanted], countries: [country] });
     const html = `<title>Jobs</title><ul>${[...shown, 'Spa Therapist'].map((t, i) => `<li><h2><a href="/en/saudi-arabia/jobs/x-700000${i}/">${t}</a></h2><div>Blue Rides</div><div>Riyadh, Saudi Arabia</div><div>2 days ago</div></li>`).join('')}</ul>`;
-    return JSON.parse(vm.runInNewContext(pageScript('bayt', p), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), sessionStorage: {}, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } })).others;
+    return [...vm.runInNewContext(pageScript('bayt', p), { document: Object.assign(parseHtml(html), { title: 'Jobs' }), sessionStorage: {}, location: { href: 'https://www.bayt.com/en/saudi-arabia/jobs/x-jobs/', hostname: 'www.bayt.com' } }).others];
   };
   for (const [wanted, country, ...shown] of [['HR Manager', 'Saudi Arabia', 'HR Manager', 'Senior HR Officer'], ['QA Engineer', 'Egypt', 'QA Engineer'], ['UX Designer', 'Germany', 'UX Designer'], ['Verkäufer', 'Germany', 'Verkäufer (m/w/d)'], ['Électricien', 'France', 'Électricien F/H'], ['Inżynier', 'Poland', 'Inżynier budowy'], ['محاسب أول', 'Egypt', 'محاسب أوّل']]) {
     assert.deepEqual(run1(wanted, country, shown), ['Spa Therapist'], wanted);
@@ -332,7 +332,23 @@ test('Mansbk: cards become rows without the site\'s own pay estimate, and each k
 test('Arabic words with "for" and "and" written onto them, and other names of customer experience, are read', () => {
   const { widenTitles, matchTitle, wantedWords } = require('../../lib/discovery/titles');
   const wide = widenTitles(['Director of Customer Experience', 'Director of Operations'], ['en', 'ar']);
-  for (const t of ['Director of End-User Experience & Care', 'Experience Senior Manager', 'مدير تجربة المستفيدين', 'المدير الأول لتجربة العملاء وتحليلات السوق', 'المدير الأول لعمليات النقل']) assert.notEqual(matchTitle(t, wide).fit, 'no', t);
-  for (const t of ['User Experience Designer', 'Employee Experience Manager']) assert.equal(matchTitle(t, wide).fit, 'no', t);
+  for (const t of ['Operational Excellence Manager', 'Associate Director - Operational Readiness', 'Director of End-User Experience & Care', 'Experience Senior Manager', 'مدير تجربة المستفيدين', 'المدير الأول لتجربة العملاء وتحليلات السوق', 'المدير الأول لعمليات النقل']) assert.notEqual(matchTitle(t, wide).fit, 'no', t);
+  assert.equal(matchTitle('Client Success Manager', widenTitles(['Customer Success Manager'], ['en'])).fit, 'yes');
+  for (const t of ['User Experience Designer', 'Employee Experience Manager', 'Operational Risk Manager', 'Operational Technology Manager']) assert.equal(matchTitle(t, wide).fit, 'no', t);
   assert.match('director cx & satisfaction', new RegExp(wantedWords({ titles: ['Director of Customer Experience'], local: { ar: [] } }), 'i'));
+});
+
+test('one post on two sites is one job when the employer carries a second or a longer name', () => {
+  const { JobSet, sameEmployerName } = require('../../lib/discovery/search');
+  const set = new JobSet();
+  const post = { title: 'Director, Event Operations', company: 'Example City Investment Company', location: 'Riyadh, Saudi Arabia', url: 'https://jobs.example.com/1', source: 'workable', description: 'For Saudi nationals.' };
+  set.add(post);
+  const again = set.add({ ...post, company: 'Example City | مدينة المثال', url: 'https://www.linkedin.com/jobs/view/4100000031', source: 'linkedin', description: '' });
+  assert.equal(again.isNew, false);
+  assert.deepEqual([again.entry.company, again.entry.description, again.entry.alsoOn], [post.company, 'For Saudi nationals.', ['https://www.linkedin.com/jobs/view/4100000031']]);
+  // Another city, no city, another title, a hidden employer or a second advert on the same site stay separate.
+  const other = { ...post, company: 'Example City', source: 'linkedin' };
+  for (const [n, change] of [{ location: 'Jeddah, Saudi Arabia' }, { location: 'Saudi Arabia' }, { title: 'Director, Event Planning' }, { company: 'Confidential' }, { source: 'workable' }].entries()) assert.equal(set.find({ ...other, url: `https://x.example/${n}`, ...change }), null, JSON.stringify(change));
+  assert.equal(sameEmployerName('نايلة | Nayla', 'Nayla Finance'), true);
+  assert.equal(sameEmployerName('Nayla | نايلة', 'Noon | نون'), false);
 });

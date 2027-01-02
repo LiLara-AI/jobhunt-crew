@@ -36,6 +36,10 @@ A signed-in Chrome often passes where a plain one does not.
 - **GulfTalent, Forasna, Jadarat:** go on with the page buttons. **Google:** scroll with the browser's own wheel or Page Down; scrolling by script loads nothing. **Glassdoor:** "Show more
   jobs". Everywhere else open the next link in `pages`.
 - **LinkedIn, signed in:** scroll its list to the end first. Cards further down are empty until then.
+- **LinkedIn, not signed in:** the search address leads to its sign-in page. Open `withoutAccount` of the link instead: LinkedIn's
+  own public list for that title and city, up to 60 adverts, whose adverts open in full too. Decide before the first page which
+  of the two you use. Its rules against automated reading hold there as well, so the user's yes comes first. When a sign-in page
+  shows, stop, and take the rest from alert emails or Google jobs.
 
 ## Read a page
 
@@ -49,7 +53,7 @@ A signed-in Chrome often passes where a plain one does not.
 3. Write that answer to a file, several pages as one list, and run `crew discover read-page --file pages.json --save --json`
    [action: read_page, `page`, `save: true`]. It reads, merges and saves in one go. Without scripts, give
    `{ "url": ..., "title": ..., "html": ... }` instead, with the accessibility tree as `snapshot` or the copied `text` in
-   place of `html`. Text alone has no links.
+   place of `html`. When the tool hid the page's address in `url`, write the one you opened there. Text alone has no links.
 4. Look at what comes back:
 
 | `kind` | Meaning | Do |

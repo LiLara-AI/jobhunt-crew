@@ -150,6 +150,10 @@ const BOARDS = {
     name: 'LinkedIn', live: 'login',
     link: ({ title, city, cc, days }) => `https://www.linkedin.com/jobs/search/?keywords=${enc(title)}&location=${enc([city, countryName(cc)].filter(Boolean).join(', '))}${days ? `&f_TPR=r${days * 86400}` : ''}`,
     page: (u, n) => u.searchParams.set('start', (n - 1) * 25),
+    // Its own public lists, up to 60 adverts, for someone who is not signed in. The search address asks for an account.
+    open: ({ title, city, cc }) => (ARABIC.test(title) ? '' : `https://www.linkedin.com/jobs/${slug(title)}-jobs-${slug(city || countryName(cc))}`),
+    // One of its two signed-in lists has links; the other has only this mark on each card, and says every title twice.
+    attr: 'componentkey', attrId: '^job-card-component-ref-(\\d{6,})', links: true, twice: true,
     host: '(^|\\.)linkedin\\.com$', job: '^/jobs/view/(?:[^/?]*-)?(\\d{6,})',
     url: id => `https://www.linkedin.com/jobs/view/${id}/`,
     text: { at: /\((?:On-site|Hybrid|Remote|في الموقع|هجين|عن بُعد|عن بعد)\)$/, back: 2 }
@@ -220,7 +224,7 @@ function searchLink(id, { title, city = '', country, days = 0 }) {
  * Ready search links for every board that fits the plan, in the order worth opening.
  * @param {object} plan - from buildPlan(), or { titles, cities, countries } typed in
  * @param {{days?: number, pages?: number, boards?: string[], titlesPerBoard?: number}} [options] - newer than so many days (default: any age); pages per search
- * @returns {{board, name, live, note?, more?, links: {title, place, url, pages: string[]}[]}[]}
+ * @returns {{board, name, live, note?, more?, links: {title, place, url, withoutAccount?, pages: string[]}[]}[]}
  */
 function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard = 8 } = {}) {
   const countries = [...new Set(list(plan.countries).map(c => countryCode(c.code || c)).filter(Boolean))];
@@ -248,7 +252,8 @@ function boardLinks(plan, { days = 0, pages = 3, boards = null, titlesPerBoard =
     const links = places.flatMap(p => titles.map(title => {
       const url = searchLink(id, { title, city: p.city, country: p.cc, days });
       const next = url && b.page ? Array.from({ length: pages - 1 }, (_, i) => { const u = new URL(url); b.page(u, i + 2); return u.href; }) : [];
-      return { title, place: p.city || countryName(p.cc), url, pages: next };
+      const open = url && b.open ? b.open({ title, city: p.city, cc: p.cc }) : '';
+      return { title, place: p.city || countryName(p.cc), url, ...(open ? { withoutAccount: open } : {}), pages: next };
     })).filter((l, i, all) => l.url && all.findIndex(x => x.url === l.url) === i);
     return { board: id, name: b.name, live: b.live, ...(b.note ? { note: b.note } : {}), ...(b.more ? { more: b.more } : {}), links };
   }).filter(b => b.links.length > 0);
@@ -323,7 +328,7 @@ function collect(doc, o) {
   };
   const local = href => String(href).replace(/^https?:\/\/([^/?#]+)/i, (m, h) => (host.test(h) ? '' : '!'));
   const shape = p => p.split(/[?#]/)[0].split('/').map(s => (/^\d{4,}$/.test(s) ? '#' : /\d{4}|[0-9a-f]{8}-/.test(s) ? '*#' : /\d|-|%|_/.test(s) ? '*' : s)).join('/') + (/\?.*\d{4}/.test(p) ? '?#' : '');
-  const marks = root => Array.from(root.querySelectorAll(o.attr ? '[' + o.attr + ']' : 'a[href]'));
+  const marks = root => (o.attr ? Array.from(root.querySelectorAll('[' + o.attr + ']')) : []).concat(!o.attr || o.links ? Array.from(root.querySelectorAll('a[href]')) : []);
   const body = doc.body || doc;
   // The largest box round a link that holds no other advert; a lone advert has no neighbour to stop at.
   const around = (el, other, lone) => {
@@ -363,7 +368,7 @@ function collect(doc, o) {
   /* end */
   const idOf = el => {
     const own = o.attr && el.getAttribute(o.attr);
-    if (own) return (new RegExp(o.attrId).exec(own) || [])[1];
+    if (own && (!o.links || !el.getAttribute('href'))) return (new RegExp(o.attrId).exec(own) || [])[1];
     const p = local(el.getAttribute('href') || '');
     return job ? (job.exec(p) || [])[1] : best && shape(p) === best ? p : '';
   };
@@ -392,13 +397,14 @@ function collect(doc, o) {
 }
 
 const scriptOptions = id => {
-  const { host, job, attr, attrId, stamp, panel } = BOARDS[id] || {};
+  const { host, job, attr, attrId, links, stamp, panel } = BOARDS[id] || {};
   // A board whose cards carry no link is read from its words, so the script hands back more of them.
-  return { host, job, attr, attrId, stamp, panel, max: host && !job && !attr ? 12000 : undefined };
+  return { host, job, attr, attrId, links, stamp, panel, max: host && !job && !attr ? 12000 : undefined };
 };
 
 /**
  * Text of the script to run in the page of that board ('' or an unknown name: any other site).
+ * Its answer is an object of short pieces: some browser tools cut every text after 1,000 characters.
  * It leaves two notes in the tab, gone when the tab closes: itself, so that the next page needs only
  * eval(sessionStorage.crewRead), and the adverts already handed over, so that each comes once.
  */
@@ -412,7 +418,12 @@ let had=new Set();try{had=new Set((sessionStorage.crewSeen||'').split(' '))}catc
 const all=page.cards.length;page.cards=page.cards.filter(c=>!had.has(c[0])&&had.add(c[0]));page.known=all-page.cards.length;
 ${want ? `const want=new RegExp(${JSON.stringify(want)},'i');const plain=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/ø/g,'o').replace(/ł/g,'l').replace(/đ/g,'d').replace(/æ/g,'ae').normalize('NFD').replace(/[\\u0300-\\u036f\\u064b-\\u0655]/g,'');page.others=[];page.cards=page.cards.filter(c=>{const t=c[3]||(c[4].length<3&&c[5]||c[4]);return want.test(plain(t))||!page.others.push(t.slice(0,60))});
 ` : ''}try{sessionStorage.crewSeen=[...had].join(' ')}catch{}
-return JSON.stringify(page)};
+${BOARDS[id] ? `page.board=${JSON.stringify(id)};const keep=${JSON.stringify(BOARDS[id].keep || [])};page.cards.forEach(c=>{const [p,q]=c[1].split('?');const k=(q||'').split('&').filter(x=>keep.includes(x.split('=')[0]));c[1]=p+(k.length?'?'+k.join('&'):'')});
+` : ''}page.site=location.href.split(/[?#]/)[0];
+const cut=s=>String(s).match(/[\\s\\S]{1,900}/g)||[];
+page.cards=page.cards.map(c=>c.map(x=>String(x).replace(/ ?¦ ?/g,' | ')).join(' ¦ ').slice(0,950));page.ld=page.ld.map(cut);
+for(const k of ['text','panel'])if(page[k])page[k]=cut(page[k]);
+return page};
 try{sessionStorage.crewRead='('+go+')()'}catch{}return go()})()`;
 }
 
@@ -610,7 +621,7 @@ function readDate(line, now = Date.now()) {
   return y > 1990 && y < 2100 ? iso(Date.UTC(y, mo - 1, d)) : null;
 }
 
-const NOISE = /^(?:.|easily apply|easy apply|quick apply|1-click apply|apply(?: now| directly.*)?|new|promoted|sponsored|hot|featured|premium|save|saved|share|report|see more|view job|verified|job ad|📣.*|actively (?:hiring|recruiting|reviewing applicants)|be an early applicant|urgently hiring|hiring multiple candidates|multiple (?:openings|vacancies)|active employer|[\d.]+|[\d,]+ reviews|gehalt anzeigen|schnelle bewerbung|passe ich gut zu dieser stelle\??|التقديم السريع|التقديم السهل|قدم الآن|تقدم الآن|جديدة?|إعلان|صاحب عمل نشط|عدة شواغر|حفظ|شارك هذه الوظيفة|أرسل لي وظائف مثل هذه|linkedin|facebook|twitter|whatsapp|see match report|create (?:a )?job alert.*|\*.*premium members.*|easy apply \*|التفاصيل|سجل الدخول للتقديم)$/iu;
+const NOISE = /^(?:.|viewed|\d+ school alumni works? here|easily apply|easy apply|quick apply|1-click apply|apply(?: now| directly.*)?|new|promoted|sponsored|hot|featured|premium|save|saved|share|report|see more|view job|verified|job ad|📣.*|actively (?:hiring|recruiting|reviewing applicants)|be an early applicant|urgently hiring|hiring multiple candidates|multiple (?:openings|vacancies)|active employer|[\d.]+|[\d,]+ reviews|gehalt anzeigen|schnelle bewerbung|passe ich gut zu dieser stelle\??|التقديم السريع|التقديم السهل|قدم الآن|تقدم الآن|جديدة?|إعلان|صاحب عمل نشط|عدة شواغر|حفظ|شارك هذه الوظيفة|أرسل لي وظائف مثل هذه|linkedin|facebook|twitter|whatsapp|see match report|create (?:a )?job alert.*|\*.*premium members.*|easy apply \*|التفاصيل|سجل الدخول للتقديم)$/iu;
 const KIND = /^(?:full|part)[- ]?time|^(?:contract|temporary|permanent|internship|freelance|entry level|mid career|management|دوام|عقد|تدريب)|years?\b|\byrs\b|سنوات|سنة|خبرة|experience|festanstellung|vollzeit|teilzeit/i;
 const PAY = /(?:\b(?:sar|aed|qar|kwd|bhd|omr|egp|jod|usd|eur|gbp|inr)\b|[$€£₹]|ريال|درهم|جنيه|دينار)\s*\d|\d[\d,.]*\s*k?\s*(?:-|–|to|إلى)\s*[^\d]{0,5}[\d,.]+\s*k?\s*(?:\/|per |a |\b(?:sar|aed|egp|lacs|lakhs)\b|ريال|جنيه|درهم|شهري)|\d\s*\/\s*(?:month|year|شهري)/i;
 const NATIONALS = /\b(?:saudi|emirati|qatari|kuwaiti|bahraini|omani|egyptian|jordanian|gcc|uae|ksa)(?:\s+(?:nationals?|citizens?|candidates|applicants))?\s*only\b|\bsaudis only\b|\bsaudi nationals?\b|\bonly (?:for )?(?:saudis?|nationals|citizens)\b|(?:للسعودي|للإماراتي|للقطري|للكويتي|للمواطني|للمصري)\S*(?:\s+فقط)?|سعودي(?:ين|ة)?\s+فقط/i;
@@ -643,8 +654,11 @@ function rowOf(source, spec, card, { url, now }) {
   const [id, href, stamp, shown, ...given] = card;
   // "3 days ago by Example Ltd" is a date and an employer.
   const lines = given.flatMap(l => l.replace(GLUED, '$1\n').split('\n')).flatMap(l => { const m = /^([^()]{3,25}?) (?:by|von|par) (.{2,80})$/.exec(l); return m && readDate(m[1], now) !== null ? [m[1], m[2]] : [l]; });
-  const first = shown || lines.find(l => !NOISE.test(l)) || '';
+  let first = shown || lines.find(l => !NOISE.test(l)) || '';
   const start = Math.max(0, lines.findIndex(l => l === first));
+  // "Selected, Duty Manager (Verified job)" for a screen reader, then "Duty Manager" for the eye.
+  const again = spec.twice && lines[start + 1];
+  if (again && again.length > 3 && first !== again && first.replace(/^[^,،]{2,20}[,،] /, '').replace(/ \([^()]*\)$/, '') === again) first = again;
   const before = lines.slice(0, start).filter(l => !NOISE.test(l));
   const after = lines.slice(start + 1).filter(l => !NOISE.test(l) && !same(l, first) && !(l.startsWith(first) && l.length < first.length + 25));
   let title = first.replace(/\s+\((?:نسخة|copy)\)$| with verification$/i, '').trim();
@@ -669,7 +683,7 @@ function rowOf(source, spec, card, { url, now }) {
   // These two boards put the posting day in front of the advert's number: 281226500100.
   if (!postedAt && spec.idDate && id) postedAt = (+id.slice(4, 6) < 80 && readDate(`${id.slice(0, 2)}-${id.slice(2, 4)}-20${id.slice(4, 6)}`, now)) || '';
   if (postedAt > iso(now + DAY)) postedAt = '';
-  const rest = after.filter((l, i) => !used.has(i));
+  const rest = after.filter((l, i) => !used.has(i) && !(spec.twice && readDate(l, now) !== null));
   const salary = rest.find(l => PAY.test(l) && l.length < 90) || '';
   const mode = WORK_MODE.find(([, re]) => [title, location, ...before, ...after].some(l => l.length < 70 && re.test(l)));
   const place = resolvePlace(location);
@@ -835,9 +849,14 @@ const asObject = v => { if (typeof v !== 'string') return v; try { return asObje
  */
 function readBoardPage({ url = '', json = null, html = '', snapshot = '', text = '', title = '', board = '', now = Date.now() } = {}) {
   const given = asObject(json);
-  const fromScript = given && !Array.isArray(given) && Array.isArray(given.cards) ? given : null;
-  const address = /^https?:\/\//i.test(url) ? url : (fromScript && fromScript.url) || '';
-  const id = BOARDS[board] ? board : boardOf(address);
+  // The script hands long texts over in pieces, and a card as one line.
+  const whole = v => (Array.isArray(v) ? v.join('') : v);
+  const fromScript = given && !Array.isArray(given) && Array.isArray(given.cards)
+    ? { ...given, cards: given.cards.map(c => (typeof c === 'string' ? c.split(/ ?¦ ?/) : c)), ld: list(given.ld).map(whole), text: whole(given.text), panel: whole(given.panel) } : null;
+  // Some browser tools hide an address with a search in it; the board and the page without the search still come through.
+  const address = [url, fromScript && fromScript.url, fromScript && fromScript.site].find(u => /^https?:\/\//i.test(u || '')) || '';
+  const named = board || (fromScript && fromScript.board);
+  const id = BOARDS[named] ? named : boardOf(address);
   const spec = BOARDS[id] || {};
   let hostName = '';
   try { hostName = new URL(address).hostname.toLowerCase(); } catch { /* text alone is fine */ }
