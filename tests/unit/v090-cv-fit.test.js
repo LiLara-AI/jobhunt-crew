@@ -12,6 +12,7 @@ const { checkFacts } = require('../../lib/honest-cv/fact-check');
 const { findWeakSpots } = require('../../lib/honest-cv/cv-strength');
 const { chooseFormat } = require('../../lib/honest-cv/cv-format');
 const { addSaved } = require('../../lib/honest-cv/saved-details');
+const { rightAnswer, noticeAnswer, moveAnswer } = require('../../lib/honest-cv/form-answers');
 const { letterBlocks } = require('../../lib/honest-cv/letter-format');
 const { normalizeTailoredCvDocument, documentFromDossier } = require('../../lib/honest-cv/cv-document');
 const { ApplyPackGenerator } = require('../../lib/honest-cv/apply-pack');
@@ -168,6 +169,62 @@ test('a letter gets what its country expects, and keeps what the writer wrote', 
   assert.equal(own.filter(t => /وتفضلوا/.test(t)).length, 1);
 });
 
+test('form answers are clean sentences, in the language of the CV, and never say more than the user did', () => {
+  const right = (said, lang = 'en', country = 'AE') => rightAnswer(said, country, lang);
+  assert.equal(right('work visa from my hotel now'), 'Work visa for the United Arab Emirates through my present employer.');
+  assert.equal(right('Iqama, transferable', 'ar', 'SA'), 'إقامة قابلة للنقل في المملكة العربية السعودية.');
+  assert.equal(right('EU citizen, no permit needed', 'ar', 'DE'), 'لا حاجة إلى تصريح عمل في ألمانيا.', 'no permit needed is not "I need a permit"');
+  assert.equal(right('EU citizen, no permit needed'), 'EU citizen, no permit needed', 'words fit for a form stay');
+  for (const open of ['I have a work visa but it cannot be transferred', 'my husband works here']) assert.equal(right(open), '', open);
+  assert.equal(right('Hungarian citizen', 'ar', 'DE'), 'Hungarian citizen');
+  assert.deepEqual([noticeAnswer('must give 30 days', 30, 'en'), noticeAnswer('two months to the end of a month', 60, 'en'), noticeAnswer('2 months', null, 'ar')], ['30 days', 'two months to the end of a month', 'شهران']);
+  assert.equal(moveAnswer('Jeddah best, Riyadh ok, can move to Al Khobar', 'Jeddah, Saudi Arabia', 'Al Khobar, Saudi Arabia', 'en'), 'Yes, ready to move to Al Khobar.');
+  assert.equal(moveAnswer('Jeddah best, Riyadh ok', 'Jeddah, Saudi Arabia', 'Dammam, Saudi Arabia', 'en'), '', 'an open question');
+  const answers = ApplyPackGenerator.generateScreeningAnswers({ candidate: { name: 'A', location: 'Dubai, UAE', workAuthorization: 'work visa from my hotel now' } }, { location: 'Berlin, Germany' });
+  assert.doesNotMatch(answers.workAuthorization, /Germany/, 'a permit for one country is not one for another');
+});
+
+test('a demand met only at the top, a language below the level asked, and years in a country are each told apart', () => {
+  const ad = 'Requirements\n- Monthly VAT returns\n- Excellent English\n- Minimum 4 years inside the Kingdom of Saudi Arabia, a hard, non-negotiable requirement';
+  const cv = { summary: { text: 'Senior accountant who files VAT returns.' }, experience: [{ employer: 'Trade Co', title: 'Senior Accountant', location: 'Jeddah, Saudi Arabia', startDate: `${YEAR - 5}-01`, isCurrent: true, bullets: ['Reconciles the bank every day.'] }], sections: [{ heading: 'Selected results', before: 'experience', items: ['VAT returns filed on time.'] }], skillGroups: [{ category: 'Languages', items: ['English (used daily)'] }] };
+  const dossier = { preferences: { languages: [{ name: 'English', level: 'fair' }] } };
+  const rows = answerTable({ job: { title: 'Accountant', description: ad }, doc: cv, dossier }).rows;
+  assert.deepEqual(rows.map(r => r.answer), ['top only', 'partly', 'shown']);
+  assert.ok(rows[0].topOnly.length);
+  assert.equal(rows[1].level, 'asks excellent English; on record: fair');
+  cv.experience[0].bullets.push('Files the monthly VAT returns.');
+  assert.equal(answerTable({ job: { description: ad }, doc: cv, dossier: { preferences: { languages: [{ name: 'English', level: 'C1' }] } } }).rows.every(r => r.answer === 'shown'), true);
+});
+
+test('advice follows what a recruiter trips over', () => {
+  const doc = normalizeTailoredCvDocument({ candidate: { headline: 'Finance leader: close, IFRS, compliance' }, summary: { text: 'Files VAT returns; cut the close from 12 days to 5.' }, experience: [{ employer: 'Trade Co', title: 'Senior Accountant', startDate: `${YEAR - 5}-01`, isCurrent: true, bullets: ['Leads three accountants.', 'Connected invoicing to ZATCA in 2023.', 'Counts inventory twice a year.'] }], sections: [{ heading: 'Results', before: 'experience', items: ['Close in 5 days (Trade Co).', 'Two clean audits (Trade Co).', 'Overdue debt down 60% (Trade Co).'] }], skillGroups: [{ category: 'Languages', items: ['English (emails)'] }] }, {});
+  const spots = findWeakSpots(doc, { job: { title: 'Finance Manager', description: 'Requirements\n- VAT returns' }, dossier: { preferences: { languages: [{ name: 'English', level: 'good' }] } } });
+  const at = (where, re) => spots.some(s => s.where === where && re.test(s.words));
+  assert.ok(at('experience', /VAT/) && at('headline', /leader/) && at('bullet', /ZATCA in 2023/) && at('Trade Co', /Counts inventory/) && at('results', /Trade Co/) && spots.length <= 6, JSON.stringify(spots));
+  const calm = { ...doc, candidate: { headline: 'Senior accountant, deputy to the finance manager' } };
+  assert.ok(!findWeakSpots(calm, { job: { title: 'Finance Manager' } }).some(s => s.where === 'headline'));
+});
+
+test('places, hours and language levels nobody named are reported, and true ones are quiet', () => {
+  const karim = { candidate: { name: 'K', location: 'Dubai, UAE' }, employers: [{ id: 'e1', name: 'Creek Lodge', title: 'Receptionist', location: 'Dubai' }], claims: [{ id: 'C-1', employerId: 'e1', status: 'VERIFIED', text: 'Speaks French with guests from Algeria and other African countries. When a guest is angry, speaks slowly' }, { id: 'C-2', employerId: 'e1', status: 'VERIFIED', text: 'Guests ask about places in the city. Can work nights' }], preferences: { languages: [{ name: 'French', level: 'good' }] } };
+  const check = (bullets, items = []) => { const r = checkFacts({ dossier: karim, draft: { experience: [{ employer: 'Creek Lodge', title: 'Receptionist', bullets }], skillGroups: [{ category: 'Skills', items }] } }); return [...r.blocks, ...r.warnings].map(x => `${x.kind}: ${x.words}`); };
+  assert.deepEqual(check(['First contact for French-speaking guests from North Africa.', 'Covers nights.'], ['Complaints and conflict resolution', 'Local recommendations', 'French (good)']), []);
+  assert.deepEqual(check(['Looks after guests from West Africa.', 'Available for early mornings.'], ['French (fluent)']), ['place: West Africa', 'availability: early mornings', 'language: French (fluent)']);
+  const two = { candidate: { name: 'T' }, employers: [{ id: 'e1', name: 'Box Co', title: 'Ledger Accountant', startDate: '2019-04', endDate: '2020-07' }, { id: 'e2', name: 'Box Co', title: 'Accountant', startDate: '2018-01', endDate: '2019-04' }], claims: [] };
+  const joined = (title, startDate) => checkFacts({ dossier: two, draft: { experience: [{ employer: 'Box Co', title, startDate, endDate: '2020-07', bullets: [] }] } }).blocks.map(b => b.kind);
+  assert.deepEqual(joined('Ledger Accountant (promoted from Accountant in 2019)', '2018-01'), [], 'two roles told as one job');
+  assert.deepEqual(joined('Finance Manager', '2016-01'), ['title', 'date']);
+  const took = { candidate: { name: 'T' }, claims: [{ id: 'C-1', status: 'VERIFIED', text: 'Close went from 12 working days to 5' }], preferences: { noticePeriod: '60 days' } };
+  assert.deepEqual(checkFacts({ dossier: took, draft: 'It took 12 when I arrived.' }).blocks, []);
+});
+
+test('every tool plans the same lines for a job, and never more than facts are known', () => {
+  const fact = (id, n) => Array.from({ length: n }, (_, i) => ({ id: `C-${id}${i}`, employerId: id, status: 'VERIFIED', text: `Fact ${i}` }));
+  const dossier = { candidate: { name: 'A', currentTitle: 'Receptionist' }, employers: [{ id: 'e1', name: 'Inn', title: 'Receptionist', startDate: `${YEAR - 1}-01`, isCurrent: true }, { id: 'e2', name: 'Uncle', title: 'Shop assistant', startDate: `${YEAR - 4}-01`, endDate: `${YEAR - 2}-01` }], claims: [...fact('e1', 12), ...fact('e2', 1)] };
+  assert.deepEqual(chooseFormat(dossier, { title: 'Front Desk Agent' }).jobs.map(j => j.bullets), [6, 1]);
+  assert.deepEqual(chooseFormat(dossier, { title: 'Front Desk Agent', description: 'Shop assistant receptionist fact fact' }).jobs.map(j => j.bullets), [6, 1]);
+});
+
 test('Word files carry title, author, language and real headings', () => {
   const files = DocGenerator.generateCvDocx(normalizeTailoredCvDocument({ ...CV, language: 'fr' }, MAYA), { language: 'fr' });
   const { inflateRawSync } = require('zlib');
@@ -197,7 +254,7 @@ test('one job in two languages keeps both, notes stay, chat facts reach the prof
     assert.equal(first.preFillPlan, undefined);
     assert.equal(first.table.rows[0].ask, 'must');
     assert.equal(first.form.noticePeriod, 'one month to the end of a month');
-    assert.equal(first.form.relocation, 'Ready to move to Abu Dhabi');
+    assert.equal(first.form.relocation, 'I already live in Dubai.');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ws, 'dossier.json'), 'utf8')).facts, ['Can work nights', 'Would move to Abu Dhabi']);
 
     const arabic = { schemaVersion: '1.0', language: 'ar', candidate: { name: 'مايا مثال', headline: 'موظفة استقبال' }, summary: { text: 'موظفة استقبال في فندق بدبي.' }, experience: [{ employer: 'كريك لودج', title: 'موظفة استقبال', startDate: `${YEAR - 3}-01`, isCurrent: true, bullets: ['تسجيل وصول 20 نزيلًا في الوردية على نظام Opera.'] }] };

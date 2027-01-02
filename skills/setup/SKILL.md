@@ -108,8 +108,12 @@ folder yourself, in this shape. Text in
 
 - `startDate` and `endDate` are `YYYY-MM`. Use `YYYY` when only the year is known. The current job has
   `isCurrent: true` and no `endDate`. A missing date stays missing.
-- Two roles at one employer are two entries. Every claim names the `id` of the job it belongs to. Volunteering
-  and freelance work get an entry of their own; something they made without an employer goes in `projects`.
+- Two roles at one employer are two entries. When they did not say which duty belongs to which, save the duties under
+  the later role; the CV may show both as one job with the promotion named.
+- Informal work (a family shop, helping an uncle, no contract) is a job like any other: say it in the title only if they
+  do, and never ask for papers.
+- Every claim names the `id` of the job it belongs to. Volunteering and freelance work get an entry of their own; something they
+  made without an employer goes in `projects`.
 - One claim for each thing they did, with all its numbers in `metrics`. `status` is always
   `VERIFIED`. The ids are for the engine only.
 - A gap is three months or more between jobs. Save it even with no explanation.
